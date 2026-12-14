@@ -13,7 +13,7 @@ from .endpoint import Endpoint
 from .github import grant_options, grant_readonly, manage, manage_profiles
 from .pairing import browser_url
 from .proxy import destination
-from .runtime import IMAGE, Workspace, podman
+from .runtime import IMAGE, Workspace, podman, profile_path
 
 
 def open_window(workspace: Workspace) -> int:
@@ -41,9 +41,14 @@ def open_window(workspace: Workspace) -> int:
 
 
 def launch(
-    workspace: Workspace, allowed: set[str] | None, desktop: bool, auto_auth: bool
+    workspace: Workspace,
+    allowed: set[str] | None,
+    desktop: bool,
+    auto_auth: bool,
+    profile: Path | None,
+    env_file: Path | None,
 ) -> int:
-    with workspace.session(allowed) as (cid, _):
+    with workspace.session(allowed, profile, env_file) as (cid, _):
         if auto_auth:
             grant_readonly(workspace.state, cid)
         proc = None
@@ -130,7 +135,38 @@ def main(args: Sequence[str] | None = None) -> int:
             action="store_true",
             help="skip the automatic read-only GitHub grant",
         )
+        profiles = parser.add_mutually_exclusive_group()
+        profiles.add_argument(
+            "--isolated",
+            action="store_true",
+            help="use temporary provider homes without terminal-config or its .env",
+        )
+        profiles.add_argument(
+            "--config-profile",
+            metavar="NAME",
+            help="use a separate persistent provider profile",
+        )
+        env = parser.add_mutually_exclusive_group()
+        env.add_argument(
+            "--env-file",
+            type=Path,
+            metavar="PATH",
+            help="mount PATH read-only instead of the profile .env",
+        )
+        env.add_argument(
+            "--no-env-file", action="store_true", help="skip the optional profile .env"
+        )
         opts = parser.parse_args(args)
+        if (
+            opts.isolated
+            or opts.config_profile is not None
+            or opts.no_env_file
+            or opts.env_file is not None
+        ) and opts.command not in (
+            "start",
+            "shell",
+        ):
+            parser.error("provider options apply at launch only")
         if opts.command == "gh-auth":
             parser.error("put gh-auth before --project")
         if opts.allow and opts.command not in ("shell", "start"):
@@ -166,6 +202,20 @@ def main(args: Sequence[str] | None = None) -> int:
         print(
             "HTTPS destinations:", sorted(allowed) if allowed else "public IPv4 hosts"
         )
+        profile = None if opts.isolated else profile_path(opts.config_profile)
+        if profile:
+            print(
+                f"Shared writable provider credentials, settings and history: {profile}"
+            )
+        else:
+            print("Temporary provider homes. Project and T3 state still persist.")
+        env_file = None
+        if opts.env_file is not None:
+            env_file = opts.env_file.expanduser().absolute()
+        elif profile and not opts.no_env_file and (profile / ".env").exists():
+            env_file = profile / ".env"
+        if env_file:
+            print(f"All values in {env_file} are readable in the workspace.")
         auto_auth = not opts.no_gh_auth and any(
             destination(host + ":443", allowed)
             for host in ("github.com", "api.github.com")
@@ -176,7 +226,9 @@ def main(args: Sequence[str] | None = None) -> int:
             "Start with agent write access? [y/N] "
         ).lower() not in ("y", "yes"):
             return 1
-        return launch(workspace, allowed, opts.command == "start", auto_auth)
+        return launch(
+            workspace, allowed, opts.command == "start", auto_auth, profile, env_file
+        )
     except (
         OSError,
         ValueError,

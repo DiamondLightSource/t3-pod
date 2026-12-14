@@ -5,9 +5,11 @@ workspace. A confined Chromium window on your desktop connects to the
 container without a published host port.
 
 **Experimental.** Start with a disposable, trusted project. Treat the
-mounted folder, Git metadata, terminals, T3 state and logins
-as accessible to the agent. Do not use this to
-isolate untrusted code on a sensitive workstation.
+mounted folder, Git metadata, terminals, T3 state and shared provider
+files as accessible to the agent. By default this includes credentials,
+history, settings and any `.env` in `~/.config/terminal-config`. Use
+`--isolated --no-gh-auth` for a first test without those integrations.
+Do not use this to isolate untrusted code on a sensitive workstation.
 
 ## Try it
 
@@ -21,7 +23,7 @@ cd t3-pod
 ./t3-pod build
 project=$(mktemp -d)
 git init "$project"
-./t3-pod --project "$project"
+./t3-pod --project "$project" --isolated --no-gh-auth
 ```
 
 The build downloads pinned T3, Codex and Claude Code archives and checks
@@ -63,13 +65,53 @@ The read-only runtime does not support interactive system package installs.
 - The project path selects the T3 volume and private browser profile.
   Moving a project changes its identity. Reusing a path reuses its state.
   T3 worktrees live in the volume. Avoid pruning them from the host.
-- The launcher imports no host account directories or SSH agent. Sign
-  in separately inside the workspace if needed. The home directory
-  outside `/root/.t3` is temporary. Do not assume session data or secrets
-  copied to project files, logs or threads disappear on exit.
-- The root filesystem is read-only. Tools can write to temporary storage
-  and the project. The current version supports a dedicated image only.
-  It does not execute project devcontainer hooks.
+- The root filesystem is read-only. The launcher uses a dedicated image
+  and does not run project devcontainer hooks. It imports no SSH agent.
+
+### Provider profiles
+
+For trusted projects, launch normally with `t3-pod`. The default profile
+is `~/.config/terminal-config`. The launcher creates missing provider
+directories and a minimal Claude settings file. It mounts only these
+entries from the profile.
+
+| Host entry | In the workspace | Access |
+| --- | --- | --- |
+| `.codex/` | `/root/.codex` | Read/write |
+| `.claude/` | `/root/.claude` | Read/write |
+| `.claude.json` | `/root/.claude.json` | Read/write |
+| `.env` if present | `/user-terminal-config/.env` | Read-only |
+
+Existing provider logins, transcripts, hooks and skills are shared across
+projects using this profile. The home directories on two different
+machines are independent unless your site shares them. T3 threads and
+worktrees remain in a separate volume per project.
+
+The optional file is also available at `~/.env` and
+`~/.config/terminal-config/.env` in the pod. Its contents are neither
+sourced nor exported by the launcher. The host's top-level `~/.env` is
+never selected automatically. A missing profile `.env` is left absent.
+Restart after replacing a mounted file on the host.
+
+```bash
+t3-pod                         # shared provider profile
+t3-pod --no-env-file           # share providers without the profile .env
+t3-pod --env-file ~/.env       # explicitly select another read-only file
+t3-pod --config-profile work   # ~/.config/t3-pod/profiles/work
+t3-pod --isolated --no-gh-auth # temporary provider homes, no automatic PAT
+```
+
+**Trust every project that uses the same profile.** Agents can read
+and copy all mounted secrets, including read-only files. They can edit
+shared provider settings and hooks used later by other projects or host
+tools. Root-level host shell startup files are excluded. Use separate
+profiles for unrelated groups of projects. Avoid concurrent writers to
+the same settings. Profile paths and the mounted entries must not be
+symlinks.
+
+`--isolated` affects provider files only. It does not erase the project,
+T3 volume or browser profile. Data already copied into those locations
+may still be visible. Use a fresh project path for a clean test.
 
 ## GitHub access
 
@@ -191,6 +233,6 @@ uv run python -m tests.smoke
 
 The opt-in smoke test runs a real T3 server and Codex with a scripted
 local model. It checks a worktree edit and test, branch naming,
-browser pairing and reopening, broker shutdown, and persistence after
-recreation. It requires live PyPI access and a supported local browser.
+browser pairing and reopening, broker shutdown, cross-project provider
+history, optional read-only file access, and persistence after recreation. It requires live PyPI access and a supported local browser.
 It needs no provider login. No live model inference is tested.

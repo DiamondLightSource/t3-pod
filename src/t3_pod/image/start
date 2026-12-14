@@ -1,8 +1,17 @@
 #!/bin/bash
 set -eu
 mkdir -p /root/.agents/skills
-mkdir -p /root/.claude/skills
-ln -s /etc/codex/skills/{verify-sandbox,gh-auth} /root/.claude/skills/
+if [[ ${T3_POD_ENV:-0} == 1 ]]; then
+    ln -s /user-terminal-config/.env /root/.env
+fi
+if [[ ${T3_POD_SHARED:-0} == 1 || ${T3_POD_ENV:-0} == 1 ]]; then
+    mkdir -p /root/.config
+    ln -s /user-terminal-config /root/.config/terminal-config
+fi
+if [[ ${T3_POD_SHARED:-0} != 1 ]]; then
+    mkdir -p /root/.claude/skills
+    ln -s /etc/codex/skills/{verify-sandbox,gh-auth} /root/.claude/skills/
+fi
 ln -s /etc/codex/skills/{verify-sandbox,gh-auth} /root/.agents/skills/
 socat TCP-LISTEN:8182,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:/egress/github &
 socat TCP-LISTEN:8181,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:/egress/proxy &

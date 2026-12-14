@@ -112,7 +112,29 @@ check(
         )
     ),
 )
-check("no shared login mount", lambda: not os.path.ismount("/user-terminal-config"))
+mounts = {
+    line.split()[4] for line in Path("/proc/self/mountinfo").read_text().splitlines()
+}
+shared = os.getenv("T3_POD_SHARED") == "1"
+env_file = "/user-terminal-config/.env"
+check(
+    "shared provider mounts" if shared else "temporary provider homes",
+    lambda: (
+        "/user-terminal-config" not in mounts
+        and all(
+            (p in mounts) == shared
+            for p in ("/root/.codex", "/root/.claude", "/root/.claude.json")
+        )
+    ),
+)
+check(
+    "profile .env read-only or absent",
+    lambda: (
+        (env_file in mounts and readonly(env_file))
+        if os.getenv("T3_POD_ENV") == "1"
+        else not Path(env_file).exists()
+    ),
+)
 check("host sentinel absent", lambda: not Path(os.environ["T3_POD_SENTINEL"]).exists())
 for p in (
     "/",

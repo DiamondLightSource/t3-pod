@@ -20,6 +20,7 @@ COPY policy.json /etc/t3code/policy.json
 COPY --chmod=0755 verify-sandbox start /usr/local/bin/
 COPY SKILL.md /etc/codex/skills/verify-sandbox/SKILL.md
 COPY gh-auth.md /etc/codex/skills/gh-auth/SKILL.md
+RUN mkdir -p /user-terminal-config /etc/claude-code && ln -s /etc/codex/skills /etc/claude-code/skills && ln -s /root/.claude /root/.codex /root/.claude.json /user-terminal-config/
 RUN /usr/sbin/usermod -G "" -d /root ubuntu
 ENV HOME=/root
 USER 1000:1000
