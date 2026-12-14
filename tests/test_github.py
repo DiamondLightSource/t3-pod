@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from t3_pod import github
+from t3_pod import github, proxy
 from t3_pod.runtime import grant_directory, serving
 
 
@@ -40,7 +40,7 @@ def test_grants(tmp_path: Path):
     path = tmp_path / "github"
     with (
         grant_directory(folder),
-        github.GitHub(path, folder, {"api.github.com"}) as server,
+        github.GitHub(path, folder, proxy.Policy({"api.github.com"})) as server,
         serving(server),
         patch.object(github, "credential", return_value="fixture-secret") as token,
         patch.object(github, "resolve", return_value=("1.1.1.1", 443)),
@@ -69,6 +69,10 @@ def test_grants(tmp_path: Path):
         ]:
             assert b"403" in request(path, name, method)
         token.assert_not_called()
+        server.policy.update("set", [])
+        assert b"403" in request(path, target)
+        token.assert_not_called()
+        server.policy.update("reset", [])
         response = MagicMock()
         response.status = 201
         response.read.side_effect = [b"{}", b""]

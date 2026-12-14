@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import cast
 
-from .proxy import destination, resolve
+from .proxy import Policy, resolve
 
 NAME = r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}"
 REPO = r"[A-Za-z0-9-]+/[A-Za-z0-9_-][A-Za-z0-9_.-]*"
@@ -195,10 +195,10 @@ def route(method: str, target: str, write: bool) -> tuple[str, str, str]:
 class GitHub(socketserver.ThreadingUnixStreamServer):
     daemon_threads = True
 
-    def __init__(self, path: Path, folder: Path, allowed: set[str] | None):
+    def __init__(self, path: Path, folder: Path, policy: Policy):
         self.slots = threading.BoundedSemaphore(4)
         self.folder = folder
-        self.allowed = allowed
+        self.policy = policy
         super().__init__(str(path), Request)
 
 
@@ -243,10 +243,10 @@ class Request(BaseHTTPRequestHandler):
         if not (server.folder / (alias + ".grant")).is_file():
             raise ValueError("Inactive profile")
         host, path, service = route(self.command, target, alias != "readonly")
-        if not destination(host + ":443", server.allowed):
+        if not server.policy.check(host + ":443"):
             raise ValueError
         address = resolve(host)
-        if not address:
+        if not address or not server.policy.check(host + ":443"):
             raise ValueError
         headers = {"User-Agent": "t3-pod"}
         if service:
@@ -261,10 +261,13 @@ class Request(BaseHTTPRequestHandler):
         token = credential(alias)
         auth = base64.b64encode(("x-access-token:" + token).encode()).decode()
         headers["Authorization"] = "Basic " + auth if service else "Bearer " + token
+        if not server.policy.check(host + ":443"):
+            raise ValueError
         # Pin the checked IP, verify the original DNS name. No redirects or
         # caller-controlled upstream headers, even on errors.
         with (
             socket.create_connection(address, timeout=30) as raw,
+            server.policy.track(host, raw),
             contextlib.closing(http.client.HTTPSConnection(host, timeout=30)) as conn,
         ):
             conn.sock = ssl.create_default_context().wrap_socket(

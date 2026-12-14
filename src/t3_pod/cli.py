@@ -8,11 +8,11 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from . import __version__, window
+from . import __version__, control, window
 from .endpoint import Endpoint
 from .github import grant_options, grant_readonly, manage, manage_profiles
 from .pairing import browser_url
-from .proxy import destination
+from .proxy import destination, parse_allowed
 from .runtime import (
     IMAGE,
     VERSION_LABEL,
@@ -85,16 +85,6 @@ def launch(
                 proc.wait()
 
 
-def parse_allowed(values: list[str] | None) -> set[str] | None:
-    if values is None:
-        return None
-    rules = {v.lower() for v in values}
-    for rule in rules:
-        if not destination(rule.removeprefix("*.") + ":443", None):
-            raise ValueError(f"Invalid domain rule: {rule!r}")
-    return rules
-
-
 def mount_path(value: str) -> Path:
     if not value:
         raise argparse.ArgumentTypeError("Specify a non-empty mount path")
@@ -112,7 +102,19 @@ def main(args: Sequence[str] | None = None) -> int:
         default=Path.cwd(),
         help="trusted directory to mount read/write (default: current directory)",
     )
-    if auth:
+    if args[:1] == ["https"]:
+        parser.prog += " https"
+        group = parser.add_mutually_exclusive_group()
+        group.add_argument("--set", nargs="+", metavar="DOMAIN", help="replace rules")
+        group.add_argument(
+            "--remove", nargs="+", metavar="DOMAIN", help="remove exact rules"
+        )
+        group.add_argument("--deny-all", action="store_true")
+        group.add_argument("--reset", action="store_true", help="restore launch rules")
+        group.add_argument("--list", action="store_true", help="show rules (default)")
+        opts = parser.parse_args(args[1:])
+        opts.command = "https"
+    elif auth:
         parser.prog += " gh-auth"
         parser.set_defaults(command="gh-auth", allow=None)
         grant_options(parser)
@@ -140,6 +142,7 @@ def main(args: Sequence[str] | None = None) -> int:
                 "window",
                 "verify",
                 "stop",
+                "https",
                 "gh-auth",
             ],
         )
@@ -201,8 +204,8 @@ def main(args: Sequence[str] | None = None) -> int:
             "shell",
         ):
             parser.error("provider options apply at launch only")
-        if opts.command == "gh-auth":
-            parser.error("put gh-auth before --project")
+        if opts.command in ("gh-auth", "https"):
+            parser.error(f"put {opts.command} before --project")
         if (opts.mount or opts.mount_rw) and opts.command not in ("shell", "start"):
             parser.error("mount options apply at launch only")
         if opts.allow and opts.command not in ("shell", "start"):
@@ -235,6 +238,20 @@ def main(args: Sequence[str] | None = None) -> int:
             pull_image()
             return 0
         workspace = Workspace(opts.project)
+        if opts.command == "https":
+            folder = workspace.state / workspace.current()
+            if opts.set or opts.deny_all:
+                rules = control.command(folder, "set", opts.set or [])
+            elif opts.remove:
+                rules = control.command(folder, "remove", opts.remove)
+            else:
+                rules = control.command(folder, "reset" if opts.reset else "list", [])
+            print(
+                "Public IPv4 hosts"
+                if rules is None
+                else "\n".join(sorted(rules)) or "Deny all"
+            )
+            return 0
         if opts.command == "gh-auth":
             manage(workspace.state, workspace.current(), opts)
             return 0
@@ -244,8 +261,18 @@ def main(args: Sequence[str] | None = None) -> int:
             podman("stop", "-t", "5", workspace.current())
             return 0
         if opts.command == "verify":
+            cid = workspace.current()
+            rules = control.command(workspace.state / cid, "list", [])
+            pypi = "allow" if destination("pypi.org:443", rules) else "deny"
             return subprocess.call(
-                ["podman", "exec", workspace.current(), "/usr/local/bin/verify-sandbox"]
+                [
+                    "podman",
+                    "exec",
+                    "--env",
+                    f"T3_POD_PYPI={pypi}",
+                    cid,
+                    "/usr/local/bin/verify-sandbox",
+                ]
             )
         allowed = parse_allowed(opts.allow)
         print(f"Writable project including Git metadata: {str(workspace.project)!r}")
