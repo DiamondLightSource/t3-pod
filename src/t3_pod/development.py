@@ -13,8 +13,11 @@ from .runtime import IMAGE, Workspace, podman
 
 def read_input(path: Path) -> str:
     if path.resolve() != path or not path.is_file() or path.stat().st_nlink != 1:
-        raise ValueError(f"Provide a regular, unlinked build input at {path}")
-    return path.read_text(encoding="utf-8")
+        raise ValueError(f"Provide a regular, unlinked build input at {str(path)!r}")
+    data = path.read_bytes()
+    if not re.fullmatch(rb"[ -~\n]*", data):
+        raise ValueError("Use printable ASCII and LF line endings in build inputs")
+    return data.decode("ascii")
 
 
 def unique_keys(items: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -61,12 +64,7 @@ def developer_stage(project: Path) -> tuple[Path, str, list[str]]:
             "in the base because project builds run offline."
         )
     for line in lines[1:]:
-        if (
-            not re.match(r"RUN [a-zA-Z/]", line)
-            or "<<" in line
-            or line.endswith("\\")
-            or "\x00" in line
-        ):
+        if not re.match(r"RUN [a-zA-Z/]", line) or "<<" in line or line.endswith("\\"):
             raise ValueError(
                 "Only simple shell RUN instructions supported after FROM. "
                 "Remove flags, devices, mounts, networking and extra stages."
@@ -74,9 +72,30 @@ def developer_stage(project: Path) -> tuple[Path, str, list[str]]:
     return source.relative_to(project), lines[0].split()[1], lines[1:]
 
 
+def check_base(base_id: str) -> None:
+    # Podman's OCI inspect view omits Docker ONBUILD instructions. These
+    # execute during FROM and may fetch remote ADD sources outside RUN.
+    if not re.fullmatch("[0-9a-f]{64}", base_id):
+        raise ValueError("Expected a full local image ID")
+    try:
+        details = json.loads(
+            subprocess.check_output(["buildah", "inspect", "--type", "image", base_id])
+        )
+        if details["FromImageID"] != base_id:
+            raise ValueError
+        triggers = details["Docker"]["config"]["OnBuild"]
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        raise ValueError(
+            "Cannot verify ONBUILD metadata. Check local Buildah and image storage."
+        ) from None
+    if triggers not in (None, []):
+        raise ValueError("Use a base image without inherited ONBUILD instructions")
+
+
 def build(workspace: Workspace, approved: str | None) -> int:
     source, base, instructions = developer_stage(workspace.project)
     base_id = podman("image", "inspect", "-f", "{{.Id}}", base)
+    check_base(base_id)
     # The dedicated image supplies the tools, policy and launcher. A local
     # extension must retain its layers. This checks compatibility, not trust.
     if base != IMAGE:
@@ -103,7 +122,8 @@ def build(workspace: Workspace, approved: str | None) -> int:
     digest = hashlib.sha256(recipe.encode()).hexdigest()
     if approved != digest:
         raise ValueError(
-            f"Review {source} and {base} ({base_id}). "
+            f"Review the generated Containerfile for {source} (base {base}):\n"
+            f"{recipe}"
             f"To trust this offline build repeat with --trust-stage {digest}"
         )
     with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
@@ -112,6 +132,7 @@ def build(workspace: Workspace, approved: str | None) -> int:
             [
                 "podman",
                 "build",
+                "--isolation=rootless",
                 "--pull=never",
                 "--http-proxy=false",
                 "--network=none",

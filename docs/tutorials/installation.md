@@ -84,7 +84,12 @@ the image.
 First run `t3-pod build` to provision the dedicated image. That separate
 build downloads packages and tools using the launcher's own recipe.
 The project build below inherits T3, Codex, Claude and the sandbox policy
-from that local image. It runs offline with no pulls, host proxy forwarding
+from that local image. Install Buildah with access to the same rootless image
+store as Podman. The launcher checks the pinned image's Docker configuration
+with `buildah inspect` and rejects inherited ONBUILD triggers and unverifiable
+metadata. It explicitly selects rootless build isolation.
+
+Project builds run offline with no pulls, host proxy forwarding
 or layer cache reuse. Its only context file is the generated Containerfile.
 
 In your project, create **.devcontainer/t3-pod.json** with this strict JSON.
@@ -102,9 +107,11 @@ RUN python3 -m venv /opt/project && \
     ln -s /opt/project/bin/python /usr/local/bin/project-python
 ```
 
-From the project root, run the first command to get a review digest.
-Check the selected recipe and local image ID before substituting the
-digest in the second command. Only approve trusted code. RUN steps have
+From the project root, run the first command. It stops for review and prints
+the exact generated Containerfile followed by its SHA256 digest. Read the
+printed instructions, including the pinned FROM image ID, before substituting
+the digest in the second command. The source files can change after review.
+Only approve trusted code. RUN steps have
 root access inside the rootless build and can change the tools that later
 see your workspace and provider files.
 
@@ -125,7 +132,9 @@ base images.
 
 The other accepted dockerfile value is `../Dockerfile`, selecting the
 project root Dockerfile. Use one literal FROM line as shown above and
-simple shell RUN instructions. Comments and backslash continuations are
+simple shell RUN instructions. Use printable ASCII with LF line endings in
+both input files. Tabs, terminal controls and Unicode are rejected so the
+printed recipe remains readable. Comments and backslash continuations are
 supported. COPY, ADD, build arguments, RUN flags, heredocs, linked inputs
 and extra stages are unsupported. The editor devcontainer.json is never
 loaded. Keep hooks, features, host networking, devices and mounts out of
@@ -143,9 +152,11 @@ RUN dot -V && uv --version
 ```
 
 Extensions must use `localhost/t3-pod-base:TAG` and retain the dedicated
-image's filesystem layers in order. Rebuild them after updating the
-dedicated image. Review the whole extension including its environment,
-build triggers and installed tools. Layer ancestry alone cannot establish
+image's filesystem layers in order. After updating the dedicated image,
+rebuild any extensions first, then review and rebuild every project image,
+including projects based directly on the dedicated image. Existing project
+images continue using the old tools and policy until rebuilt. Review the
+whole extension including its environment and installed tools. Layer ancestry alone cannot establish
 trust. No project build can opt into network access for package installs.
 
 Use `--devcontainer` with shell or start to select the last successful

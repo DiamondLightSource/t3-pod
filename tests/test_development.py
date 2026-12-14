@@ -7,6 +7,7 @@ import pytest
 from t3_pod import cli, development, runtime
 
 BASE = runtime.IMAGE
+PIN = "a" * 64
 CONFIG = {"build": {"dockerfile": "../Dockerfile", "target": "developer"}}
 
 
@@ -79,6 +80,7 @@ def test_review_and_build(project: Path):
         assert args[:-1] == [
             "podman",
             "build",
+            "--isolation=rootless",
             "--pull=never",
             "--http-proxy=false",
             "--network=none",
@@ -90,7 +92,8 @@ def test_review_and_build(project: Path):
         assert not (context / ".env").exists()
         assert not (context / "Dockerfile").exists()
         recipe = (context / "Containerfile").read_text()
-        assert "FROM pinned AS developer" in recipe
+        assert f"FROM {PIN} AS developer" in recipe
+        assert f"\n{recipe}To trust" in str(error.value)
         assert "git --version" in recipe
         assert set(context.iterdir()) == {context / "Containerfile"}
         assert "USER 1000:1000" in recipe
@@ -98,16 +101,17 @@ def test_review_and_build(project: Path):
         return 0
 
     with (
-        patch.object(development, "podman", return_value="pinned") as lookup,
+        patch.object(development, "check_base"),
+        patch.object(development, "podman", return_value=PIN) as lookup,
         patch.object(development.subprocess, "call", side_effect=inspect) as call,
     ):
         with pytest.raises(ValueError, match="--trust-stage") as error:
             development.build(workspace, None)
         digest = str(error.value).split()[-1]
-        lookup.return_value = "changed"
+        lookup.return_value = "b" * 64
         with pytest.raises(ValueError):
             development.build(workspace, digest)
-        lookup.return_value = "pinned"
+        lookup.return_value = PIN
         call.assert_not_called()
         assert development.build(workspace, digest) == 0
         (project / "Dockerfile").write_text(f"FROM {BASE} AS developer\nRUN true")
@@ -163,14 +167,15 @@ def test_preprovisioned_base(project: Path):
     )
     with (
         patch.object(runtime, "STATE", project.parent / "state"),
+        patch.object(development, "check_base"),
         patch.object(development, "podman") as lookup,
         patch.object(development.subprocess, "call") as call,
     ):
         workspace = runtime.Workspace(project)
-        lookup.side_effect = ["pinned", '["dedicated"]', '["unrelated"]']
+        lookup.side_effect = [PIN, '["dedicated"]', '["unrelated"]']
         with pytest.raises(ValueError, match="Rebuild"):
             development.build(workspace, None)
-        lookup.side_effect = ["pinned", '["dedicated"]', '["dedicated","graphviz"]']
+        lookup.side_effect = [PIN, '["dedicated"]', '["dedicated","graphviz"]']
         with pytest.raises(ValueError, match="--trust-stage"):
             development.build(workspace, None)
         call.assert_not_called()
@@ -182,3 +187,51 @@ def test_reject_remote_base(project: Path):
     )
     with pytest.raises(ValueError, match="offline"):
         development.developer_stage(project)
+
+
+@pytest.mark.parametrize(
+    "unsafe", ["\x1b[2J", "\r", "\b", "\t", "\x7f", "\u202e", "\u200b", "\u00a0"]
+)
+def test_reject_hidden_text(project: Path, unsafe: str):
+    (project / "Dockerfile").write_text(
+        f"FROM {BASE} AS developer\nRUN echo {unsafe}hidden"
+    )
+    with pytest.raises(ValueError, match="printable ASCII"):
+        development.developer_stage(project)
+
+
+@pytest.mark.parametrize("triggers", [None, []])
+def test_verify_pinned_base(triggers: object):
+    info = {"FromImageID": PIN, "Docker": {"config": {"OnBuild": triggers}}}
+    with patch.object(
+        development.subprocess, "check_output", return_value=json.dumps(info)
+    ) as inspect:
+        development.check_base(PIN)
+        inspect.assert_called_once_with(["buildah", "inspect", "--type", "image", PIN])
+
+
+@pytest.mark.parametrize(
+    "info",
+    [
+        {
+            "FromImageID": PIN,
+            "Docker": {"config": {"OnBuild": ["ADD https://example.invalid/a /a"]}},
+        },
+        {"FromImageID": PIN, "Docker": {"config": {}}},
+        {"FromImageID": PIN, "Docker": {"config": {"OnBuild": ""}}},
+        {"FromImageID": "b" * 64, "Docker": {"config": {"OnBuild": None}}},
+        {},
+    ],
+)
+def test_fail_closed_base(project: Path, info: object):
+    with (
+        patch.object(runtime, "STATE", project.parent / "state"),
+        patch.object(development, "podman", return_value=PIN),
+        patch.object(
+            development.subprocess, "check_output", return_value=json.dumps(info)
+        ),
+        patch.object(development.subprocess, "call") as call,
+        pytest.raises(ValueError, match="ONBUILD"),
+    ):
+        development.build(runtime.Workspace(project), None)
+    call.assert_not_called()
