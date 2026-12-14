@@ -4,5 +4,6 @@ mkdir -p /root/.agents/skills
 mkdir -p /root/.claude/skills
 ln -s /etc/codex/skills/verify-sandbox /root/.claude/skills/
 ln -s /etc/codex/skills/verify-sandbox /root/.agents/skills/
+socat TCP-LISTEN:8182,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:/egress/github &
 socat TCP-LISTEN:8181,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:/egress/proxy &
 exec t3 --no-browser --port 3773 --auto-bootstrap-project-from-cwd

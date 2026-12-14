@@ -10,6 +10,7 @@ from pathlib import Path
 
 from . import __version__, window
 from .endpoint import Endpoint
+from .github import grant_options, manage
 from .pairing import browser_url
 from .proxy import destination
 from .runtime import IMAGE, Workspace, podman
@@ -76,35 +77,45 @@ def parse_allowed(values: list[str] | None) -> set[str] | None:
 
 
 def main(args: Sequence[str] | None = None) -> int:
+    args = list(sys.argv[1:] if args is None else args)
+    auth = args[:1] == ["gh-auth"]
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("-v", "--version", action="version", version=__version__)
-    parser.add_argument(
-        "command",
-        nargs="?",
-        default="start",
-        choices=["start", "shell", "build", "window", "verify", "stop"],
-    )
     parser.add_argument(
         "--project",
         type=Path,
         default=Path.cwd(),
         help="trusted directory to mount read/write (default: current directory)",
     )
-    parser.add_argument(
-        "--allow",
-        nargs="+",
-        metavar="DOMAIN",
-        help="restrict HTTPS tunnels to these names or *.suffix rules",
-    )
-    parser.add_argument(
-        "-y",
-        "--yes",
-        action="store_true",
-        help="approve the project bind without prompting",
-    )
-    opts = parser.parse_args(args)
-    if opts.allow and opts.command not in ("shell", "start"):
-        parser.error("--allow applies only when starting a workspace")
+    if auth:
+        parser.prog += " gh-auth"
+        parser.set_defaults(command="gh-auth", allow=None)
+        grant_options(parser)
+        opts = parser.parse_args(args[1:])
+    else:
+        parser.add_argument(
+            "command",
+            nargs="?",
+            default="start",
+            choices=["start", "shell", "build", "window", "verify", "stop", "gh-auth"],
+        )
+        parser.add_argument(
+            "--allow",
+            nargs="+",
+            metavar="DOMAIN",
+            help="restrict HTTPS tunnels to these names or *.suffix rules",
+        )
+        parser.add_argument(
+            "-y",
+            "--yes",
+            action="store_true",
+            help="approve the project bind without prompting",
+        )
+        opts = parser.parse_args(args)
+        if opts.command == "gh-auth":
+            parser.error("put gh-auth before --project")
+        if opts.allow and opts.command not in ("shell", "start"):
+            parser.error("--allow applies only when starting a workspace")
     if os.environ.get("CONTAINER_HOST") or os.environ.get("CONTAINER_CONNECTION"):
         parser.error("Use local Podman")
     os.umask(0o077)
@@ -116,6 +127,9 @@ def main(args: Sequence[str] | None = None) -> int:
                 ["podman", "build", "-t", IMAGE, str(Path(__file__).with_name("image"))]
             )
         workspace = Workspace(opts.project)
+        if opts.command == "gh-auth":
+            manage(workspace.state, workspace.current(), opts)
+            return 0
         if opts.command == "window":
             return open_window(workspace)
         if opts.command == "stop":

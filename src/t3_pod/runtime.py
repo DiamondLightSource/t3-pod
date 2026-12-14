@@ -6,12 +6,14 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import threading
 from pathlib import Path
 from typing import Any
 
+from .github import GitHub
 from .proxy import Broker, destination
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -76,6 +78,24 @@ def validate(
         raise ValueError("Unexpected container mounts")
 
 
+@contextlib.contextmanager
+def serving(server: Broker | GitHub):
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        yield
+    finally:
+        server.shutdown()
+
+
+@contextlib.contextmanager
+def grant_directory(folder: Path):
+    folder.mkdir(mode=0o700)
+    try:
+        yield folder
+    finally:
+        shutil.rmtree(folder)
+
+
 class Workspace:
     def __init__(self, project: Path):
         self.project = project.resolve()
@@ -110,13 +130,16 @@ class Workspace:
                 raise ValueError(
                     "Session running. Use window, verify or stop."
                 ) from None
-            with Broker(Path(tmp) / "proxy", allowed) as broker:
-                threading.Thread(target=broker.serve_forever, daemon=True).start()
-                try:
-                    with self.container(Path(tmp), allowed) as cid:
-                        yield cid, broker
-                finally:
-                    broker.shutdown()
+            bridge = Path(tmp)
+            with (
+                Broker(bridge / "proxy", allowed) as broker,
+                serving(broker),
+                self.container(bridge, allowed) as cid,
+                grant_directory(self.state / cid) as folder,
+                GitHub(bridge / "github", folder, allowed) as gh,
+                serving(gh),
+            ):
+                yield cid, broker
 
     @contextlib.contextmanager
     def container(self, bridge: Path, allowed: set[str] | None):

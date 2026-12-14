@@ -111,7 +111,14 @@ def test_allowlist():
 
 def test_installed_image():
     image = ROOT / "t3_pod" / "image"
-    for name in ("Containerfile", "verify-sandbox", "start", "policy.json", "SKILL.md"):
+    for name in (
+        "Containerfile",
+        "gh-auth",
+        "verify-sandbox",
+        "start",
+        "policy.json",
+        "SKILL.md",
+    ):
         assert (image / name).is_file()
     policy = json.loads((image / "policy.json").read_text())
     assert set(policy["limits"]["providers"]["allowedDrivers"]) == {
