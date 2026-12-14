@@ -33,13 +33,15 @@ comments and pushes. **Merge requires separate, explicit owner approval.**
   or unavailable broker, ask the owner for host-side setup. The owner can
   store a scoped PAT with `t3-pod gh-auth --add edit` on the host and grant
   it from the project directory with `t3-pod gh-auth edit`. Every process
-  can use it. Remove it afterwards with `t3-pod gh-auth --remove edit`.
+  in the workspace can use it. Withdraw the workspace grant afterwards
+  with `t3-pod gh-auth --remove edit`. To erase the stored token use
+  `t3-pod gh-auth --delete edit`. Revoke it separately on GitHub.
   Use minimal permissions and grant write access only when needed.
-  The automatic `readonly` grant, when present, blocks writes.
+  The `readonly` profile cannot write.
 - For broker-backed Git use `gh-auth readonly git fetch origin` and prefix
   an authorized push with `gh-auth edit`. The bundled `gh` only supports
-  restricted `gh api` GET/POST with string fields. It can read issues and
-  create PRs, but lacks `gh pr`, GraphQL, CI watches and merge. A broker
+  restricted `gh api` GET/POST with string fields. POST requires a write
+  grant. It lacks `gh pr`, GraphQL, draft creation, CI status and merge. A broker
   grant does not establish native T3 access. Use native PR tools when
   available. If unavailable, report the gap and arrange owner handoff for
   unsupported steps. Never silently switch credentials or bypass the broker.
@@ -77,24 +79,35 @@ base branch and test suite. The letters below stand for full commit SHAs.
    disputes with both views. Record deferred cases under “Not handled”.
 5. Confirm checks passed on reviewed C and the branch still points there.
    Never publish a secret even in an intermediate commit. Clean the
-   outgoing history and repeat review if needed. Push the reviewed SHA
-   by setting `C` to the full reviewed SHA and running
+   outgoing history and repeat review if needed. For publication, send the original
+   writer a narrow instruction via `t3_thread_send`. Include the exact
+   branch, C, base `main`, title and body covering purpose, “Closes #42”,
+   checks, review fixes, gaps and limits. Require the writer to repeat
+   step 3’s checkout checks and stop on any mismatch. In that writer
+   thread, call `pull_request_create` with title, body and base. It pushes
+   the calling thread’s branch and opens or returns its PR. It accepts no
+   head argument. Do not invoke it from the lead’s base checkout.
+   Have the writer return the PR URL without watching. If native access
+   fails, report the failure. For a separately authorized branch-only
+   push, set `C` to the reviewed SHA and use
    `git push origin "${C}:refs/heads/docs/42-offline"` with the broker
-   prefix in the pod. Verify the remote head matches C.
-   Use `pull_request_create` with head `docs/42-offline`, base
-   `main`, purpose, “Closes #42”, checks, review fixes, gaps and limits.
-6. The lead calls `watch_pull_request` and ends the turn while waiting.
+   prefix in the pod. Verify the remote SHA and report any missing PR.
+6. The lead links the returned URL with `link_pull_request`. Use the PR’s
+   repository and number with `pull_request_read` to verify the branch,
+   base and head C. Handle existing comments, then call
+   `watch_pull_request` with the URL and end the turn while waiting.
    If watch tools are absent, hand monitoring to the owner with the PR
-   link and mark CI unverified. On wake inspect checks, logs and comments. Address failures through
-   the same write, check and review process, push and watch again.
+   link and mark CI unverified. On wake inspect checks, logs and comments.
+   Address failures through the same write, check and review process.
+   Keep the existing watch active across pushes.
    Respond only as authorized. Stop watching with `unwatch_pull_request`
    before handing the green PR link, SHA, gaps and manual checks to the
    owner. Green CI alone never authorizes merge.
 7. Only after the owner explicitly approves merging, verify current green
    checks and reviewed head C. If changed, repeat review and seek approval
-   for the new head. Otherwise use `pull_request_merge` with
-   `expectedHeadSha` set to C. After merge clean up only this cycle's
-   branch and worktree when safe.
+   for the new head. Otherwise use `pull_request_merge` with the PR’s
+   `repository` and `number`, setting `expectedHeadSha` to C. After merge
+   clean up only this cycle’s branch and worktree when safe.
 
 ## Writer instructions
 
@@ -111,7 +124,8 @@ uv run pytest
 
 Implement the agreed change, tests and docs. Run local CI, commit logical
 steps and return the absolute path, branch, full SHA, results, skipped checks
-and uncertainties. Leave publication to the lead.
+and uncertainties. Publish only on the lead’s explicit
+instruction in step 5.
 
 ## Reviewer instructions
 

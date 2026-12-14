@@ -221,6 +221,7 @@ not an independent security audit.
 <!-- README only content -->
 
 ## Development
+
 For a worked T3 issue-to-PR example and setup instructions, see the
 [repository-local pr-super-cycle skill](.agents/skills/pr-super-cycle/SKILL.md).
 
