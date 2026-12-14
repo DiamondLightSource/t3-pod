@@ -17,7 +17,7 @@ which processes share the network restrictions.
 | Agents | Claude Code, Codex and Pi | Claude Code and Codex |
 | T3 Code | Included in published image, optional in devcontainers | Included, new threads default to Auto |
 | First browser pairing | Enter the terminal code | Automatic via one-time URL |
-| Project devcontainer | Install inside a compatible devcontainer | Opt-in trusted Ubuntu developer build |
+| Project devcontainer | Install inside a compatible devcontainer | Offline developer stage based on the dedicated image |
 | Extra host paths | `--mount` and `--mount-rw` | No general extra mounts yet |
 | System packages | Install in the outer container shell | Read-only system filesystem |
 | Container lifetime | Reused until recreated | Removed when the launch shell exits |

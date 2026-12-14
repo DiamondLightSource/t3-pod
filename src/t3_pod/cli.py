@@ -202,11 +202,6 @@ def main(args: Sequence[str] | None = None) -> int:
             metavar="SHA256",
             help="approve the reviewed developer stage for this build",
         )
-        parser.add_argument(
-            "--build-network",
-            action="store_true",
-            help="allow private Podman build networking (unfiltered egress)",
-        )
         profiles = parser.add_mutually_exclusive_group()
         profiles.add_argument(
             "--isolated",
@@ -249,12 +244,10 @@ def main(args: Sequence[str] | None = None) -> int:
             parser.error("--live-tools applies at launch only")
         if opts.devcontainer and opts.command not in ("start", "shell", "build"):
             parser.error("--devcontainer applies only to build, start and shell")
-        if (opts.trust_stage is not None or opts.build_network) and not (
+        if opts.trust_stage is not None and not (
             opts.command == "build" and opts.devcontainer
         ):
-            parser.error(
-                "--trust-stage and --build-network require build --devcontainer"
-            )
+            parser.error("--trust-stage requires build --devcontainer")
         if opts.command == "gh-auth":
             parser.error("put gh-auth before --project")
         if opts.allow and opts.command not in ("shell", "start"):
@@ -271,7 +264,7 @@ def main(args: Sequence[str] | None = None) -> int:
         if opts.command == "build":
             if opts.devcontainer:
                 return development.build(
-                    Workspace(opts.project), opts.build_network, opts.trust_stage
+                    Workspace(opts.project), opts.trust_stage
                 )
             subprocess.run(
                 [

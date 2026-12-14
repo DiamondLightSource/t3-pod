@@ -3,15 +3,12 @@
 import hashlib
 import json
 import re
-import shutil
 import subprocess
 import tempfile
 from pathlib import Path
 from typing import Any
 
 from .runtime import IMAGE, Workspace, podman
-
-ASSETS = Path(__file__).with_name("image")
 
 
 def read_input(path: Path) -> str:
@@ -29,15 +26,23 @@ def unique_keys(items: list[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
-def developer_stage(project: Path) -> str:
+def developer_stage(project: Path) -> tuple[Path, str, list[str]]:
     config = read_input(project / ".devcontainer/t3-pod.json")
     expected = {"build": {"dockerfile": "../Dockerfile", "target": "developer"}}
-    if json.loads(config, object_pairs_hook=unique_keys) != expected:
+    settings = json.loads(config, object_pairs_hook=unique_keys)
+    if settings == {
+        "build": {"dockerfile": "Dockerfile.t3-pod", "target": "developer"}
+    }:
+        source = project / ".devcontainer/Dockerfile.t3-pod"
+    elif settings == expected:
+        source = project / "Dockerfile"
+    else:
         raise ValueError(
             "Remove hooks, runArgs (host network/devices), mounts and other "
-            f"settings from .devcontainer/t3-pod.json. Use only {json.dumps(expected)}"
+            f"settings from .devcontainer/t3-pod.json. Use {json.dumps(expected)} "
+            "or set dockerfile to Dockerfile.t3-pod."
         )
-    recipe = read_input(project / "Dockerfile")
+    recipe = read_input(source)
     # Emit a fresh instruction per logical line. Never pass through parser
     # directives, stage flags, build mounts or arbitrary Dockerfile syntax.
     lines = [
@@ -46,11 +51,15 @@ def developer_stage(project: Path) -> str:
         if line.strip() and not line.lstrip().startswith("#")
     ]
     if not lines or not re.fullmatch(
-        r"FROM (ghcr\.io/diamondlightsource/ubuntu-devcontainer:resolute|"
-        r"docker\.io/library/ubuntu:26\.04) AS developer",
+        rf"FROM ({re.escape(IMAGE)}|"
+        r"localhost/t3-pod-base:[a-z0-9][a-z0-9_.-]{0,62}) AS developer",
         lines[0],
     ):
-        raise ValueError("Use a single Ubuntu 26.04 FROM ... AS developer stage")
+        raise ValueError(
+            f"Use FROM {IMAGE} AS developer or a trusted local "
+            "localhost/t3-pod-base:TAG derived from it. Preinstall dependencies "
+            "in the base because project builds run offline."
+        )
     for line in lines[1:]:
         if (
             not re.match(r"RUN [a-zA-Z/]", line)
@@ -62,55 +71,53 @@ def developer_stage(project: Path) -> str:
                 "Only simple shell RUN instructions supported after FROM. "
                 "Remove flags, devices, mounts, networking and extra stages."
             )
-    return "\n".join(lines) + "\n"
+    return source.relative_to(project), lines[0].split()[1], lines[1:]
 
 
-def build(workspace: Workspace, network: bool, approved: str | None) -> int:
-    stage = developer_stage(workspace.project)
-    base = stage.split()[1]
+def build(workspace: Workspace, approved: str | None) -> int:
+    source, base, instructions = developer_stage(workspace.project)
     base_id = podman("image", "inspect", "-f", "{{.Id}}", base)
-    tools = podman("image", "inspect", "-f", "{{.Id}}", IMAGE)
-    stage = stage.replace(base, base_id, 1)
-    mode = "--network=private" if network else "--network=none"
-    digest = hashlib.sha256(f"{mode}\n{tools}\n{stage}".encode()).hexdigest()
+    # The dedicated image supplies the tools, policy and launcher. A local
+    # extension must retain its layers. This checks compatibility, not trust.
+    if base != IMAGE:
+
+        def layers(image: str) -> list[str]:
+            return json.loads(
+                podman("image", "inspect", "-f", "{{json .RootFS.Layers}}", image)
+            )
+
+        required = layers(IMAGE)
+        if not required or layers(base_id)[: len(required)] != required:
+            raise ValueError(f"Rebuild {base} FROM the current {IMAGE}")
+    recipe = "\n".join(
+        [
+            f"FROM {base_id} AS developer",
+            "USER 0:0",
+            *instructions,
+            "USER 1000:1000",
+            "WORKDIR /workspace",
+            'ENTRYPOINT ["/usr/bin/tini","-g","--","/usr/local/bin/start"]',
+            "",
+        ]
+    )
+    digest = hashlib.sha256(recipe.encode()).hexdigest()
     if approved != digest:
         raise ValueError(
-            f"Review Dockerfile, {base} ({base_id}), tools ({tools}) and {mode}. "
-            f"To trust this code repeat with --trust-stage {digest}"
+            f"Review {source} and {base} ({base_id}). "
+            f"To trust this offline build repeat with --trust-stage {digest}"
         )
-    template = (ASSETS / "Containerfile").read_text()
-    packages = template[template.index("RUN apt-get") : template.index("RUN set -eu")]
-    runtime = template[template.index("ENV PATH=") :]
     with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
-        context = Path(tmp) / "image"
-        context.mkdir()
-        for name in (
-            "gh-auth",
-            "policy.json",
-            "verify-sandbox",
-            "start",
-            "SKILL.md",
-            "gh-auth.md",
-        ):
-            shutil.copy(ASSETS / name, context / name)
-        (context / "Containerfile").write_text(
-            f"FROM {tools} AS tools\n"
-            + stage
-            + packages
-            + "COPY --from=tools /opt/t3 /opt/t3\n"
-            "COPY --from=tools /opt/codex /opt/codex\n"
-            "COPY --from=tools /usr/local/bin/claude /usr/local/bin/claude\n"
-            "RUN claude --version\n" + runtime
-        )
+        (Path(tmp) / "Containerfile").write_text(recipe)
         return subprocess.call(
             [
                 "podman",
                 "build",
                 "--pull=never",
                 "--http-proxy=false",
-                mode,
+                "--network=none",
+                "--no-cache",
                 "-t",
                 workspace.development_image,
-                str(context),
+                tmp,
             ]
         )

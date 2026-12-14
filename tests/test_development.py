@@ -6,7 +6,7 @@ import pytest
 
 from t3_pod import cli, development, runtime
 
-BASE = "ghcr.io/diamondlightsource/ubuntu-devcontainer:resolute"
+BASE = runtime.IMAGE
 CONFIG = {"build": {"dockerfile": "../Dockerfile", "target": "developer"}}
 
 
@@ -17,7 +17,7 @@ def project(tmp_path: Path) -> Path:
     (folder / ".devcontainer/t3-pod.json").write_text(json.dumps(CONFIG))
     (folder / "Dockerfile").write_text(
         f"# fixture\nFROM {BASE} AS developer\n"
-        "RUN apt-get update && \\\n apt-get install graphviz\n"
+        "RUN python3 --version && \\\n git --version\n"
     )
     return folder
 
@@ -82,6 +82,7 @@ def test_review_and_build(project: Path):
             "--pull=never",
             "--http-proxy=false",
             "--network=none",
+            "--no-cache",
             "-t",
             workspace.development_image,
         ]
@@ -90,8 +91,8 @@ def test_review_and_build(project: Path):
         assert not (context / "Dockerfile").exists()
         recipe = (context / "Containerfile").read_text()
         assert "FROM pinned AS developer" in recipe
-        assert "apt-get install graphviz" in recipe
-        assert "COPY --from=tools /opt/codex" in recipe
+        assert "git --version" in recipe
+        assert set(context.iterdir()) == {context / "Containerfile"}
         assert "USER 1000:1000" in recipe
         assert "/usr/local/bin/start" in recipe
         return 0
@@ -101,19 +102,17 @@ def test_review_and_build(project: Path):
         patch.object(development.subprocess, "call", side_effect=inspect) as call,
     ):
         with pytest.raises(ValueError, match="--trust-stage") as error:
-            development.build(workspace, False, None)
+            development.build(workspace, None)
         digest = str(error.value).split()[-1]
-        with pytest.raises(ValueError):
-            development.build(workspace, True, digest)
         lookup.return_value = "changed"
         with pytest.raises(ValueError):
-            development.build(workspace, False, digest)
+            development.build(workspace, digest)
         lookup.return_value = "pinned"
         call.assert_not_called()
-        assert development.build(workspace, False, digest) == 0
+        assert development.build(workspace, digest) == 0
         (project / "Dockerfile").write_text(f"FROM {BASE} AS developer\nRUN true")
         with pytest.raises(ValueError):
-            development.build(workspace, False, digest)
+            development.build(workspace, digest)
         call.assert_called_once()
 
 
@@ -121,7 +120,7 @@ def test_review_and_build(project: Path):
     "args",
     [
         ["shell", "--build-network"],
-        ["build", "--build-network"],
+        ["build", "--devcontainer", "--build-network"],
         ["build", "--devcontainer", "--allow", "example.org"],
         ["verify", "--devcontainer"],
     ],
@@ -150,3 +149,36 @@ def test_launch_uses_only_prebuilt_image(project: Path):
         assert launch.call_args.args[-2:] == (profile, env)
         assert cli.main(args) == 0
         assert launch.call_args.args[0].image == runtime.IMAGE
+
+
+def test_preprovisioned_base(project: Path):
+    config = project / ".devcontainer/t3-pod.json"
+    config.write_text(
+        json.dumps(
+            {"build": {"dockerfile": "Dockerfile.t3-pod", "target": "developer"}}
+        )
+    )
+    (config.parent / "Dockerfile.t3-pod").write_text(
+        "FROM localhost/t3-pod-base:ibek AS developer\nRUN dot -V"
+    )
+    with (
+        patch.object(runtime, "STATE", project.parent / "state"),
+        patch.object(development, "podman") as lookup,
+        patch.object(development.subprocess, "call") as call,
+    ):
+        workspace = runtime.Workspace(project)
+        lookup.side_effect = ["pinned", '["dedicated"]', '["unrelated"]']
+        with pytest.raises(ValueError, match="Rebuild"):
+            development.build(workspace, None)
+        lookup.side_effect = ["pinned", '["dedicated"]', '["dedicated","graphviz"]']
+        with pytest.raises(ValueError, match="--trust-stage"):
+            development.build(workspace, None)
+        call.assert_not_called()
+
+
+def test_reject_remote_base(project: Path):
+    (project / "Dockerfile").write_text(
+        "FROM ghcr.io/diamondlightsource/ubuntu-devcontainer:resolute AS developer"
+    )
+    with pytest.raises(ValueError, match="offline"):
+        development.developer_stage(project)
