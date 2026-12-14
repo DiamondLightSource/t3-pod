@@ -43,7 +43,9 @@ with the same project path.
 The project defaults to the current directory. Use `shell` to skip the
 window. Set `T3_POD_BROWSER` to select a Chromium-based browser. For a
 standalone installation from this checkout, use `uv tool install .` and
-run `t3-pod`. The wheel includes the image build files.
+run `t3-pod build` with the installed command before launching. The wheel
+includes the image build files. See [installation and upgrades](https://github.com/DiamondLightSource/t3-pod/blob/main/docs/tutorials/installation.md)
+for version matching and optional prebuilt images.
 
 ## Extra files and directories
 

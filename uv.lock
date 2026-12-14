@@ -8,6 +8,14 @@ resolution-markers = [
     "python_full_version < '3.11.5'",
 ]
 
+[manifest]
+build-constraints = [
+    { name = "packaging", specifier = "==26.4" },
+    { name = "setuptools", specifier = "==84.2.1" },
+    { name = "setuptools-scm", specifier = "==10.3.4" },
+    { name = "vcs-versioning", specifier = "==2.6.0" },
+]
+
 [[package]]
 name = "accessible-pygments"
 version = "0.0.5"

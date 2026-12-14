@@ -9,6 +9,9 @@ on:
   pull_request:
   merge_group:
 
+permissions:
+  contents: read
+
 jobs:
 
   lint:
@@ -28,6 +31,11 @@ jobs:
       python-version: ${{ matrix.python-version }}
 
   docs:
+    if: github.event_name != 'push'
+    uses: ./.github/workflows/_docs.yml
+
+  publish-docs:
+    if: github.event_name == 'push'
     uses: ./.github/workflows/_docs.yml
     permissions:
       contents: write
@@ -36,15 +44,15 @@ jobs:
     uses: ./.github/workflows/_dist.yml
 
   pypi:
-    needs: [dist, test]
-    if: github.ref_type == 'tag'
+    needs: [dist, test, lint]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     uses: ./.github/workflows/_pypi.yml
     permissions:
       id-token: write
 
   release:
-    needs: [dist, test, docs]
-    if: github.ref_type == 'tag'
+    needs: [dist, test, lint, publish-docs]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     uses: ./.github/workflows/_release.yml
     permissions:
       contents: write

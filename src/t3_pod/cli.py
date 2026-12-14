@@ -13,7 +13,16 @@ from .endpoint import Endpoint
 from .github import grant_options, grant_readonly, manage, manage_profiles
 from .pairing import browser_url
 from .proxy import destination
-from .runtime import IMAGE, Workspace, extra_mounts, podman, profile_path
+from .runtime import (
+    IMAGE,
+    VERSION_LABEL,
+    Workspace,
+    extra_mounts,
+    podman,
+    profile_path,
+    pull_image,
+    workspace_image,
+)
 
 
 def open_window(workspace: Workspace) -> int:
@@ -123,7 +132,16 @@ def main(args: Sequence[str] | None = None) -> int:
             "command",
             nargs="?",
             default="start",
-            choices=["start", "shell", "build", "window", "verify", "stop", "gh-auth"],
+            choices=[
+                "start",
+                "shell",
+                "build",
+                "pull",
+                "window",
+                "verify",
+                "stop",
+                "gh-auth",
+            ],
         )
         parser.add_argument(
             "--allow",
@@ -199,9 +217,23 @@ def main(args: Sequence[str] | None = None) -> int:
         if podman("info", "--format", "{{.Host.Security.Rootless}}") != "true":
             raise ValueError("Use rootless Podman")
         if opts.command == "build":
-            return subprocess.call(
-                ["podman", "build", "-t", IMAGE, str(Path(__file__).with_name("image"))]
+            subprocess.run(
+                [
+                    "podman",
+                    "build",
+                    "--label",
+                    f"{VERSION_LABEL}={__version__}",
+                    "-t",
+                    IMAGE,
+                    str(Path(__file__).with_name("image")),
+                ],
+                check=True,
             )
+            workspace_image()
+            return 0
+        if opts.command == "pull":
+            pull_image()
+            return 0
         workspace = Workspace(opts.project)
         if opts.command == "gh-auth":
             manage(workspace.state, workspace.current(), opts)
