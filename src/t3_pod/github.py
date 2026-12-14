@@ -114,7 +114,11 @@ def grant_options(parser: argparse.ArgumentParser):
         "--list", action="store_true", help="list active workspace grants"
     )
     action.add_argument("--remove", metavar="NAME", help="withdraw a workspace grant")
-    action.add_argument("--clear", action="store_true")
+    action.add_argument(
+        "--clear",
+        action="store_true",
+        help="withdraw all grants from the running workspace",
+    )
 
 
 def active_profiles(folder: Path) -> list[str]:
@@ -220,12 +224,27 @@ class Request(BaseHTTPRequestHandler):
 
     do_POST = do_GET  # noqa: N815
 
+    def diagnostic(self, status: int, message: str):
+        # Git displays plain-text errors from the HTTP transport.
+        self.send_response(status, message)
+        self.send_header("Content-Type", "text/plain")
+        self.end_headers()
+        self.wfile.write((message + "\n").encode())
+
     def forward(self, server: GitHub):
         alias, _, target = self.path[1:].partition("/")
-        if not re.fullmatch(NAME, alias) or self.headers.get("Transfer-Encoding"):
+        if not re.fullmatch(NAME, alias):
             raise ValueError
+        if "Transfer-Encoding" in self.headers:
+            self.diagnostic(
+                411, "Chunked uploads unsupported. Keep pushes below 32 MiB."
+            )
+            return
         size = int(self.headers.get("Content-Length", "0"))
-        if not 0 <= size <= LIMIT or (self.command == "GET" and size):
+        if size > LIMIT:
+            self.diagnostic(413, "GitHub request exceeds the 32 MiB limit.")
+            return
+        if size < 0 or (self.command == "GET" and size):
             raise ValueError
         body = self.rfile.read(size)
         if len(body) != size:
@@ -254,7 +273,11 @@ class Request(BaseHTTPRequestHandler):
                     headers["Content-Encoding"] = "gzip"
         else:
             headers["Content-Type"] = "application/json"
-        token = credential(alias)
+        try:
+            token = credential(alias)
+        except (ValueError, OSError, subprocess.SubprocessError):
+            self.diagnostic(503, "Check the host keyring and saved GitHub profile.")
+            return
         auth = base64.b64encode(("x-access-token:" + token).encode()).decode()
         headers["Authorization"] = "Basic " + auth if service else "Bearer " + token
         # Pin the checked IP, verify the original DNS name. No redirects or

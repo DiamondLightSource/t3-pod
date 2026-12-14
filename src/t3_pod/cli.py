@@ -156,7 +156,11 @@ def main(args: Sequence[str] | None = None) -> int:
         env.add_argument(
             "--no-env-file", action="store_true", help="skip the optional profile .env"
         )
-        opts = parser.parse_args(args)
+        opts, extra = parser.parse_known_args(args)
+        if opts.command == "gh-auth":
+            parser.error("put gh-auth before --project")
+        if extra:
+            parser.error("unrecognized arguments: " + " ".join(extra))
         if (
             opts.isolated
             or opts.config_profile is not None
@@ -167,8 +171,6 @@ def main(args: Sequence[str] | None = None) -> int:
             "shell",
         ):
             parser.error("provider options apply at launch only")
-        if opts.command == "gh-auth":
-            parser.error("put gh-auth before --project")
         if opts.allow and opts.command not in ("shell", "start"):
             parser.error("--allow applies only when starting a workspace")
     os.umask(0o077)

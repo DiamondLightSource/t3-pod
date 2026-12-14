@@ -1,8 +1,11 @@
 """Exercise the real Unix listener without credentials or GitHub writes."""
 
 import argparse
+import io
 import json
+import runpy
 import socket
+import sys
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -12,8 +15,9 @@ from t3_pod import github
 from t3_pod.runtime import grant_directory, serving
 
 
-def request(path: Path, target: str, method: str = "GET") -> bytes:
+def request(path: Path, target: str, method: str = "GET", framing: str = "") -> bytes:
     body = b'{"title":"test"}' if method == "POST" else b""
+    framing = framing or f"Content-Length: {len(body)}"
     with socket.socket(socket.AF_UNIX) as client:
         client.settimeout(3)
         client.connect(str(path))
@@ -21,7 +25,7 @@ def request(path: Path, target: str, method: str = "GET") -> bytes:
             (
                 f"{method} /{target} HTTP/1.1\r\nHost: attacker.invalid\r\n"
                 "Authorization: untrusted\r\n"
-                f"Content-Length: {len(body)}\r\n\r\n"
+                f"{framing}\r\n\r\n"
             ).encode()
             + body
         )
@@ -68,7 +72,18 @@ def test_grants(tmp_path: Path):
             ("edit/org/repo.git/git-receive-pack", "POST"),
         ]:
             assert b"403" in request(path, name, method)
+        for framing, status in [
+            ("Transfer-Encoding: chunked", b"411"),
+            (f"Content-Length: {github.LIMIT + 1}", b"413"),
+        ]:
+            error = request(path, "edit/org/repo.git/git-receive-pack", "POST", framing)
+            assert status in error and b"32 MiB" in error
         token.assert_not_called()
+        token.side_effect = ValueError("sensitive details")
+        error = request(path, target)
+        assert b"503" in error and b"keyring" in error and b"sensitive" not in error
+        token.side_effect = None
+        token.reset_mock()
         response = MagicMock()
         response.status = 201
         response.read.side_effect = [b"{}", b""]
@@ -167,3 +182,97 @@ def test_batch_validation(tmp_path: Path):
         with pytest.raises(ValueError):
             github.grant(tmp_path, ["first", "missing"])
     assert not github.active_profiles(tmp_path)
+
+
+def test_order_and_help(capsys: pytest.CaptureFixture[str]):
+    from t3_pod.cli import main
+
+    with pytest.raises(SystemExit):
+        main(["--project", ".", "gh-auth", "--list"])
+    assert "put gh-auth before --project" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        main(["gh-auth", "--help"])
+    assert "withdraw all grants" in capsys.readouterr().out
+
+
+def test_keyring_transport():
+    with patch("subprocess.run") as run:
+        run.return_value.returncode = 0
+        github.keyring("put", "edit", "fixture")
+        args = run.call_args.args[0]
+        assert args[:2] == ["/usr/bin/python3", "-I"]
+        assert "fixture" not in args and run.call_args.kwargs["input"] == "fixture"
+        run.return_value.returncode = 1
+        run.return_value.stderr = "locked"
+        with pytest.raises(ValueError, match="locked"):
+            github.credential("edit")
+
+
+def test_client(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    client = Path(github.__file__).parent / "image/gh-auth"
+    gh = tmp_path / "gh"
+    gh.symlink_to(client)
+    endpoint = "repos/org/repo/issues"
+    with (
+        patch("http.client.HTTPConnection") as http,
+        patch.object(sys, "argv", ["gh", "api", endpoint]),
+    ):
+        conn = http.return_value
+        conn.getresponse.return_value.status = 200
+        conn.getresponse.return_value.read.return_value = b"{}"
+        runpy.run_path(str(gh))
+        conn.request.assert_called_with("GET", "/readonly/" + endpoint, None)
+        sys.argv = ["gh-auth", "edit", "gh", "api", endpoint, "-f", "title=test"]
+        conn.getresponse.return_value.status = 503
+        with pytest.raises(SystemExit, match="keyring"):
+            runpy.run_path(str(client))
+        conn.request.assert_called_with(
+            "POST", "/edit/" + endpoint, b'{"title": "test"}'
+        )
+        sys.argv = ["gh-auth", "--list"]
+        conn.getresponse.return_value = io.BytesIO(b'["edit"]')
+        with pytest.raises(SystemExit) as exit_info:
+            runpy.run_path(str(client))
+        assert exit_info.value.code == 0
+        assert "edit" in capsys.readouterr().out
+        sys.argv = ["gh-auth", "edit", "git", "push"]
+        with (
+            patch("os.execv", side_effect=SystemExit) as execute,
+            pytest.raises(SystemExit),
+        ):
+            runpy.run_path(str(client))
+        args = execute.call_args.args[1]
+        assert "http.postBuffer=33554432" in args
+        assert "url.http://127.0.0.1:8182/edit/.insteadOf=https://github.com/" in args
+
+
+def test_secret_service(capsys: pytest.CaptureFixture[str]):
+    from t3_pod import _keyring
+
+    secret = MagicMock()
+    secret.password_lookup_sync.return_value = "fixture"
+    item = MagicMock()
+    item.get_attributes.return_value = {"profile": "edit"}
+    secret.password_search_sync.return_value = [item, item]
+    with (
+        patch.object(_keyring, "import_module", return_value=secret),
+        patch.object(sys, "argv", ["bridge", "status", ""]),
+        patch.object(sys, "stdin", io.StringIO("fixture")),
+    ):
+        _keyring.main()
+        assert capsys.readouterr().out == "edit\n"
+        sys.argv = ["bridge", "put", "edit"]
+        _keyring.main()
+        store = secret.password_store_sync.call_args.args
+        assert store[1] == {"host": "github.com", "profile": "edit"}
+        assert store[4] == "fixture"
+        sys.argv = ["bridge", "get", "edit"]
+        _keyring.main()
+        assert capsys.readouterr().out == "fixture"
+        with patch("sys.stdout.isatty", return_value=True), pytest.raises(SystemExit):
+            _keyring.main()
+        secret.password_lookup_sync.assert_called_once()
+        sys.argv = ["bridge", "delete", "edit"]
+        secret.password_clear_sync.return_value = False
+        with pytest.raises(SystemExit, match="unlocked"):
+            _keyring.main()
