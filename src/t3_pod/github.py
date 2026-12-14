@@ -10,6 +10,7 @@ import socket
 import socketserver
 import ssl
 import subprocess
+import sys
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler
@@ -75,12 +76,72 @@ def manage(state: Path, cid: str, opts: argparse.Namespace):
         raise ValueError("specify --repo OWNER/REPO")
     if alias == "default" and opts.write:
         raise ValueError("default must be read-only")
+    grant_access(path, profile, opts.repo, opts.write)
+
+
+def grant_access(path: Path, profile: str, repo: str, write: bool):
     credential(profile)
-    grant = {"profile": profile, "repo": opts.repo, "write": opts.write}
-    with tempfile.NamedTemporaryFile(dir=folder, mode="w", delete=False) as tmp:
+    grant = {"profile": profile, "repo": repo, "write": write}
+    with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", delete=False) as tmp:
         json.dump(grant, tmp)
     Path(tmp.name).replace(path)
-    print(f"Granted {alias} for {opts.repo} ({'write' if opts.write else 'read'})")
+    print(f"Granted {path.stem} for {repo} ({'write' if write else 'read'})")
+
+
+def origin_repo(project: Path) -> str | None:
+    # Read only the literal local origin, ignoring includes and URL rewrites.
+    config = project / ".git" / "config"
+    if config.parent.is_symlink() or config.is_symlink() or not config.is_file():
+        return None
+    try:
+        raw = subprocess.check_output(
+            [
+                "/usr/bin/git",
+                "config",
+                "--no-includes",
+                "--file",
+                str(config),
+                "--null",
+                "--get-all",
+                "remote.origin.url",
+            ],
+            cwd="/",
+            stderr=subprocess.DEVNULL,
+            timeout=3,
+        ).decode("ascii")
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        return None
+    match = re.fullmatch(
+        rf"(?:https://github[.]com/|git@github[.]com:|ssh://git@github[.]com/)({REPO})/?\x00",
+        raw,
+        re.ASCII | re.I,
+    )
+    return match[1].removesuffix(".git") if match else None
+
+
+def launch_repo(project: Path, state: Path, unattended: bool) -> str | None:
+    repo = origin_repo(project)
+    if repo and unattended:
+        # A previous agent could have edited the writable Git configuration.
+        pin = state / "readonly-repo"
+        if not pin.is_file() or pin.read_text() != repo:
+            print("Skipping GitHub access. Launch interactively to confirm the origin.")
+            return None
+    return repo
+
+
+def grant_readonly(state: Path, cid: str, repo: str):
+    try:
+        grant_access(state / cid / "default.json", "readonly", repo, False)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        print(
+            "GitHub readonly profile unavailable. Starting without a grant.",
+            file=sys.stderr,
+        )
+        return
+    with tempfile.NamedTemporaryFile(dir=state, mode="w", delete=False) as tmp:
+        tmp.write(repo)
+    Path(tmp.name).replace(state / "readonly-repo")
 
 
 def route(method: str, target: str, repo: str, write: bool) -> tuple[str, str, str]:

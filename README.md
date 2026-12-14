@@ -73,11 +73,25 @@ The read-only runtime does not support interactive system package installs.
 
 ## GitHub access
 
-Every workspace starts with zero GitHub grants. This experimental feature
+This experimental feature
 requires the host's named PAT helper at `~/.local/bin/gh-auth` with its
 `--credential PROFILE get` interface and an unlocked desktop keyring.
 The helper is installed separately. Use fine-grained, short-lived tokens
 restricted to the intended repositories and operations.
+
+To enable automatic read access, run `gh-auth --add readonly` once on
+the host and enter a fine-grained read-only PAT. On interactive startup,
+`t3-pod` and `t3-pod shell` show the repository from the local GitHub
+`origin` in the launch prompt. On approval the broker grants the
+`default` alias read access to that repository only. Write grants always
+require a separate command. Use `--no-gh-auth` to skip automatic access.
+
+The launcher remembers the last successfully granted repository in host
+project state. With `--yes`, only a matching previously confirmed origin
+qualifies. A missing profile, unrecognised or ambiguous origin, or an
+allowlist excluding both GitHub endpoints leaves the session ungranted.
+Origin detection supports standard Git checkouts with HTTPS or SSH
+GitHub URLs. For linked worktrees or other profiles, grant access manually.
 
 From a second **host** terminal, select the running project's directory
 with `--project` or run these commands from that directory. Replace

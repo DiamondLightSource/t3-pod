@@ -10,7 +10,7 @@ from pathlib import Path
 
 from . import __version__, window
 from .endpoint import Endpoint
-from .github import grant_options, manage
+from .github import grant_options, grant_readonly, launch_repo, manage
 from .pairing import browser_url
 from .proxy import destination
 from .runtime import IMAGE, Workspace, podman
@@ -40,8 +40,12 @@ def open_window(workspace: Workspace) -> int:
         return confined.run(command, quiet=True, until=endpoint.changed)
 
 
-def launch(workspace: Workspace, allowed: set[str] | None, desktop: bool) -> int:
+def launch(
+    workspace: Workspace, allowed: set[str] | None, desktop: bool, repo: str | None
+) -> int:
     with workspace.session(allowed) as (cid, _):
+        if repo:
+            grant_readonly(workspace.state, cid, repo)
         proc = None
         if desktop:
             proc = subprocess.Popen(
@@ -111,6 +115,11 @@ def main(args: Sequence[str] | None = None) -> int:
             action="store_true",
             help="approve the project bind without prompting",
         )
+        parser.add_argument(
+            "--no-gh-auth",
+            action="store_true",
+            help="skip the automatic read-only GitHub grant",
+        )
         opts = parser.parse_args(args)
         if opts.command == "gh-auth":
             parser.error("put gh-auth before --project")
@@ -144,11 +153,19 @@ def main(args: Sequence[str] | None = None) -> int:
         print(
             "HTTPS destinations:", sorted(allowed) if allowed else "public IPv4 hosts"
         )
+        repo = None
+        if not opts.no_gh_auth and any(
+            destination(host + ":443", allowed)
+            for host in ("github.com", "api.github.com")
+        ):
+            repo = launch_repo(workspace.project, workspace.state, opts.yes)
+        if repo:
+            print(f"GitHub read access using readonly if available: {repo}")
         if not opts.yes and input(
             "Start with agent write access? [y/N] "
         ).lower() not in ("y", "yes"):
             return 1
-        return launch(workspace, allowed, opts.command == "start")
+        return launch(workspace, allowed, opts.command == "start", repo)
     except (
         OSError,
         ValueError,

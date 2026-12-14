@@ -1,6 +1,7 @@
 """Exercise the real Unix listener without credentials or GitHub writes."""
 
 import argparse
+import json
 import socket
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -110,3 +111,61 @@ def test_git(service: str):
                 github.route(method, path, "org/repo", False)
         else:
             assert github.route(method, path, "org/repo", False)[2] == service
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "git@github.com:org/repo",
+        "https://github.com/org/repo.git/",
+        "ssh://git@github.com/org/repo.git",
+    ],
+)
+def test_launch_grant(tmp_path: Path, url: str):
+    config = tmp_path / ".git" / "config"
+    config.parent.mkdir()
+    config.write_text(f'[remote "origin"]\nurl = {url}\n')
+    state = tmp_path / "state"
+    state.mkdir()
+    assert github.launch_repo(tmp_path, state, True) is None
+    assert github.launch_repo(tmp_path, state, False) == "org/repo"
+    with (
+        grant_directory(state / "first") as folder,
+        patch.object(github, "credential", side_effect=ValueError) as token,
+    ):
+        github.grant_readonly(state, "first", "org/repo")
+        token.assert_called_once_with("readonly")
+        assert not list(folder.iterdir())
+    assert github.launch_repo(tmp_path, state, True) is None
+    with (
+        grant_directory(state / "second") as folder,
+        patch.object(github, "credential", return_value="fixture") as token,
+    ):
+        github.grant_readonly(state, "second", "org/repo")
+        token.assert_called_once_with("readonly")
+        assert json.loads((folder / "default.json").read_text()) == {
+            "profile": "readonly",
+            "repo": "org/repo",
+            "write": False,
+        }
+    assert github.launch_repo(tmp_path, state, True) == "org/repo"
+    config.write_text('[remote "origin"]\nurl = git@github.com:org/changed\n')
+    assert github.launch_repo(tmp_path, state, True) is None
+    assert github.launch_repo(tmp_path, state, False) == "org/changed"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://github.com.evil.example/org/repo",
+        "https://github.com/org/repo/../other",
+        "git@github.com:org/repo\nurl = git@github.com:org/other",
+        "https://token@github.com/org/repo",
+    ],
+)
+def test_unrecognised_origin(tmp_path: Path, url: str):
+    assert github.origin_repo(tmp_path) is None
+    config = tmp_path / ".git" / "config"
+    config.parent.mkdir()
+    config.write_text(f'[remote "origin"]\nurl = {url}\n')
+    assert github.origin_repo(tmp_path) is None
