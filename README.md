@@ -180,6 +180,51 @@ for REST. This policy covers brokered access only. Ordinary HTTPS tunnels
 remain subject to their own destination rules. Codex's inner sandbox may
 block loopback connections, so try the T3 terminal if a request is blocked.
 
+### Read pull requests from the T3 terminal
+
+The native PR panel and watches are **not connected** to the broker.
+In the pinned Linux T3 0.1.16 server, a token saved in Settings takes
+precedence over `GH_TOKEN`, then `GITHUB_TOKEN`, then the CLI lookup
+`gh auth token --hostname github.com`. The server builds its own
+authenticated REST and GraphQL requests to `api.github.com`. PR lists,
+review threads and watch updates use GraphQL. The bundled client cannot
+return a token. Git URL rewriting and SSH agent forwarding cannot supply
+this API authentication either.
+
+Keep credentials out of T3 Settings, workspace files and the server
+environment. Other workspace processes run under the same user and may
+read those files or inherit or inspect the environment. Native support
+would need a T3 credential-free transport for host-authorized operations,
+including constrained read queries for GraphQL. Forwarding arbitrary
+GraphQL would also allow mutation requests.
+
+For a manual snapshot, use the host `readonly` setup above. Limit private
+access to the intended repositories and grant only the read permissions
+needed for pull requests, conversation comments and commit statuses.
+Check runs also depend on GitHub granting the token access to Checks.
+A denied request is not evidence that checks passed. No SSH agent or
+write profile is required.
+
+```bash
+repo=repos/OWNER/REPO
+gh api "$repo/pulls?state=open"
+number=42
+gh api "$repo/pulls/$number"
+gh api "$repo/pulls/$number/reviews"
+gh api "$repo/pulls/$number/comments"
+gh api "$repo/issues/$number/comments"
+# Copy the full 40-character head.sha from the PR response.
+sha=REPLACE_WITH_HEAD_SHA
+gh api "$repo/commits/$sha/check-runs"
+gh api "$repo/commits/$sha/status"
+```
+
+The two comment lists cover inline reviews and general discussion.
+Check runs and combined commit status are separate. Repeat the reads
+to refresh, checking for a new head SHA after pushes. Use query parameters
+such as `?per_page=100&page=2` for additional pages. This does not report
+thread resolution or subscribe to changes.
+
 ## Network policy
 
 The container has loopback only. Applications that support `HTTPS_PROXY`

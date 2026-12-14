@@ -167,3 +167,64 @@ def test_batch_validation(tmp_path: Path):
         with pytest.raises(ValueError):
             github.grant(tmp_path, ["first", "missing"])
     assert not github.active_profiles(tmp_path)
+
+
+def test_pr_snapshot(tmp_path: Path):
+    sha = "a" * 40
+    path = tmp_path / "github"
+    with (
+        grant_directory(tmp_path / "session") as folder,
+        github.GitHub(path, folder, {"api.github.com"}) as server,
+        serving(server),
+        patch.object(github, "credential", return_value="fixture-secret") as token,
+        patch.object(github, "resolve", return_value=("1.1.1.1", 443)),
+        patch("socket.create_connection"),
+        patch("ssl.create_default_context"),
+        patch("http.client.HTTPSConnection") as conn,
+    ):
+        github.grant_readonly(tmp_path, "session")
+        token.reset_mock()
+        prefix = "readonly/repos/org/repo/"
+        for endpoint in [
+            "pulls/1/reviews",
+            "pulls/1/comments",
+            "issues/1/comments",
+            "pulls/1/merge",
+            f"commits/{sha}/status",
+            f"commits/{sha}/check-runs",
+        ]:
+            assert b"403" in request(path, prefix + endpoint, "POST")
+        for endpoint in [
+            "issues/1/reviews",
+            "pulls/1/merge",
+            "commits/main/status",
+            f"commits/{sha}/../status",
+            f"commits/{sha}/check-runs/1",
+        ]:
+            assert b"403" in request(path, prefix + endpoint)
+        token.assert_not_called()
+
+        response = conn.return_value.getresponse.return_value.__enter__.return_value
+        response.status = 200
+        response.getheader.return_value = "application/json"
+        for endpoint, data in [
+            ("pulls?state=open", [{"number": 1}]),
+            ("pulls/1", {"head": {"sha": sha}}),
+            ("pulls/1/reviews", [{"state": "APPROVED"}]),
+            ("pulls/1/comments", [{"body": "inline"}]),
+            ("issues/1/comments", [{"body": "discussion"}]),
+            (
+                f"commits/{sha}/check-runs?filter=all",
+                {"check_runs": [{"status": "completed"}]},
+            ),
+            (f"commits/{sha}/status", {"state": "pending"}),
+            (f"commits/{sha}/status", {"state": "success"}),
+        ]:
+            response.read.side_effect = [json.dumps(data).encode(), b""]
+            reply = request(path, prefix + endpoint)
+            assert json.loads(reply.split(b"\r\n\r\n")[1]) == data
+            assert b"fixture-secret" not in reply
+            token.assert_called_with("readonly")
+            method, url, body, headers = conn.return_value.request.call_args.args
+            assert (method, url, body) == ("GET", "/repos/org/repo/" + endpoint, None)
+            assert headers["Authorization"] == "Bearer fixture-secret"
