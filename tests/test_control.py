@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import pytest
 
-from t3_pod import cli, control, proxy, runtime
+from t3_pod import cli, control, proxy, relay, runtime
 from t3_pod.control import command
 from t3_pod.runtime import grant_directory, serving
 
@@ -179,10 +179,15 @@ def test_https_cli_and_verify(tmp_path: Path, capsys: pytest.CaptureFixture[str]
         workspace.record.write_text(cid)
         with (
             grant_directory(workspace.state / cid) as folder,
+            patch.object(relay, "Endpoint") as identity,
+            relay.control(folder, tmp_path) as tcp,
+            serving(tcp),
             control.address(folder) as address,
             control.Control(address, policy) as server,
             serving(server),
         ):
+
+            identity.return_value.changed.return_value = False
 
             def https(*options: str):
                 assert cli.main(["https", *args, *options]) == 0
@@ -190,6 +195,7 @@ def test_https_cli_and_verify(tmp_path: Path, capsys: pytest.CaptureFixture[str]
 
             def verify(expected: str):
                 assert cli.main(["verify", *args]) == 0
+                assert "TCP grants: none" in capsys.readouterr().out
                 execute.assert_called_once_with(
                     [
                         "podman",

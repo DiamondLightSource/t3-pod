@@ -8,7 +8,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from . import __version__, control, window
+from . import __version__, control, relay, window
 from .endpoint import Endpoint
 from .github import grant_options, grant_readonly, manage, manage_profiles
 from .pairing import browser_url
@@ -114,6 +114,13 @@ def main(args: Sequence[str] | None = None) -> int:
         group.add_argument("--list", action="store_true", help="show rules (default)")
         opts = parser.parse_args(args[1:])
         opts.command = "https"
+    elif args[:1] == ["tcp"]:
+        parser.prog += " tcp"
+        parser.set_defaults(command="tcp")
+        actions = parser.add_mutually_exclusive_group()
+        actions.add_argument("--grant", metavar="IP:PORT")
+        actions.add_argument("--revoke", metavar="IP:PORT")
+        opts = parser.parse_args(args[1:])
     elif auth:
         parser.prog += " gh-auth"
         parser.set_defaults(command="gh-auth", allow=None)
@@ -144,6 +151,7 @@ def main(args: Sequence[str] | None = None) -> int:
                 "stop",
                 "https",
                 "gh-auth",
+                "tcp",
             ],
         )
         parser.add_argument(
@@ -204,7 +212,7 @@ def main(args: Sequence[str] | None = None) -> int:
             "shell",
         ):
             parser.error("provider options apply at launch only")
-        if opts.command in ("gh-auth", "https"):
+        if opts.command in ("gh-auth", "https", "tcp"):
             parser.error(f"put {opts.command} before --project")
         if (opts.mount or opts.mount_rw) and opts.command not in ("shell", "start"):
             parser.error("mount options apply at launch only")
@@ -260,8 +268,19 @@ def main(args: Sequence[str] | None = None) -> int:
         if opts.command == "stop":
             podman("stop", "-t", "5", workspace.current())
             return 0
-        if opts.command == "verify":
+        if opts.command in ("tcp", "verify"):
             cid = workspace.current()
+            command = "list"
+            if opts.command == "tcp":
+                if opts.grant is not None:
+                    relay.endpoint(opts.grant)
+                    command = "grant " + opts.grant
+                elif opts.revoke is not None:
+                    relay.endpoint(opts.revoke)
+                    command = "revoke " + opts.revoke
+            print(relay.request(workspace.state / cid, command), flush=True)
+            if opts.command == "tcp":
+                return 0
             rules = control.command(workspace.state / cid, "list", [])
             pypi = "allow" if destination("pypi.org:443", rules) else "deny"
             return subprocess.call(
