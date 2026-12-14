@@ -53,7 +53,7 @@ def test_grants(tmp_path: Path):
         with pytest.raises(ValueError):
             manage("ro", "--repo", "org/repo", "--default", "--write")
         manage("ro", "--repo", "org/repo", "--default")
-        manage("edit", "--repo", "org/repo", "--write")
+        manage("edit", "--repo", "org/repo", "--repo", "Org/second", "--write")
         assert all("fixture-secret" not in p.read_text() for p in folder.iterdir())
         token.reset_mock()
         for name, method in [
@@ -72,7 +72,7 @@ def test_grants(tmp_path: Path):
         response.read.side_effect = [b"{}", b""]
         response.getheader.return_value = "application/json"
         conn.return_value.getresponse.return_value.__enter__.return_value = response
-        reply = request(path, "edit/repos/org/repo/pulls", "POST")
+        reply = request(path, "edit/repos/org/second/pulls", "POST")
         token.assert_called_once_with("edit")
         assert (
             tls.return_value.wrap_socket.call_args.kwargs["server_hostname"]
@@ -81,7 +81,7 @@ def test_grants(tmp_path: Path):
         method, endpoint, body, headers = conn.return_value.request.call_args.args
         assert (method, endpoint, body) == (
             "POST",
-            "/repos/org/repo/pulls",
+            "/repos/org/second/pulls",
             b'{"title":"test"}',
         )
         assert headers["Authorization"] == "Bearer fixture-secret"
@@ -90,6 +90,10 @@ def test_grants(tmp_path: Path):
         response.status = 302
         assert b"502" in request(path, target)
         assert conn.return_value.request.call_count == 2
+        manage("edit", "--repo", "org/repo", "--write")
+        assert b"403" in request(path, "edit/repos/org/second/pulls", "POST")
+        with pytest.raises(ValueError):
+            manage("edit", "--repo", "org/repo", "--repo", "org/*", "--write")
         manage("--remove", "edit")
         assert b"403" in request(path, "edit/repos/org/repo")
         manage("--clear")
@@ -145,7 +149,7 @@ def test_launch_grant(tmp_path: Path, url: str):
         token.assert_called_once_with("readonly")
         assert json.loads((folder / "default.json").read_text()) == {
             "profile": "readonly",
-            "repo": "org/repo",
+            "repos": None,
             "write": False,
         }
     assert github.launch_repo(tmp_path, state, True) == "org/repo"
@@ -169,3 +173,67 @@ def test_unrecognised_origin(tmp_path: Path, url: str):
     config.parent.mkdir()
     config.write_text(f'[remote "origin"]\nurl = {url}\n')
     assert github.origin_repo(tmp_path) is None
+
+
+def test_keyring_verbs(capsys: pytest.CaptureFixture[str]):
+    from t3_pod.cli import main
+
+    with (
+        patch("t3_pod.cli.podman") as engine,
+        patch.object(github, "keyring", return_value="readonly") as store,
+        patch("sys.stdin.isatty", return_value=True),
+        patch("getpass.getpass", return_value="github_pat_fixture"),
+        patch("http.client.HTTPSConnection") as conn,
+    ):
+        conn.return_value.getresponse.return_value.status = 401
+        assert main(["gh-auth", "--add", "edit"]) == 1
+        store.assert_not_called()
+        conn.return_value.getresponse.return_value.status = 200
+        assert main(["gh-auth", "--add", "edit", "--add", "edit"]) == 0
+        assert store.call_count == 2
+        store.assert_called_with("put", "edit", "github_pat_fixture")
+        assert main(["gh-auth", "--status"]) == 0
+        store.assert_called_with("status")
+        assert main(["gh-auth", "--delete", "edit"]) == 0
+        store.assert_called_with("delete", "edit")
+        engine.assert_not_called()
+        out, err = capsys.readouterr()
+        assert "github_pat_fixture" not in out + err
+
+
+def test_public_scope(tmp_path: Path):
+    path = tmp_path / "github"
+    with (
+        grant_directory(tmp_path / "s") as folder,
+        github.GitHub(path, folder, None) as server,
+        serving(server),
+        patch.object(github, "credential", return_value="fixture"),
+        patch.object(github, "resolve", return_value=("1.1.1.1", 443)),
+        patch("socket.create_connection"),
+        patch("ssl.create_default_context"),
+        patch("http.client.HTTPSConnection") as conn,
+    ):
+        github.grant_readonly(tmp_path, "s", "org/repo")
+        response = conn.return_value.getresponse.return_value.__enter__.return_value
+        response.status = 200
+        response.getheader.return_value = "application/json"
+        response.read.side_effect = [
+            b'{"visibility":"private","private":true}',
+            b'{"visibility":"public","private":false}',
+            b"[]",
+            b"",
+            b"pack",
+            b"",
+        ]
+        assert b"403" in request(path, "default/repos/other/secret/issues")
+        assert conn.return_value.request.call_count == 1
+        assert b"200" in request(path, "default/repos/other/public/issues")
+        assert b"200" in request(
+            path, "default/other/public.git/git-upload-pack", "POST"
+        )
+        assert "Authorization" not in conn.return_value.request.call_args.args[3]
+        assert b"403" in request(
+            path, "default/other/public.git/git-receive-pack", "POST"
+        )
+        assert b"403" in request(path, "default/repos/other/public/issues", "POST")
+        assert conn.return_value.request.call_count == 4

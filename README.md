@@ -73,18 +73,29 @@ The read-only runtime does not support interactive system package installs.
 
 ## GitHub access
 
-This experimental feature
-requires the host's named PAT helper at `~/.local/bin/gh-auth` with its
-`--credential PROFILE get` interface and an unlocked desktop keyring.
-The helper is installed separately. Use fine-grained, short-lived tokens
-restricted to the intended repositories and operations.
+The launcher includes host keyring management and shares existing
+`gh-auth` profiles. On Ubuntu it uses the system Python, `python3-gi`,
+`gir1.2-secret-1` and an unlocked desktop keyring. Run these commands
+on the host, even without a running workspace.
 
-To enable automatic read access, run `gh-auth --add readonly` once on
-the host and enter a fine-grained read-only PAT. On interactive startup,
-`t3-pod` and `t3-pod shell` show the repository from the local GitHub
-`origin` in the launch prompt. On approval the broker grants the
-`default` alias read access to that repository only. Write grants always
-require a separate command. Use `--no-gh-auth` to skip automatic access.
+```bash
+t3-pod gh-auth --add readonly
+t3-pod gh-auth --status
+```
+
+Choose a short-lived fine-grained PAT with public repository read access
+only. Adding a name again rotates its PAT after validation. Use
+`t3-pod gh-auth --delete NAME` to delete a local entry. Revoke the PAT
+separately on GitHub.
+
+On interactive startup, `t3-pod` and `t3-pod shell` show the local GitHub
+origin. On approval, the automatic `readonly` profile grants the
+`default` alias read access across **all public GitHub repositories**,
+including dependencies owned by other organisations. Public Git reads
+are anonymous. The broker checks repository visibility before authenticated
+REST reads. Use a public-only PAT because visibility could change between
+the check and the read. Write grants always require a separate command.
+Use `--no-gh-auth` to skip automatic access.
 
 The launcher remembers the last successfully granted repository in host
 project state. With `--yes`, only a matching previously confirmed origin
@@ -98,8 +109,8 @@ with `--project` or run these commands from that directory. Replace
 `readonly` and `edit` with existing host profile names.
 
 ```bash
-t3-pod gh-auth readonly --default --repo OWNER/REPO
-t3-pod gh-auth edit --write --repo OWNER/REPO
+t3-pod gh-auth readonly --default --repo OWNER/REPO  # narrow the default
+t3-pod gh-auth edit --write --repo OWNER/REPO --repo OWNER/DEPENDENCY
 t3-pod gh-auth --list
 ```
 
@@ -114,7 +125,9 @@ gh-auth edit git push origin HEAD
 gh-auth edit gh api repos/OWNER/REPO/pulls -f head=my-branch -f base=main -f title=Example
 ```
 
-The default alias is always read-only. Each alias selects one repository.
+The default alias is always read-only. Repeat `--repo` to select multiple
+repositories for the same PAT. The same access mode applies to each.
+GitHub must also permit the operation on each selected repository.
 Granting the same alias again replaces its scope. Reads cover Git fetch,
 repository metadata, issues, pull requests and their comments. Writes
 also allow Git pushes (including force pushes and ref deletions where

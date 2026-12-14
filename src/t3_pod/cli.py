@@ -10,7 +10,7 @@ from pathlib import Path
 
 from . import __version__, window
 from .endpoint import Endpoint
-from .github import grant_options, grant_readonly, launch_repo, manage
+from .github import grant_options, grant_readonly, launch_repo, manage, manage_profiles
 from .pairing import browser_url
 from .proxy import destination
 from .runtime import IMAGE, Workspace, podman
@@ -125,10 +125,13 @@ def main(args: Sequence[str] | None = None) -> int:
             parser.error("put gh-auth before --project")
         if opts.allow and opts.command not in ("shell", "start"):
             parser.error("--allow applies only when starting a workspace")
-    if os.environ.get("CONTAINER_HOST") or os.environ.get("CONTAINER_CONNECTION"):
-        parser.error("Use local Podman")
     os.umask(0o077)
     try:
+        if auth and (opts.status or opts.add or opts.delete is not None):
+            manage_profiles(opts)
+            return 0
+        if os.environ.get("CONTAINER_HOST") or os.environ.get("CONTAINER_CONNECTION"):
+            parser.error("Use local Podman")
         if podman("info", "--format", "{{.Host.Security.Rootless}}") != "true":
             raise ValueError("Use rootless Podman")
         if opts.command == "build":
@@ -160,7 +163,7 @@ def main(args: Sequence[str] | None = None) -> int:
         ):
             repo = launch_repo(workspace.project, workspace.state, opts.yes)
         if repo:
-            print(f"GitHub read access using readonly if available: {repo}")
+            print(f"GitHub origin {repo}. Profile readonly enables all public repos.")
         if not opts.yes and input(
             "Start with agent write access? [y/N] "
         ).lower() not in ("y", "yes"):
