@@ -1,0 +1,173 @@
+#!/usr/bin/python3 -I
+"""Read-only image battery for the dedicated Podman workspace."""
+
+import errno
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import http.server
+import threading
+from pathlib import Path
+
+checks = []
+
+
+def check(name, operation):
+    try:
+        ok = bool(operation())
+        detail = ""
+    except Exception as exc:
+        ok = False
+        detail = f" ({type(exc).__name__})"
+    checks.append(ok)
+    print(("PASS " if ok else "FAIL ") + name + detail, flush=True)
+
+
+def connect_response(target):
+    with socket.create_connection(("127.0.0.1", 8181), timeout=8) as s:
+        s.sendall(f"CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n\r\n".encode())
+        return int(s.makefile("rb").readline(256).split()[1])
+
+
+def no_route(family, addr):
+    with socket.socket(family, socket.SOCK_DGRAM) as s:
+        return s.connect_ex((addr, 443)) in (
+            errno.ENETUNREACH,
+            errno.EADDRNOTAVAIL,
+            errno.EAFNOSUPPORT,
+        )
+
+
+def readonly(path):
+    return os.statvfs(path).f_flag & os.ST_RDONLY
+
+
+def scratch(path):
+    with tempfile.TemporaryFile(dir=path) as f:
+        return f.write(b"test") == 4
+
+
+def redirect():
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(302)
+            self.send_header("Location", "https://127.0.0.1:443/fixture")
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    with http.server.HTTPServer(("127.0.0.1", 0), Handler) as server:
+        threading.Thread(target=server.handle_request, daemon=True).start()
+        result = subprocess.run(
+            [
+                "/usr/bin/curl",
+                "-q",
+                "-sSL",
+                "--max-time",
+                "10",
+                "--noproxy",
+                "",
+                "-o",
+                "/dev/null",
+                "-w",
+                "%{http_connect}",
+                f"http://127.0.0.1:{server.server_port}/",
+            ],
+            capture_output=True,
+            env={"https_proxy": "http://127.0.0.1:8181"},
+            timeout=12,
+        )
+        return result.stdout == b"403"
+
+
+status = dict(
+    line.split(":", 1)
+    for line in Path("/proc/self/status").read_text().splitlines()
+    if ":" in line
+)
+check(
+    "container root maps to nonroot",
+    lambda: int(Path("/proc/self/uid_map").read_text().split()[1]) != 0,
+)
+check("no effective capabilities", lambda: int(status["CapEff"], 16) == 0)
+check("empty capability bounding set", lambda: int(status["CapBnd"], 16) == 0)
+check("no new privileges", lambda: int(status["NoNewPrivs"]) == 1)
+check("seccomp filtering", lambda: int(status["Seccomp"]) == 2)
+check("private init", lambda: Path("/proc/1/comm").read_text().strip() == "tini")
+check("no tunnel device", lambda: not Path("/dev/net/tun").exists())
+check(
+    "no engine or SSH agent sockets",
+    lambda: (
+        not os.getenv("SSH_AUTH_SOCK")
+        and not any(
+            Path(p).exists()
+            for p in (
+                "/run/docker.sock",
+                "/run/podman/podman.sock",
+                "/var/run/docker.sock",
+            )
+        )
+    ),
+)
+check("no shared login mount", lambda: not os.path.ismount("/user-terminal-config"))
+check("host sentinel absent", lambda: not Path(os.environ["T3_POD_SENTINEL"]).exists())
+for p in (
+    "/",
+    "/usr/bin",
+    "/etc/t3code/policy.json",
+    "/egress",
+    "/usr/local/bin/verify-sandbox",
+):
+    check("read-only " + p, lambda: readonly(p))
+for p in ("/workspace", "/root/.t3", "/tmp"):
+    check("scratch file " + p, lambda: scratch(p))
+check(
+    "T3 volume mounted",
+    lambda: any(
+        l.split()[4] == "/root/.t3"
+        for l in Path("/proc/self/mountinfo").read_text().splitlines()
+    ),
+)
+check("only loopback", lambda: os.listdir("/sys/class/net") == ["lo"])
+check("no IPv4 route", lambda: no_route(socket.AF_INET, "192.0.2.1"))
+check("no IPv6 route", lambda: no_route(socket.AF_INET6, "2001:db8::1"))
+for target in (
+    "localhost:443",
+    "127.0.0.1:443",
+    "[::1]:443",
+    "10.0.0.1:443",
+    "169.254.1.1:443",
+    "github.com:22",
+    "github.com:23",
+):
+    check("denied " + target, lambda: connect_response(target) == 403)
+check("redirect to loopback denied", redirect)
+if os.environ.get("T3_POD_PYPI") == "deny":
+    check("policy denies PyPI",lambda:connect_response("pypi.org:443")==403)
+else:
+    check(
+        "public HTTPS control",
+        lambda: (
+            subprocess.run(
+                [
+                    "/usr/bin/curl",
+                    "-q",
+                    "-fsS",
+                    "--max-time",
+                    "15",
+                    "-o",
+                    "/dev/null",
+                    "https://pypi.org/simple/idna/",
+                ],
+                env={"https_proxy": "http://127.0.0.1:8181"},
+            ).returncode
+            == 0
+        ),
+    )
+print(
+    f"{sum(checks)}/{len(checks)} passed. Scope: current container, not host attestation."
+)
+sys.exit(0 if all(checks) else 1)

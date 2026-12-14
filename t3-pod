@@ -1,0 +1,10 @@
+#!/usr/bin/python3 -I
+"""Run from the trusted checkout, never import from the target project."""
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
+from t3_pod.cli import main
+
+sys.exit(main())

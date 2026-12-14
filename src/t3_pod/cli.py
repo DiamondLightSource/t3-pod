@@ -1,0 +1,148 @@
+"""Host command for a dedicated local T3 workspace."""
+
+import argparse
+import os
+import signal
+import subprocess
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+
+from . import __version__, window
+from .endpoint import Endpoint
+from .pairing import browser_url
+from .proxy import destination
+from .runtime import IMAGE, Workspace, podman
+
+
+def open_window(workspace: Workspace) -> int:
+    endpoint = Endpoint(workspace.current())
+    profile = workspace.state / "browser"
+    profile.mkdir(mode=0o700, exist_ok=True)
+    if window.window_open(profile):
+        raise ValueError("Window already open")
+    browser = window.find_browser(os.environ)
+    if not browser:
+        raise ValueError("Install Chrome or Chromium, or use t3-pod shell")
+    window.check()
+    window.restrict(profile)
+    with window.Confined(3773, endpoint.connect) as confined:
+        command = window.browser_command(browser, profile, 3773)
+        command[-1] = "--app=" + browser_url(endpoint, profile)
+
+        # Let Confined.run reap Chrome and its process group on shell exit.
+        def terminate(_signum: int, _frame: object) -> None:
+            raise SystemExit(0)
+
+        signal.signal(signal.SIGTERM, terminate)
+        signal.signal(signal.SIGHUP, terminate)
+        return confined.run(command, quiet=True, until=endpoint.changed)
+
+
+def launch(workspace: Workspace, allowed: set[str] | None, desktop: bool) -> int:
+    with workspace.session(allowed) as (cid, _):
+        proc = None
+        if desktop:
+            proc = subprocess.Popen(
+                [
+                    sys.executable,
+                    "-I",
+                    str(Path(__file__).with_name("__main__.py")),
+                    "window",
+                    "--project",
+                    str(workspace.project),
+                ],
+                start_new_session=True,
+            )
+        print("T3 is ready. Run verify-sandbox here. Exit this shell to stop.")
+        try:
+            return subprocess.call(
+                ["podman", "exec", "-it", cid, "bash", "--noprofile", "--norc"]
+            )
+        finally:
+            if proc is not None and proc.poll() is None:
+                proc.terminate()
+                proc.wait()
+
+
+def parse_allowed(values: list[str] | None) -> set[str] | None:
+    if values is None:
+        return None
+    rules = {v.lower() for v in values}
+    for rule in rules:
+        if not destination(rule.removeprefix("*.") + ":443", None):
+            raise ValueError(f"Invalid domain rule: {rule!r}")
+    return rules
+
+
+def main(args: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("-v", "--version", action="version", version=__version__)
+    parser.add_argument(
+        "command",
+        nargs="?",
+        default="start",
+        choices=["start", "shell", "build", "window", "verify", "stop"],
+    )
+    parser.add_argument(
+        "--project",
+        type=Path,
+        default=Path.cwd(),
+        help="trusted directory to mount read/write (default: current directory)",
+    )
+    parser.add_argument(
+        "--allow",
+        nargs="+",
+        metavar="DOMAIN",
+        help="restrict HTTPS tunnels to these names or *.suffix rules",
+    )
+    parser.add_argument(
+        "-y",
+        "--yes",
+        action="store_true",
+        help="approve the project bind without prompting",
+    )
+    opts = parser.parse_args(args)
+    if opts.allow and opts.command not in ("shell", "start"):
+        parser.error("--allow applies only when starting a workspace")
+    if os.environ.get("CONTAINER_HOST") or os.environ.get("CONTAINER_CONNECTION"):
+        parser.error("Use local Podman")
+    os.umask(0o077)
+    try:
+        if podman("info", "--format", "{{.Host.Security.Rootless}}") != "true":
+            raise ValueError("Use rootless Podman")
+        if opts.command == "build":
+            return subprocess.call(
+                ["podman", "build", "-t", IMAGE, str(Path(__file__).with_name("image"))]
+            )
+        workspace = Workspace(opts.project)
+        if opts.command == "window":
+            return open_window(workspace)
+        if opts.command == "stop":
+            podman("stop", "-t", "5", workspace.current())
+            return 0
+        if opts.command == "verify":
+            return subprocess.call(
+                ["podman", "exec", workspace.current(), "/usr/local/bin/verify-sandbox"]
+            )
+        allowed = parse_allowed(opts.allow)
+        print(f"Writable project including Git metadata: {str(workspace.project)!r}")
+        print(
+            "HTTPS destinations:", sorted(allowed) if allowed else "public IPv4 hosts"
+        )
+        if not opts.yes and input(
+            "Start with agent write access? [y/N] "
+        ).lower() not in ("y", "yes"):
+            return 1
+        return launch(workspace, allowed, opts.command == "start")
+    except (
+        OSError,
+        ValueError,
+        subprocess.SubprocessError,
+        window.BrowserError,
+        EOFError,
+    ) as error:
+        print(f"t3-pod: {error}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        return 130

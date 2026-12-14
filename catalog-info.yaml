@@ -1,0 +1,10 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: t3-pod
+  title: t3-pod
+  description: Run T3 Code in a dedicated rootless Podman workspace on Linux
+spec:
+  type: application
+  lifecycle: experimental
+  owner: group:default/controls

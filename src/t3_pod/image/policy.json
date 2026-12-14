@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "organization": "t3-pod",
+  "settings": {
+    "enableAgentBrowserAccess": {"value": false, "locked": true},
+    "defaultRuntimeMode": {"value": "full-access", "locked": false}
+  },
+  "limits": {
+    "clients": ["local-browser"],
+    "connect": false,
+    "linkedEnvironments": false,
+    "previewTunnel": false,
+    "webhookTasks": false,
+    "browserCookieImport": false,
+    "telemetry": false,
+    "providers": {
+      "allowedDrivers": ["codex", "claudeAgent"],
+      "instances": {"claudeAgent": {"locked": true, "binaryPath": "/usr/local/bin/claude"}, "codex": {"locked": true, "binaryPath": "/opt/codex/bin/codex"}}
+    },
+    "updates": {"mode": "off"}
+  }
+}
