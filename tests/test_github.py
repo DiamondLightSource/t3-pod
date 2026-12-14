@@ -48,17 +48,19 @@ def test_grants(tmp_path: Path):
         patch("ssl.create_default_context") as tls,
         patch("http.client.HTTPSConnection") as conn,
     ):
-        target = "default/repos/org/repo/issues"
+        target = "readonly/repos/org/repo/issues"
         assert b"403" in request(path, target)
-        with pytest.raises(ValueError):
-            manage("ro", "--repo", "org/repo", "--default", "--write")
-        manage("ro", "--repo", "org/repo", "--default")
-        manage("edit", "--repo", "org/repo", "--repo", "Org/second", "--write")
+        manage("readonly", "edit", "other-org")
+        assert json.loads(request(path, "profiles").split(b"\r\n\r\n")[1]) == [
+            "edit",
+            "other-org",
+            "readonly",
+        ]
         assert all("fixture-secret" not in p.read_text() for p in folder.iterdir())
         token.reset_mock()
         for name, method in [
             (target, "POST"),
-            ("edit/repos/org/other/issues", "POST"),
+            ("inactive/repos/org/other/issues", "POST"),
             ("edit/repos/org/repo/../other", "GET"),
             ("edit/repos/org/repo%2fissues", "GET"),
             ("edit/repos/org/repo/actions/secrets", "GET"),
@@ -90,10 +92,13 @@ def test_grants(tmp_path: Path):
         response.status = 302
         assert b"502" in request(path, target)
         assert conn.return_value.request.call_count == 2
-        manage("edit", "--repo", "org/repo", "--write")
-        assert b"403" in request(path, "edit/repos/org/second/pulls", "POST")
-        with pytest.raises(ValueError):
-            manage("edit", "--repo", "org/repo", "--repo", "org/*", "--write")
+        response.status = 404
+        assert b"404" in request(path, "edit/repos/another-org/third/issues")
+        assert (
+            conn.return_value.request.call_args.args[1]
+            == "/repos/another-org/third/issues"
+        )
+        token.assert_called_with("edit")
         manage("--remove", "edit")
         assert b"403" in request(path, "edit/repos/org/repo")
         manage("--clear")
@@ -105,74 +110,30 @@ def test_grants(tmp_path: Path):
 def test_git(service: str):
     for method, suffix in [("GET", "info/refs?service=" + service), ("POST", service)]:
         path = "org/repo.git/" + suffix
-        assert github.route(method, path, "org/repo", True) == (
+        assert github.route(method, path, True) == (
             "github.com",
             "/" + path,
             service,
         )
         if service == "git-receive-pack":
             with pytest.raises(ValueError):
-                github.route(method, path, "org/repo", False)
+                github.route(method, path, False)
         else:
-            assert github.route(method, path, "org/repo", False)[2] == service
+            assert github.route(method, path, False)[2] == service
 
 
-@pytest.mark.parametrize(
-    "url",
-    [
-        "git@github.com:org/repo",
-        "https://github.com/org/repo.git/",
-        "ssh://git@github.com/org/repo.git",
-    ],
-)
-def test_launch_grant(tmp_path: Path, url: str):
-    config = tmp_path / ".git" / "config"
-    config.parent.mkdir()
-    config.write_text(f'[remote "origin"]\nurl = {url}\n')
-    state = tmp_path / "state"
-    state.mkdir()
-    assert github.launch_repo(tmp_path, state, True) is None
-    assert github.launch_repo(tmp_path, state, False) == "org/repo"
+def test_launch_grant(tmp_path: Path):
     with (
-        grant_directory(state / "first") as folder,
-        patch.object(github, "credential", side_effect=ValueError) as token,
+        grant_directory(tmp_path / "session") as folder,
+        patch.object(github, "credential") as token,
     ):
-        github.grant_readonly(state, "first", "org/repo")
-        token.assert_called_once_with("readonly")
-        assert not list(folder.iterdir())
-    assert github.launch_repo(tmp_path, state, True) is None
-    with (
-        grant_directory(state / "second") as folder,
-        patch.object(github, "credential", return_value="fixture") as token,
-    ):
-        github.grant_readonly(state, "second", "org/repo")
-        token.assert_called_once_with("readonly")
-        assert json.loads((folder / "default.json").read_text()) == {
-            "profile": "readonly",
-            "repos": None,
-            "write": False,
-        }
-    assert github.launch_repo(tmp_path, state, True) == "org/repo"
-    config.write_text('[remote "origin"]\nurl = git@github.com:org/changed\n')
-    assert github.launch_repo(tmp_path, state, True) is None
-    assert github.launch_repo(tmp_path, state, False) == "org/changed"
-
-
-@pytest.mark.parametrize(
-    "url",
-    [
-        "https://github.com.evil.example/org/repo",
-        "https://github.com/org/repo/../other",
-        "git@github.com:org/repo\nurl = git@github.com:org/other",
-        "https://token@github.com/org/repo",
-    ],
-)
-def test_unrecognised_origin(tmp_path: Path, url: str):
-    assert github.origin_repo(tmp_path) is None
-    config = tmp_path / ".git" / "config"
-    config.parent.mkdir()
-    config.write_text(f'[remote "origin"]\nurl = {url}\n')
-    assert github.origin_repo(tmp_path) is None
+        token.side_effect = ValueError
+        github.grant_readonly(tmp_path, "session")
+        assert not github.active_profiles(folder)
+        token.side_effect = None
+        github.grant_readonly(tmp_path, "session")
+        assert github.active_profiles(folder) == ["readonly"]
+        token.assert_called_with("readonly")
 
 
 def test_keyring_verbs(capsys: pytest.CaptureFixture[str]):
@@ -201,39 +162,8 @@ def test_keyring_verbs(capsys: pytest.CaptureFixture[str]):
         assert "github_pat_fixture" not in out + err
 
 
-def test_public_scope(tmp_path: Path):
-    path = tmp_path / "github"
-    with (
-        grant_directory(tmp_path / "s") as folder,
-        github.GitHub(path, folder, None) as server,
-        serving(server),
-        patch.object(github, "credential", return_value="fixture"),
-        patch.object(github, "resolve", return_value=("1.1.1.1", 443)),
-        patch("socket.create_connection"),
-        patch("ssl.create_default_context"),
-        patch("http.client.HTTPSConnection") as conn,
-    ):
-        github.grant_readonly(tmp_path, "s", "org/repo")
-        response = conn.return_value.getresponse.return_value.__enter__.return_value
-        response.status = 200
-        response.getheader.return_value = "application/json"
-        response.read.side_effect = [
-            b'{"visibility":"private","private":true}',
-            b'{"visibility":"public","private":false}',
-            b"[]",
-            b"",
-            b"pack",
-            b"",
-        ]
-        assert b"403" in request(path, "default/repos/other/secret/issues")
-        assert conn.return_value.request.call_count == 1
-        assert b"200" in request(path, "default/repos/other/public/issues")
-        assert b"200" in request(
-            path, "default/other/public.git/git-upload-pack", "POST"
-        )
-        assert "Authorization" not in conn.return_value.request.call_args.args[3]
-        assert b"403" in request(
-            path, "default/other/public.git/git-receive-pack", "POST"
-        )
-        assert b"403" in request(path, "default/repos/other/public/issues", "POST")
-        assert conn.return_value.request.call_count == 4
+def test_batch_validation(tmp_path: Path):
+    with patch.object(github, "credential", side_effect=["fixture", ValueError]):
+        with pytest.raises(ValueError):
+            github.grant(tmp_path, ["first", "missing"])
+    assert not github.active_profiles(tmp_path)

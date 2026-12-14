@@ -88,29 +88,18 @@ only. Adding a name again rotates its PAT after validation. Use
 `t3-pod gh-auth --delete NAME` to delete a local entry. Revoke the PAT
 separately on GitHub.
 
-On interactive startup, `t3-pod` and `t3-pod shell` show the local GitHub
-origin. On approval, the automatic `readonly` profile grants the
-`default` alias read access across **all public GitHub repositories**,
-including dependencies owned by other organisations. Public Git reads
-are anonymous. The broker checks repository visibility before authenticated
-REST reads. Use a public-only PAT because visibility could change between
-the check and the read. Write grants always require a separate command.
-Use `--no-gh-auth` to skip automatic access.
+At startup the launcher automatically grants the profile named
+`readonly` if available. This works without a Git origin. Skip it
+with `--no-gh-auth`. The broker blocks writes via this profile.
+GitHub decides which repositories the token can read, including private
+ones if you enabled them. No other profile is granted automatically.
 
-The launcher remembers the last successfully granted repository in host
-project state. With `--yes`, only a matching previously confirmed origin
-qualifies. A missing profile, unrecognised or ambiguous origin, or an
-allowlist excluding both GitHub endpoints leaves the session ungranted.
-Origin detection supports standard Git checkouts with HTTPS or SSH
-GitHub URLs. For linked worktrees or other profiles, grant access manually.
-
-From a second **host** terminal, select the running project's directory
-with `--project` or run these commands from that directory. Replace
-`readonly` and `edit` with existing host profile names.
+Name profiles to help agents choose among them. From another **host**
+terminal grant one or more existing profiles to the current workspace.
+Use `--project PATH` if running outside the project's directory.
 
 ```bash
-t3-pod gh-auth readonly --default --repo OWNER/REPO  # narrow the default
-t3-pod gh-auth edit --write --repo OWNER/REPO --repo OWNER/DEPENDENCY
+t3-pod gh-auth edit other-org
 t3-pod gh-auth --list
 ```
 
@@ -119,16 +108,16 @@ Use the following inside the **container**. The image provides a small
 GitHub CLI subcommands and GraphQL are unavailable.
 
 ```bash
+gh-auth --list
 gh api repos/OWNER/REPO/issues
-gh-auth default git fetch origin
+gh-auth readonly git fetch origin
 gh-auth edit git push origin HEAD
 gh-auth edit gh api repos/OWNER/REPO/pulls -f head=my-branch -f base=main -f title=Example
 ```
 
-The default alias is always read-only. Repeat `--repo` to select multiple
-repositories for the same PAT. The same access mode applies to each.
-GitHub must also permit the operation on each selected repository.
-Granting the same alias again replaces its scope. Reads cover Git fetch,
+GitHub enforces repository access and permissions on each PAT. Names
+other than `readonly` are hints and do not restrict token permissions.
+The broker supports Git fetch,
 repository metadata, issues, pull requests and their comments. Writes
 also allow Git pushes (including force pushes and ref deletions where
 GitHub permits them), creating issues and pull requests, and posting
@@ -136,14 +125,14 @@ issue or PR conversation comments. Pushes may trigger workflows.
 Requests are limited to 32 MiB. Git LFS is unsupported.
 
 **Every process in the workspace can use every active grant.** Selecting
-a name is a convenience, not an approval prompt. Remove one alias with
+a name is a convenience, not an approval prompt. Remove one profile grant with
 `t3-pod gh-auth --remove edit` or all with `t3-pod gh-auth --clear` on
 the host. Removal affects new requests. In-flight operations may complete
 and downloaded data may persist. Grants expire with the workspace.
 
 A separate Unix socket in the existing read-only bridge carries these
 requests. The host constructs the upstream request and adds credentials
-after checking the operation, repository and destination. It refuses
+after checking the operation and destination. It refuses
 redirects. With `--allow`, include `github.com` for Git and `api.github.com`
 for REST. This policy covers brokered access only. Ordinary HTTPS tunnels
 remain subject to their own destination rules. Codex's inner sandbox may

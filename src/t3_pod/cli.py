@@ -10,7 +10,7 @@ from pathlib import Path
 
 from . import __version__, window
 from .endpoint import Endpoint
-from .github import grant_options, grant_readonly, launch_repo, manage, manage_profiles
+from .github import grant_options, grant_readonly, manage, manage_profiles
 from .pairing import browser_url
 from .proxy import destination
 from .runtime import IMAGE, Workspace, podman
@@ -41,11 +41,11 @@ def open_window(workspace: Workspace) -> int:
 
 
 def launch(
-    workspace: Workspace, allowed: set[str] | None, desktop: bool, repo: str | None
+    workspace: Workspace, allowed: set[str] | None, desktop: bool, auto_auth: bool
 ) -> int:
     with workspace.session(allowed) as (cid, _):
-        if repo:
-            grant_readonly(workspace.state, cid, repo)
+        if auto_auth:
+            grant_readonly(workspace.state, cid)
         proc = None
         if desktop:
             proc = subprocess.Popen(
@@ -96,6 +96,16 @@ def main(args: Sequence[str] | None = None) -> int:
         parser.set_defaults(command="gh-auth", allow=None)
         grant_options(parser)
         opts = parser.parse_args(args[1:])
+        action = (
+            opts.add
+            or opts.status
+            or opts.delete is not None
+            or opts.list
+            or opts.clear
+            or opts.remove is not None
+        )
+        if bool(opts.profiles) == bool(action):
+            parser.error("provide profile names or one management action")
     else:
         parser.add_argument(
             "command",
@@ -156,19 +166,17 @@ def main(args: Sequence[str] | None = None) -> int:
         print(
             "HTTPS destinations:", sorted(allowed) if allowed else "public IPv4 hosts"
         )
-        repo = None
-        if not opts.no_gh_auth and any(
+        auto_auth = not opts.no_gh_auth and any(
             destination(host + ":443", allowed)
             for host in ("github.com", "api.github.com")
-        ):
-            repo = launch_repo(workspace.project, workspace.state, opts.yes)
-        if repo:
-            print(f"GitHub origin {repo}. Profile readonly enables all public repos.")
+        )
+        if auto_auth:
+            print("GitHub reads will use the readonly profile if available.")
         if not opts.yes and input(
             "Start with agent write access? [y/N] "
         ).lower() not in ("y", "yes"):
             return 1
-        return launch(workspace, allowed, opts.command == "start", repo)
+        return launch(workspace, allowed, opts.command == "start", auto_auth)
     except (
         OSError,
         ValueError,

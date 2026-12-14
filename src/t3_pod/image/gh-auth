@@ -9,11 +9,19 @@ import re
 import sys
 
 args = sys.argv[1:]
-alias = "default"
+alias = "readonly"
 if os.path.basename(sys.argv[0]) == "gh-auth":
+    if args == ["--list"]:
+        try:
+            conn = http.client.HTTPConnection("127.0.0.1", 8182, timeout=5)
+            conn.request("GET", "/profiles")
+            print("\n".join(json.load(conn.getresponse())) or "No active profiles.")
+        except (OSError, http.client.HTTPException, ValueError):
+            sys.exit("GitHub broker unavailable")
+        sys.exit(0)
     if len(args) < 2:
         sys.exit(
-            "Usage: gh-auth NAME git ... | gh-auth NAME gh api repos/OWNER/REPO..."
+            "Usage: gh-auth --list | gh-auth NAME git ... | gh-auth NAME gh api repos/OWNER/REPO..."
         )
     alias = args.pop(0)
     if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}", alias):

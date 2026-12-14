@@ -19,6 +19,7 @@ RUN ln -s gh-auth /usr/local/bin/gh
 COPY policy.json /etc/t3code/policy.json
 COPY --chmod=0755 verify-sandbox start /usr/local/bin/
 COPY SKILL.md /etc/codex/skills/verify-sandbox/SKILL.md
+COPY gh-auth.md /etc/codex/skills/gh-auth/SKILL.md
 RUN /usr/sbin/usermod -G "" -d /root ubuntu
 ENV HOME=/root
 USER 1000:1000
