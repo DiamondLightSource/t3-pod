@@ -6,14 +6,17 @@ that account. From a checkout containing the history before profile sharing,
 build the previous image under a unique tag and run the test.
 
 ```bash
-set -eu
+bash <<'MIGRATION'
+set -euo pipefail
 old=$(mktemp -d)
 tag="localhost/t3-pod:migration-${old##*.}"
+trap 'rm -rf "$old"' EXIT
 git archive 7487cf6b6e6169efa957e5b9f57ca33ba120e488 src/t3_pod/image |
     tar -x -C "$old"
 podman build -t "$tag" "$old/src/t3_pod/image"
-trap 'podman untag "$tag" "$tag"; rm -rf "$old"' EXIT
+trap 'rm -rf "$old"; podman untag "$tag" "$tag"' EXIT
 uv run python -m tests.migration "$tag"
+MIGRATION
 ```
 
 Builds may download dependencies. The test runs the current launcher with

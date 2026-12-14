@@ -1,4 +1,4 @@
-"""Opt-in migration from a trusted pre-profile image. See docs/how-to/migration.md."""
+"""Opt-in migration from a trusted pre-sharing image. See docs/how-to/migration.md."""
 
 import json
 import sys
@@ -104,6 +104,7 @@ def migrate(previous: str, home: Path) -> None:
         with original.session(set(), shared) as (cid, _):
             check_worktree(cid, old_thread)
             assert history(cid) == files
+            # Simulate --no-env-file. Unit tests cover CLI discovery.
             podman("exec", cid, "sh", "-ec", "test ! -e /root/.env")
 
         with other.session(set(), named) as (cid, _):
