@@ -293,6 +293,10 @@ class Request(BaseHTTPRequestHandler):
                 self.command, path, body if self.command == "POST" else None, headers
             )
             with conn.getresponse() as response:
+                # A 401 would make Git prompt for credentials inside the pod.
+                if response.status == 401:
+                    self.diagnostic(403, "Check the saved GitHub profile on the host.")
+                    return
                 if not 200 <= response.status < 300:
                     self.send_error(response.status if response.status >= 400 else 502)
                     return

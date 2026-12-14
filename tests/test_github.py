@@ -107,6 +107,12 @@ def test_grants(tmp_path: Path):
         response.status = 302
         assert b"502" in request(path, target)
         assert conn.return_value.request.call_count == 2
+        response.status = 401
+        with patch.object(server, "allowed", {"github.com", "api.github.com"}):
+            for url in (target, "edit/org/repo.git/info/refs?service=git-receive-pack"):
+                error = request(path, url)
+                assert b"403" in error and b"profile on the host" in error
+                assert b"401" not in error and b"fixture-secret" not in error
         response.status = 404
         assert b"404" in request(path, "edit/repos/another-org/third/issues")
         assert (
