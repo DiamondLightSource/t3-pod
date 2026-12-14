@@ -45,6 +45,7 @@ def validate(
     host = info["HostConfig"]
     if not (
         info["Image"] == image
+        and info["Config"]["User"] == "1000:1000"
         and host["NetworkMode"] == "none"
         and host["ReadonlyRootfs"]
         and host["PidMode"] == "private"
@@ -129,13 +130,17 @@ class Workspace:
             "--name",
             self.name,
             "--network=none",
+            "--userns=keep-id:uid=1000,gid=1000",
+            "--user=1000:1000",
+            "-e",
+            "HOME=/root",
             "--ipc=private",
             "--cap-drop=all",
             "--security-opt=no-new-privileges",
             "--read-only",
             "--http-proxy=false",
             "--tmpfs",
-            "/root:rw,mode=700",
+            "/root:rw,mode=700,U,notmpcopyup",
             "--log-driver=k8s-file",
             "--mount",
             f"type=bind,src={self.project},dst=/workspace,bind-nonrecursive",

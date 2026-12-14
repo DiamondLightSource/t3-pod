@@ -22,6 +22,11 @@ wire_api = "responses"
 def run(workspace: Workspace) -> None:
     with workspace.session() as (cid, broker):
         print(podman("exec", cid, "verify-sandbox"), flush=True)
+        subprocess.run(
+            ["podman", "exec", "-i", cid, "python3", "-"],
+            input=Path(__file__).with_name("claude_turn.py").read_bytes(),
+            check=True,
+        )
         for cmd in ("claude", "codex", "t3"):
             print(podman("exec", cid, cmd, "--version"), flush=True)
         subprocess.run(
@@ -71,7 +76,9 @@ def run(workspace: Workspace) -> None:
             cd /root/.t3/worktrees/*/*
             git branch --show-current | grep -Ex 't3/fixture-audit-[0-9a-f]{8}'
             grep -qx passed result46
-            grep '31/31 passed' audit46.txt
+            grep 'PASS Codex blocks IPv4 sockets' audit46.txt
+            grep 'PASS Codex blocks IPv6 sockets' audit46.txt
+            grep 'passed. Scope:' audit46.txt
             python3 check46.py
         """,
             ),

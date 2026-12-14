@@ -3,7 +3,7 @@
   "organization": "t3-pod",
   "settings": {
     "enableAgentBrowserAccess": {"value": false, "locked": true},
-    "defaultRuntimeMode": {"value": "full-access", "locked": false}
+    "defaultRuntimeMode": {"value": "auto", "locked": false}
   },
   "limits": {
     "clients": ["local-browser"],

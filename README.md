@@ -4,9 +4,9 @@ Run T3 Code, Codex and Claude Code in a dedicated rootless Podman
 workspace. A confined Chromium window on your desktop connects to the
 container without a published host port.
 
-**Experimental.** Start with a disposable, trusted project. The agent has
-full access to the mounted folder, including Git metadata, terminals, T3
-state and anything you sign into inside the container. Do not use this to
+**Experimental.** Start with a disposable, trusted project. Treat the
+mounted folder, Git metadata, terminals, T3 state and logins
+as accessible to the agent. Do not use this to
 isolate untrusted code on a sensitive workstation.
 
 ## Try it
@@ -42,6 +42,19 @@ The project defaults to the current directory. Use `shell` to skip the
 window. Set `T3_POD_BROWSER` to select a Chromium-based browser. For a
 standalone installation from this checkout, use `uv tool install .` and
 run `t3-pod`. The wheel includes the image build files.
+
+## Agent permissions
+
+New threads default to **Auto**. Existing threads may retain their original
+mode. T3, Claude and Codex run as UID and GID 1000 mapped to your host
+account. The home path remains `/root` for existing thread and worktree
+paths. The name of the directory does not grant root privileges.
+
+Codex Auto applies its own workspace sandbox to shell commands. It can
+block sockets before they reach the proxy. In that context the verifier
+checks the inner sandbox and reports which outer tests were omitted.
+Use `t3-pod verify` on the host to run the full container checks.
+The read-only runtime does not support interactive system package installs.
 
 ## Access and persistence
 

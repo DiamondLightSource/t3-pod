@@ -11,6 +11,7 @@ from t3_pod.runtime import ROOT, STATE, check_project, validate
 def config() -> dict[str, Any]:
     return {
         "Image": "pinned",
+        "Config": {"User": "1000:1000"},
         "EffectiveCaps": None,
         "BoundingCaps": None,
         "HostConfig": {
@@ -67,6 +68,13 @@ def test_inspection(key: str, value: object):
     info = config()
     inspect_container(info)
     info["HostConfig"][key] = value
+    with pytest.raises(ValueError):
+        inspect_container(info)
+
+
+def test_reject_root():
+    info = config()
+    info["Config"]["User"] = "0:0"
     with pytest.raises(ValueError):
         inspect_container(info)
 
