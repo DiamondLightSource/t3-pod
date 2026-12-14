@@ -266,6 +266,8 @@ class Workspace:
         check_project(self.project)
         key = hashlib.sha256(os.fsencode(self.project)).hexdigest()[:20]
         self.name = "t3-pod-" + key
+        self.development_image = f"localhost/{self.name}:developer"
+        self.image = IMAGE
         self.volume = self.name + "-threads"
         self.state = STATE / key
         self.state.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -343,7 +345,7 @@ class Workspace:
         mounts: tuple[tuple[Path, bool], ...],
         tools: str | None = None,
     ):
-        image = workspace_image()
+        image = workspace_image(self.image)
         sentinel = self.state / "host-only"
         sentinel.touch()
         control = "allow" if destination("pypi.org:443", allowed) else "deny"

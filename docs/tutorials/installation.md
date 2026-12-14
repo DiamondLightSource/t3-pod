@@ -78,3 +78,62 @@ CI compares the wheels, checks the installed commands and image files and
 builds the workspace from the installation. The image is versioned but its
 Ubuntu base and apt packages can change between builds. CI does not push
 the image.
+## Trusted developer images
+
+For a project like ibek, build the dedicated image first with `t3-pod build`.
+In the project root, create a separate **.devcontainer/t3-pod.json** containing
+exactly this build selection in strict JSON.
+
+```json
+{"build": {"dockerfile": "../Dockerfile", "target": "developer"}}
+```
+
+The project **Dockerfile** can use the ibek developer stage, for example
+
+```dockerfile
+FROM ghcr.io/diamondlightsource/ubuntu-devcontainer:resolute AS developer
+RUN apt-get update -y && apt-get install -y --no-install-recommends \
+    graphviz \
+    && apt-get dist-clean
+```
+
+Only this base and `docker.io/library/ubuntu:26.04` are supported. Use the
+literal FROM syntax above and simple shell RUN lines in one stage. Comments
+and backslash continuations are supported. COPY, ADD, build arguments,
+RUN flags, heredocs, extra stages and linked input files are unsupported.
+The build context contains only the generated recipe and packaged launcher
+assets. The standard editor devcontainer.json is never loaded. Keep lifecycle
+hooks, features, remote environment, host networking, devices and mounts out
+of the build selection. Set up dependencies such as a workspace venv manually
+inside the sandbox. There is no shared cache or parent workspace mount.
+
+Review the project Dockerfile and trust both local images before proceeding.
+The first build command stops for review and prints a digest. Check the
+reported image IDs and network mode, then substitute that digest below.
+
+```bash
+podman pull ghcr.io/diamondlightsource/ubuntu-devcontainer:resolute
+t3-pod build --devcontainer --build-network
+t3-pod build --devcontainer --build-network --trust-stage SHA256
+t3-pod shell --devcontainer --isolated --no-gh-auth
+verify-sandbox
+```
+
+Developer builds require local images and disable proxy inheritance.
+Without `--build-network`, build steps run offline and usually need cached
+layers for apt. The flag grants **unfiltered outbound access**, potentially
+including LAN services, through Podman's private network for the build only.
+Runtime HTTPS rules do not apply to builds. The approval covers the effective
+developer instructions, local image IDs and network mode. It cannot pin
+downloads or make arbitrary RUN code trustworthy. Never put secrets in a
+recipe. Build only on a trusted host without automatic secret mounts.
+
+Use `--devcontainer` with shell or start to select the last successful
+developer image for this project path. Rebuild explicitly after changes or
+replacing a checkout. Launch never builds. Omitting the flag uses the
+dedicated image. Both share project state and the same runtime checks.
+The developer image can read everything granted at launch, including
+default shared provider homes and any optional profile .env. Keep
+`--isolated --no-gh-auth` for a first check. No host provider files are
+needed to build. Runtime still uses mapped UID/GID 1000, read-only system
+files, inspected mounts and a disconnected network with the HTTPS broker.

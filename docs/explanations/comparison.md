@@ -1,6 +1,6 @@
 # Choosing between claude-sandbox and t3-pod
 
-Use **claude-sandbox** if your project depends on a devcontainer, extra
+Use **claude-sandbox** if your project depends on editor devcontainer hooks, extra
 filesystem mounts, Pi or tools that need direct internet access. Use
 **t3-pod** to try T3 Code in a dedicated workspace where the host controls
 outbound HTTPS connections and holds GitHub tokens.
@@ -17,7 +17,7 @@ which processes share the network restrictions.
 | Agents | Claude Code, Codex and Pi | Claude Code and Codex |
 | T3 Code | Included in published image, optional in devcontainers | Included, new threads default to Auto |
 | First browser pairing | Enter the terminal code | Automatic via one-time URL |
-| Project devcontainer | Install inside a compatible devcontainer | Dedicated image only |
+| Project devcontainer | Install inside a compatible devcontainer | Opt-in trusted Ubuntu developer build |
 | Extra host paths | `--mount` and `--mount-rw` | No general extra mounts yet |
 | System packages | Install in the outer container shell | Read-only system filesystem |
 | Container lifetime | Reused until recreated | Removed when the launch shell exits |

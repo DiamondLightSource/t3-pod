@@ -8,7 +8,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from . import __version__, control, relay, window
+from . import __version__, control, development, relay, window
 from .endpoint import Endpoint
 from .github import grant_options, grant_readonly, manage, manage_profiles
 from .packages import TOOLS, install
@@ -192,6 +192,21 @@ def main(args: Sequence[str] | None = None) -> int:
                 metavar="PATH",
                 help=f"mount a file or directory {access} at /mnt/<name> (repeatable)",
             )
+        parser.add_argument(
+            "--devcontainer",
+            action="store_true",
+            help="build or use this project's trusted developer image",
+        )
+        parser.add_argument(
+            "--trust-stage",
+            metavar="SHA256",
+            help="approve the reviewed developer stage for this build",
+        )
+        parser.add_argument(
+            "--build-network",
+            action="store_true",
+            help="allow private Podman build networking (unfiltered egress)",
+        )
         profiles = parser.add_mutually_exclusive_group()
         profiles.add_argument(
             "--isolated",
@@ -232,6 +247,16 @@ def main(args: Sequence[str] | None = None) -> int:
             parser.error("install requires one supported package")
         if opts.live_tools and opts.command not in ("shell", "start"):
             parser.error("--live-tools applies at launch only")
+        if opts.devcontainer and opts.command not in ("start", "shell", "build"):
+            parser.error("--devcontainer applies only to build, start and shell")
+        if (opts.trust_stage is not None or opts.build_network) and not (
+            opts.command == "build" and opts.devcontainer
+        ):
+            parser.error(
+                "--trust-stage and --build-network require build --devcontainer"
+            )
+        if opts.command == "gh-auth":
+            parser.error("put gh-auth before --project")
         if opts.allow and opts.command not in ("shell", "start"):
             parser.error("--allow applies only when starting a workspace")
     os.umask(0o077)
@@ -244,6 +269,10 @@ def main(args: Sequence[str] | None = None) -> int:
         if podman("info", "--format", "{{.Host.Security.Rootless}}") != "true":
             raise ValueError("Use rootless Podman")
         if opts.command == "build":
+            if opts.devcontainer:
+                return development.build(
+                    Workspace(opts.project), opts.build_network, opts.trust_stage
+                )
             subprocess.run(
                 [
                     "podman",
@@ -312,6 +341,9 @@ def main(args: Sequence[str] | None = None) -> int:
                     "/usr/local/bin/verify-sandbox",
                 ]
             )
+        if opts.devcontainer:
+            workspace.image = workspace.development_image
+            print(f"Trusted developer image: {workspace.image}")
         allowed = parse_allowed(opts.allow)
         print(f"Writable project including Git metadata: {str(workspace.project)!r}")
         print(
