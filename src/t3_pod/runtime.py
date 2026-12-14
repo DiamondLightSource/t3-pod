@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 IMAGE = "localhost/t3-pod:" + __version__.replace("+", "_")
 REGISTRY = "ghcr.io/diamondlightsource/t3-pod"
 VERSION_LABEL = "org.opencontainers.image.version"
+ARCHIVES = {"archive.ubuntu.com", "security.ubuntu.com"}
 STATE = Path.home() / ".local/share/t3-pod"
 
 
@@ -273,6 +274,7 @@ class Workspace:
         profile: Path | None = None,
         env_file: Path | None = None,
         mounts: tuple[tuple[Path, bool], ...] = (),
+        live_tools: bool = False,
     ):
         with (
             (self.state / "lock").open("w") as lock,
@@ -286,10 +288,20 @@ class Workspace:
                 ) from None
             bridge = Path(tmp)
             policy = Policy(allowed)
+            if live_tools:
+                if not all(destination(h + ":443", allowed) for h in ARCHIVES):
+                    raise ValueError(
+                        "Live tools require Ubuntu archive and security HTTPS access"
+                    )
             with (
                 Broker(bridge / "proxy", policy) as broker,
                 serving(broker),
-                self.container(bridge, allowed, profile, env_file, mounts) as cid,
+                (
+                    tempfile.TemporaryDirectory(dir=self.state)
+                    if live_tools
+                    else contextlib.nullcontext()
+                ) as tools,
+                self.container(bridge, allowed, profile, env_file, mounts, tools) as cid,
                 grant_directory(self.state / cid) as folder,
                 GitHub(bridge / "github", folder, policy) as gh,
                 serving(gh),
@@ -299,6 +311,9 @@ class Workspace:
                 relay.control(folder, bridge) as tcp,
                 serving(tcp),
             ):
+                if tools:
+                    image = podman("container", "inspect", "-f", "{{.Image}}", cid)
+                    (folder / "live").write_text(f"{image}\n{tools}")
                 yield cid, broker
 
     @contextlib.contextmanager
@@ -309,6 +324,7 @@ class Workspace:
         profile: Path | None,
         env_file: Path | None,
         mounts: tuple[tuple[Path, bool], ...],
+        tools: str | None = None,
     ):
         image = workspace_image()
         sentinel = self.state / "host-only"
@@ -317,6 +333,11 @@ class Workspace:
         binds = extra_mounts(mounts, self.project, profile, env_file)
         binds.extend(provider_mounts(profile, self.project, env_file))
         extra: list[str] = []
+        if tools:
+            binds.append((Path(tools), "/opt/live-bin", False))
+            env = json.loads(podman("image", "inspect", image))[0]["Config"]["Env"]
+            path = next(item for item in env if item.startswith("PATH="))
+            extra.extend(["-e", path + ":/opt/live-bin"])
         for source, dest, rw in binds:
             mode = "rw" if rw else "ro"
             extra.extend(
