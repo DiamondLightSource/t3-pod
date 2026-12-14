@@ -38,7 +38,16 @@ if __name__ == "__main__":
             "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
         }
         result = subprocess.run(
-            ["claude", "--permission-mode", "auto", "-p", "reply AUTO_OK"],
+            [
+                "claude",
+                "--permission-mode",
+                "auto",
+                "--verbose",
+                "--output-format",
+                "stream-json",
+                "-p",
+                "reply AUTO_OK",
+            ],
             env=env,
             stdout=subprocess.PIPE,
             check=False,
@@ -46,6 +55,9 @@ if __name__ == "__main__":
             timeout=20,
             text=True,
         )
-        if result.returncode or result.stdout.strip() != "AUTO_OK":
+        events = [json.loads(line) for line in result.stdout.splitlines()]
+        if result.returncode or not events or events[-1].get("result") != "AUTO_OK":
             raise SystemExit(f"Claude fixture failed {result.stdout!r}")
-        print("PASS Claude Code Auto first turn")
+        init = next(e for e in events if e.get("subtype") == "init")
+        assert {"gh-auth", "verify-sandbox"} <= set(init["skills"])
+        print("PASS Claude Code Auto first turn and image skills")
