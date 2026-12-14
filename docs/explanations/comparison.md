@@ -36,7 +36,8 @@ which processes share the network restrictions.
 | Outbound path | Private network namespace with `pasta` and route filtering | Loopback only, with a host HTTPS CONNECT broker |
 | Tunnel device | Requires `/dev/net/tun` | No tunnel device |
 | Public internet | General internet access from the jail | Proxy-aware clients can request public IPv4 destinations on port 443 |
-| Site controls | Internal network exclusions and explicit device exceptions | Optional hostname allowlist at launch, subject to address and route checks |
+| Internet controls | Route filtering | Optional hostname allowlist at launch, subject to address and route checks |
+| Explicit LAN device access | `allow-ip` grants access to an individual IP | Required for DLS, pending implementation |
 
 For example, a tool that opens a direct SSH connection to a public Git
 server can use the general internet path in the claude-sandbox jail.
@@ -48,6 +49,21 @@ The t3-pod allowlist filters destination names. It cannot enforce URL paths
 inside a TLS tunnel. Globally addressed internal services reached through a
 default route need additional site policy. Verify the network assumptions
 at the deployment site before relying on them.
+
+## Explicit LAN device access at DLS
+
+A workspace sometimes needs to reach one approved instrument while
+other LAN devices remain unreachable. The
+[claude-sandbox configuration](https://diamondlightsource.github.io/claude-sandbox/reference/configuration.html)
+supports a whole-device exception by IP address. In t3-pod, adding a
+hostname to `--allow` still applies the LAN exclusions.
+
+The proposed design uses a separate host-authorised grant for a specific
+device. For TCP clients that accept a configurable endpoint, a loopback
+relay could forward to an approved IP and port without giving the pod a
+LAN route. Clients that require the original device IP, UDP or broadcast
+discovery need separate compatibility tests. This is an outstanding DLS
+requirement.
 
 ## What persists across projects
 
