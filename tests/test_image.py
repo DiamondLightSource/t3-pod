@@ -1,0 +1,65 @@
+import subprocess
+
+import pytest
+
+from t3_pod.runtime import ROOT
+
+
+def install(arch: str, failure: str = "") -> subprocess.CompletedProcess[str]:
+    # Exercise the build script offline, stopping before filesystem changes.
+    return subprocess.run(
+        [
+            "sh",
+            "-c",
+            """
+        dpkg() { echo "$arch"; }
+        curl() { echo "$4"; test "$failure" != download; }
+        sha256sum() { cat; test "$failure" != checksum; }
+        mkdir() { exit 0; }
+        . "$1"
+        """,
+            "sh",
+            ROOT / "t3_pod/image/install-tools",
+        ],
+        env={"arch": arch, "failure": failure},
+        capture_output=True,
+        text=True,
+    )
+
+
+@pytest.mark.parametrize(
+    "arch,platform,cpu,pins",
+    [
+        ("amd64", "x64", "x86_64", ("f1ba7ef3", "5723c51c", "b76dfbed")),
+        ("arm64", "arm64", "aarch64", ("44663d58", "708fa553", "da5e5a2b")),
+    ],
+)
+def test_assets(arch: str, platform: str, cpu: str, pins: tuple[str, ...]):
+    result = install(arch)
+    result.check_returncode()
+    t3, first, codex, second, claude, third = result.stdout.splitlines()
+    assert t3.endswith(f"/t3-0.1.16-linux-{platform}.tar.gz")
+    assert codex.endswith(f"/codex-package-{cpu}-unknown-linux-musl.tar.gz")
+    assert claude.endswith(f"/linux-{platform}/claude")
+    for line, pin in zip((first, second, third), pins, strict=True):
+        assert line.startswith(pin)
+        assert len(line.split()[0]) == 64
+
+
+def test_unsupported_architecture():
+    result = install("riscv64")
+    assert result.returncode and not result.stdout
+    assert "Unsupported image architecture: riscv64" in result.stderr
+
+
+def test_missing_asset():
+    result = install("arm64", "download")
+    assert result.returncode
+    assert "Cannot download arm64 asset" in result.stderr
+    assert "t3-0.1.16-linux-arm64.tar.gz" in result.stderr
+
+
+def test_bad_checksum():
+    result = install("arm64", "checksum")
+    assert result.returncode
+    assert "codex" not in result.stdout

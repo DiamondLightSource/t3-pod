@@ -122,6 +122,7 @@ def test_installed_image():
     image = ROOT / "t3_pod" / "image"
     for name in (
         "Containerfile",
+        "install-tools",
         "gh-auth",
         "verify-sandbox",
         "start",
