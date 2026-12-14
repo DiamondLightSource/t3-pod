@@ -13,7 +13,7 @@ from .endpoint import Endpoint
 from .github import grant_options, grant_readonly, manage, manage_profiles
 from .pairing import browser_url
 from .proxy import destination
-from .runtime import IMAGE, Workspace, podman, profile_path
+from .runtime import IMAGE, Workspace, extra_mounts, podman, profile_path
 
 
 def open_window(workspace: Workspace) -> int:
@@ -47,8 +47,9 @@ def launch(
     auto_auth: bool,
     profile: Path | None,
     env_file: Path | None,
+    mounts: tuple[tuple[Path, bool], ...],
 ) -> int:
-    with workspace.session(allowed, profile, env_file) as (cid, _):
+    with workspace.session(allowed, profile, env_file, mounts) as (cid, _):
         if auto_auth:
             grant_readonly(workspace.state, cid)
         proc = None
@@ -85,10 +86,16 @@ def parse_allowed(values: list[str] | None) -> set[str] | None:
     return rules
 
 
+def mount_path(value: str) -> Path:
+    if not value:
+        raise argparse.ArgumentTypeError("Specify a non-empty mount path")
+    return Path(value)
+
+
 def main(args: Sequence[str] | None = None) -> int:
     args = list(sys.argv[1:] if args is None else args)
     auth = args[:1] == ["gh-auth"]
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=auth)
     parser.add_argument("-v", "--version", action="version", version=__version__)
     parser.add_argument(
         "--project",
@@ -128,13 +135,22 @@ def main(args: Sequence[str] | None = None) -> int:
             "-y",
             "--yes",
             action="store_true",
-            help="approve the project bind without prompting",
+            help="approve all mounts without prompting",
         )
         parser.add_argument(
             "--no-gh-auth",
             action="store_true",
             help="skip the automatic read-only GitHub grant",
         )
+        for flag, access in (("--mount", "read-only"), ("--mount-rw", "read/write")):
+            parser.add_argument(
+                flag,
+                action="append",
+                default=[],
+                type=mount_path,
+                metavar="PATH",
+                help=f"mount a file or directory {access} at /mnt/<name> (repeatable)",
+            )
         profiles = parser.add_mutually_exclusive_group()
         profiles.add_argument(
             "--isolated",
@@ -169,6 +185,8 @@ def main(args: Sequence[str] | None = None) -> int:
             parser.error("provider options apply at launch only")
         if opts.command == "gh-auth":
             parser.error("put gh-auth before --project")
+        if (opts.mount or opts.mount_rw) and opts.command not in ("shell", "start"):
+            parser.error("mount options apply at launch only")
         if opts.allow and opts.command not in ("shell", "start"):
             parser.error("--allow applies only when starting a workspace")
     os.umask(0o077)
@@ -216,6 +234,15 @@ def main(args: Sequence[str] | None = None) -> int:
             env_file = profile / ".env"
         if env_file:
             print(f"All values in {env_file} are readable in the workspace.")
+        requests = tuple(
+            (path, writable)
+            for paths, writable in ((opts.mount, False), (opts.mount_rw, True))
+            for path in paths
+        )
+        binds = extra_mounts(requests, workspace.project, profile, env_file)
+        for source, target, writable in binds:
+            access = "read/write" if writable else "read-only"
+            print(f"Mount {str(source)!r} -> {target!r} ({access})")
         auto_auth = not opts.no_gh_auth and any(
             destination(host + ":443", allowed)
             for host in ("github.com", "api.github.com")
@@ -227,7 +254,13 @@ def main(args: Sequence[str] | None = None) -> int:
         ).lower() not in ("y", "yes"):
             return 1
         return launch(
-            workspace, allowed, opts.command == "start", auto_auth, profile, env_file
+            workspace,
+            allowed,
+            opts.command == "start",
+            auto_auth,
+            profile,
+            env_file,
+            mounts=tuple((src, rw) for src, _, rw in binds),
         )
     except (
         OSError,

@@ -7,7 +7,9 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
+import sys
 import tempfile
 import threading
 from pathlib import Path
@@ -49,10 +51,80 @@ def profile_path(name: str | None) -> Path:
     return Path.home() / ".config/t3-pod/profiles" / name
 
 
+Mount = tuple[Path, str, bool]
+
+
+def check_tree(path: Path) -> None:
+    pending = [path]
+    while pending:
+        entry = pending.pop()
+        info = entry.lstat()
+        if stat.S_ISDIR(info.st_mode):
+            if entry != path and entry.is_mount():
+                raise ValueError(f"Nested filesystem in mount: {str(entry)!r}")
+            pending.extend(entry.iterdir())
+        elif not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise ValueError(f"Unsafe mount entry: {str(entry)!r}")
+
+
+def extra_mounts(
+    requests: tuple[tuple[Path, bool], ...],
+    project: Path,
+    profile: Path | None,
+    env_file: Path | None,
+) -> list[Mount]:
+    if not requests:
+        return []
+    home = Path.home()
+    launcher = ROOT.parent if (ROOT.parent / "t3-pod").is_file() else ROOT
+    protected = [
+        project,
+        launcher,
+        Path(sys.executable),
+        Path(sys.argv[0]),
+        STATE,
+        profile_path(None),
+        home / ".config/t3-pod",
+        Path("/proc"),
+        Path("/sys"),
+        Path("/dev"),
+        Path("/run"),
+        Path("/usr/bin/python3"),
+    ]
+    protected.extend(p for p in (profile, env_file) if p is not None)
+    storage = json.loads(podman("info", "--format", "{{json .Store}}"))
+    protected.extend(
+        Path(storage[key]) for key in ("graphRoot", "runRoot", "volumePath")
+    )
+    excluded = [p.resolve() for p in protected]
+    mounts: list[Mount] = []
+    names: set[str] = set()
+    for path, writable in requests:
+        source = path.expanduser().absolute()
+        if (
+            len(source.parts) < 3
+            or not str(source).isprintable()
+            or any(c in str(source) for c in ',"')
+            or ".." in source.parts
+            or any(p.is_symlink() for p in (source, *source.parents))
+            or home.is_relative_to(source)
+            or source.name in names
+            or any(
+                p.is_relative_to(source) or source.is_relative_to(p) for p in excluded
+            )
+        ):
+            raise ValueError(f"Unsafe or overlapping mount: {str(source)!r}")
+        check_tree(source)
+        names.add(source.name)
+        excluded.append(source)
+        mounts.append((source, f"/mnt/{source.name}", writable))
+    return mounts
+
+
 def provider_mounts(
     profile: Path | None, project: Path, env_file: Path | None = None
-) -> list[tuple[Path, str, bool]]:
-    mounts: list[tuple[Path, str, bool]] = []
+) -> list[Mount]:
+    mounts: list[Mount] = []
     if env_file is not None:
         if (
             env_file.resolve() != env_file
@@ -93,7 +165,7 @@ def validate(
     bridge: Path,
     volume: str,
     image: str,
-    providers: list[tuple[Path, str, bool]] | None = None,
+    binds: list[Mount] | None = None,
 ):
     host = info["HostConfig"]
     if not (
@@ -116,7 +188,7 @@ def validate(
         ("/egress", "bind", str(bridge), False),
         ("/root/.t3", "volume", volume, True),
     }
-    expected.update((dest, "bind", str(src), rw) for src, dest, rw in providers or [])
+    expected.update((dest, "bind", str(src), rw) for src, dest, rw in binds or [])
     actual = {
         (
             m["Destination"],
@@ -176,6 +248,7 @@ class Workspace:
         allowed: set[str] | None = None,
         profile: Path | None = None,
         env_file: Path | None = None,
+        mounts: tuple[tuple[Path, bool], ...] = (),
     ):
         with (
             (self.state / "lock").open("w") as lock,
@@ -191,7 +264,7 @@ class Workspace:
             with (
                 Broker(bridge / "proxy", allowed) as broker,
                 serving(broker),
-                self.container(bridge, allowed, profile, env_file) as cid,
+                self.container(bridge, allowed, profile, env_file, mounts) as cid,
                 grant_directory(self.state / cid) as folder,
                 GitHub(bridge / "github", folder, allowed) as gh,
                 serving(gh),
@@ -205,14 +278,16 @@ class Workspace:
         allowed: set[str] | None,
         profile: Path | None,
         env_file: Path | None,
+        mounts: tuple[tuple[Path, bool], ...],
     ):
         image = podman("image", "inspect", "-f", "{{.Id}}", IMAGE)
         sentinel = self.state / "host-only"
         sentinel.touch()
         control = "allow" if destination("pypi.org:443", allowed) else "deny"
-        providers = provider_mounts(profile, self.project, env_file)
+        binds = extra_mounts(mounts, self.project, profile, env_file)
+        binds.extend(provider_mounts(profile, self.project, env_file))
         extra: list[str] = []
-        for source, dest, rw in providers:
+        for source, dest, rw in binds:
             mode = "rw" if rw else "ro"
             extra.extend(
                 [
@@ -266,7 +341,7 @@ class Workspace:
                 bridge,
                 self.volume,
                 image,
-                providers,
+                binds,
             )
             podman("start", cid)
             self.record.write_text(cid)
