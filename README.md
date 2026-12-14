@@ -211,6 +211,9 @@ not been validated.
 
 ## Verification
 
+For offline host checks and site acceptance criteria, see
+[Check a prospective deployment](https://diamondlightsource.github.io/t3-pod/how-to/deployment.html).
+
 Run `verify-sandbox` in the container, or use the installed skill. It
 checks the current session, including mounts, capabilities, lack of
 direct routes, denied requests and a redirect to loopback. When PyPI is
