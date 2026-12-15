@@ -3,7 +3,8 @@
 The pinned devcontainer CLI runs ``up`` through the Podman wrapper in
 :mod:`t3_pod.engine`, so initializeCommand, the image build, features, mounts
 and lifecycle hooks behave as in VS Code. This version supports
-python-copier-template devcontainers, whose images have a uid-1000 ``ubuntu``.
+python-copier-template devcontainers. They run as root in the default rootless
+mapping, where root is the host user, as in VS Code.
 """
 
 import contextlib
@@ -48,8 +49,8 @@ CLI = "0.92.0"
 SHA256 = "377d0455fd852e5b0055a27ea7e0067c9ca3dac726e0e36506cd5a69d54998fb"
 CACHE = Path.home() / ".cache/t3-pod"
 CONFIG = Path(".devcontainer/devcontainer.json")
-USER = "ubuntu"
-HOME = "/home/ubuntu"
+USER = "root"
+HOME = "/root"
 PATH = "/t3pod/opt/t3:/t3pod/opt/codex/bin:/t3pod/usr/local/bin"
 HOOKS = (
     "onCreateCommand",
@@ -59,7 +60,9 @@ HOOKS = (
 )
 # verify-sandbox checks the dedicated image only.
 SKILLS = "/t3pod/etc/codex/skills/gh-auth"
-LOGIN = "/user-terminal-config"
+# From the host terminal-config: shell settings, never credentials.
+SHELL_FILES = ("bashrc", "zshrc", "inputrc")
+HISTORIES = (".bash_eternal_history", ".zsh_eternal_history")
 
 
 def config_file(project: Path) -> Path | None:
@@ -241,14 +244,25 @@ class Plan:
         return digest.hexdigest()
 
     def summary(self) -> None:
-        source, target, _ = self.workspace
+        source, target, writable = self.workspace
         print(f"Project devcontainer: {str(self.file)!r}")
-        note = "" if source == self.project else " (includes every sibling folder)"
-        print(f"Writable workspace {str(source)!r} -> {target!r}{note}")
+        if source == self.project:
+            print(f"Writable workspace {str(source)!r} -> {target!r}")
+        elif writable:
+            print(
+                f"Writable parent workspace {str(source)!r} -> {target!r} "
+                "(--writable-parent: every sibling folder is writable)"
+            )
+        else:
+            print(
+                f"Read-only parent workspace {str(source)!r} -> {target!r}; only the "
+                "project is writable (--writable-parent changes this)"
+            )
         if self.replaced:
             print(
                 f"The project's {self.replaced} mount of your terminal-config is "
-                "replaced by t3-pod's provider profile mounts."
+                "replaced: its bashrc, zshrc and inputrc read-only, a per-project "
+                "shell history and t3-pod's provider profile mounts."
             )
         for source, target, writable in self.binds:
             access = "read/write" if writable else "read-only"
@@ -287,7 +301,7 @@ class Plan:
         features: dict[str, Any] = self.config.get("features") or {}
         for feature in features:
             print(f"  Feature {feature}")
-        if self.workspace[0] != self.project:
+        if self.workspace[0] != self.project and self.workspace[2]:
             print(
                 f"The agent can write every folder in {str(self.workspace[0])!r}, "
                 "including other projects' .git/hooks, .devcontainer and .claude "
@@ -299,25 +313,30 @@ class Plan:
             raise ValueError("Devcontainer not approved")
         record.write_text(digest)
 
-    def provider_binds(
-        self, profile: Path | None, env_file: Path | None
-    ) -> list[Mount]:
-        """In the home, and where the project expected its terminal-config."""
-        binds: list[Mount] = []
-        for source, target, writable in provider_mounts(
-            profile, self.workspace[0], env_file
-        ):
-            name = target.rsplit("/", 1)[1]
-            binds.append((source, f"{HOME}/{name}", writable))
-            if self.replaced:
-                binds.append((source, f"{self.replaced}/{name}", writable))
+    def terminal_binds(self) -> list[Mount]:
+        """Shell settings read-only and a per-project history, if replaced."""
+        if not self.replaced:
+            return []
+        login = profile_path(None)
+        binds: list[Mount] = [
+            (login / name, f"{self.replaced}/{name}", False)
+            for name in SHELL_FILES
+            if (login / name).is_file()
+        ]
+        folder = self.state / "history"
+        folder.mkdir(mode=0o700, exist_ok=True)
+        for name in HISTORIES:
+            (folder / name).touch()
+            binds.append((folder / name, f"{self.replaced}/{name}", True))
         return binds
 
     def override(self, run: list[str]) -> dict[str, Any]:
         config = dict(self.config)
         config.pop("configFilePath", None)
         source, target, _ = self.workspace
-        config["workspaceMount"] = mount_string("bind", str(source), target, True)
+        config["workspaceMount"] = mount_string(
+            "bind", str(source), target, self.workspace[2]
+        )
         config["workspaceFolder"] = self.folder_in_pod
         renamed = {target: name for _, name, target in self.volumes}
         config["mounts"] = [
@@ -378,8 +397,9 @@ class Plan:
     ) -> Generator[str]:
         image = workspace_image(IMAGE)
         binds = extra_mounts(mounts, self.workspace[0], profile, env_file)
-        binds.extend(self.provider_binds(profile, env_file))
-        # Rootless crun cannot stat files below the 0700 state directory on NFS.
+        # As in the dedicated image: provider homes in /root, .env read-only.
+        binds.extend(provider_mounts(profile, self.workspace[0], env_file))
+        binds.extend(self.terminal_binds())
         policy = bridge / "policy.json"
         settings = json.loads((Path(__file__).parent / "image/policy.json").read_text())
         instances = settings["limits"]["providers"]["instances"]
@@ -390,8 +410,12 @@ class Plan:
         run = [
             f"--name={self.name}",
             *HARDENING,
-            f"--tmpfs={HOME}:rw,mode=700,U",
-            "--tmpfs=/var/devcontainer:rw,mode=755,U",
+            # Copy-up keeps the image's shell setup in /root.
+            f"--tmpfs={HOME}:rw,mode=700",
+            "--tmpfs=/var/devcontainer:rw,mode=755",
+            # Claude Code refuses full access as root outside a sandbox.
+            "-e",
+            "IS_SANDBOX=1",
             f"--mount=type=image,src={image},dst=/t3pod",
             f"--mount=type=bind,src={bridge},dst=/egress,ro,bind-nonrecursive",
             f"--mount=type=bind,src={policy},dst=/etc/t3code/policy.json,ro",
@@ -405,7 +429,7 @@ class Plan:
             ("/egress", "bind", str(bridge.resolve()), False),
             ("/etc/t3code/policy.json", "bind", str(policy.resolve()), False),
             (f"{HOME}/.t3", "volume", volume, True),
-            (self.workspace[1], "bind", str(self.workspace[0]), True),
+            (self.workspace[1], "bind", str(self.workspace[0]), self.workspace[2]),
             *((t, "bind", str(s.resolve()), w) for s, t, w in self.binds),
             *((t, "volume", n, True) for _, n, t in self.volumes),
             *((t, "bind", str(s.resolve()), w) for s, t, w in binds),
@@ -420,15 +444,21 @@ class Plan:
         try:
             cid = self.up()
             workspace.record.write_text(cid)
-            claude = (
-                ""
-                if profile
-                else f"mkdir -p ~/.claude/skills; ln -s {SKILLS} ~/.claude/skills/; "
-            )
-            start = (
-                f"mkdir -p ~/.agents/skills; ln -s {SKILLS} ~/.agents/skills/; "
-                f"{claude}exec t3 --no-browser --port 3773 "
-                "--auto-bootstrap-project-from-cwd"
+            # The dedicated image's start script, for root's home.
+            start = f"mkdir -p ~/.agents/skills; ln -s {SKILLS} ~/.agents/skills/; "
+            if not profile:
+                start += (
+                    f"mkdir -p ~/.claude/skills; ln -s {SKILLS} ~/.claude/skills/; "
+                )
+            if env_file:
+                start += "ln -s /user-terminal-config/.env ~/.env; "
+            if profile or env_file:
+                start += (
+                    "mkdir -p ~/.config; "
+                    "ln -s /user-terminal-config ~/.config/terminal-config; "
+                )
+            start += (
+                "exec t3 --no-browser --port 3773 --auto-bootstrap-project-from-cwd"
             )
             with (workspace.state / "t3.log").open("wb") as log:
                 t3 = subprocess.Popen(
@@ -474,7 +504,7 @@ class Plan:
             workspace.record.unlink(missing_ok=True)
 
 
-def plan(workspace: "Workspace") -> Plan:
+def plan(workspace: "Workspace", writable_parent: bool = False) -> Plan:
     """Resolve the project's configuration through the pinned CLI."""
     folder = workspace.state / "devcontainer"
     with (workspace.state / "lock").open("w") as lock:
@@ -532,6 +562,13 @@ def plan(workspace: "Workspace") -> Plan:
         folder=folder,
         command=command,
     )
+    parent, target, _ = workspace_mount
+    if parent != project and project.is_relative_to(parent) and not writable_parent:
+        # Siblings' hooks and editor settings run on the host: keep them
+        # read-only and bind only the project writable below the parent.
+        result_plan.workspace = (parent, target, False)
+        inner = f"{target.rstrip('/')}/{project.relative_to(parent)}"
+        result_plan.binds.append((project, inner, True))
     declared: list[Any] = config.get("mounts") or []
     login = profile_path(None)
     for value in declared:
@@ -549,7 +586,7 @@ def plan(workspace: "Workspace") -> Plan:
     dropped: list[Any] = config.get("runArgs") or []
     result_plan.dropped = [str(a) for a in dropped]
     guarded = protected()
-    for source, _, writable in [workspace_mount, *result_plan.binds]:
+    for source, _, writable in [result_plan.workspace, *result_plan.binds]:
         if writable and any(p.is_relative_to(source) for p in guarded):
             raise ValueError(
                 f"Writable devcontainer mount {str(source)!r} contains the t3-pod "

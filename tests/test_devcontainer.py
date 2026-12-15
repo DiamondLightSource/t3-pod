@@ -33,7 +33,7 @@ def inspection() -> dict[str, Any]:
         "Id": "c" * 64,
         "Name": NAME,
         "Config": {
-            "User": "1000:1000",
+            "User": "root",
             "Labels": {engine.LABEL: NAME, "devcontainer.metadata": "[]"},
         },
         "EffectiveCaps": None,
@@ -47,10 +47,8 @@ def inspection() -> dict[str, Any]:
             "Devices": [],
             "CapAdd": [],
             "SecurityOpt": ["no-new-privileges", "label=disable,label=disable"],
-            "IDMappings": {
-                "UidMap": ["0:1:1000", "1000:0:1", "1001:1001:64536"],
-                "GidMap": ["0:1:1000", "1000:0:1", "1001:1001:64536"],
-            },
+            "UsernsMode": "",
+            "IDMappings": None,
             "Tmpfs": {HOME: "rw", "/var/devcontainer": "rw"},
         },
         "Mounts": [
@@ -97,7 +95,8 @@ def test_check_accepts_hardened_container():
         ("Devices", [{"PathOnHost": "/dev/net/tun"}]),
         ("ReadonlyRootfs", False),
         ("IpcMode", "host"),
-        ("IDMappings", {"UidMap": ["0:1000:1"], "GidMap": ["0:1000:1"]}),
+        ("IDMappings", {"UidMap": ["0:1:1000", "1000:0:1"], "GidMap": []}),
+        ("UsernsMode", "host"),
         ("Tmpfs", {HOME: "rw"}),
     ],
 )
@@ -108,11 +107,11 @@ def test_check_rejects_weakened_host_config(key: str, value: object):
         engine.check(info, expected())
 
 
-def test_check_rejects_root_and_foreign_containers():
+def test_check_rejects_other_users_and_foreign_containers():
     for change in ("user", "name", "label"):
         info = inspection()
         if change == "user":
-            info["Config"]["User"] = "0"
+            info["Config"]["User"] = "1000:1000"
         elif change == "name":
             info["Name"] = "other"
         else:
@@ -290,7 +289,9 @@ def configuration(project: Path) -> dict[str, Any]:
     }
 
 
-def make_plan(project: Path, data: dict[str, Any] | None = None):
+def make_plan(
+    project: Path, data: dict[str, Any] | None = None, writable_parent: bool = False
+):
     workspace = Workspace(project)
     output = json.dumps(data or configuration(project))
     result = subprocess.CompletedProcess([], 0, output, "")
@@ -298,7 +299,7 @@ def make_plan(project: Path, data: dict[str, Any] | None = None):
         patch.object(devcontainer, "cli", return_value=["node", "cli.js"]),
         patch.object(subprocess, "run", return_value=result) as run,
     ):
-        plan = devcontainer.plan(workspace)
+        plan = devcontainer.plan(workspace, writable_parent)
     args = run.call_args.args[0]
     assert args[:3] == ["node", "cli.js", "read-configuration"]
     assert f"{engine.LABEL}={workspace.name}" in args
@@ -307,23 +308,37 @@ def make_plan(project: Path, data: dict[str, Any] | None = None):
 
 def test_plan_renames_volumes_and_drops_run_args(project: Path):
     workspace, plan = make_plan(project)
-    assert plan.workspace == (project.parent, "/workspaces", True)
+    assert plan.workspace == (project.parent, "/workspaces", False)
     assert plan.dropped == ["--net=host", "--device=/dev/net/tun"]
     renamed = f"{workspace.name}-cache-shared"
     assert plan.volumes == [("shared", renamed, "/cache")]
     assert (plan.folder / "podman").stat().st_mode & 0o100
     override = plan.override(["--network=none"])
     assert override["runArgs"] == ["--network=none"]
-    assert override["remoteUser"] == override["containerUser"] == "ubuntu"
+    assert override["remoteUser"] == override["containerUser"] == "root"
     assert override["updateRemoteUserUID"] is False
     assert "configFilePath" not in override
     assert override["mounts"] == [
+        f"type=bind,source={project},target=/workspaces/ibek",
         f"type=bind,source={project.parent / 'config'},target=/user-terminal-config",
         f"type=volume,source={renamed},target=/cache",
     ]
     assert override["workspaceMount"] == (
+        f"type=bind,source={project.parent},target=/workspaces,readonly"
+    )
+
+
+def test_writable_parent_flag(project: Path, capsys: pytest.CaptureFixture[str]):
+    _, plan = make_plan(project, writable_parent=True)
+    assert plan.workspace == (project.parent, "/workspaces", True)
+    assert all(source != project for source, _, _ in plan.binds)
+    assert plan.override([])["workspaceMount"] == (
         f"type=bind,source={project.parent},target=/workspaces"
     )
+    plan.summary()
+    plan.approve(True)
+    out = capsys.readouterr().out
+    assert "every sibling folder is writable" in out and ".git/hooks" in out
 
 
 def test_summary_lists_parent_mount_and_dropped_args(
@@ -331,9 +346,10 @@ def test_summary_lists_parent_mount_and_dropped_args(
 ):
     _, plan = make_plan(project)
     plan.summary()
+    plan.approve(True)
     out = capsys.readouterr().out
-    assert f"Writable workspace {str(project.parent)!r}" in out
-    assert "every sibling folder" in out
+    assert f"Read-only parent workspace {str(project.parent)!r}" in out
+    assert ".git/hooks" not in out
     assert "Dropped runArgs: --net=host --device=/dev/net/tun" in out
     assert "EPICS CA" in out
     assert "postCreateCommand" in out
@@ -344,11 +360,10 @@ def test_writable_parent_must_exclude_launcher(project: Path):
     data["workspace"]["workspaceMount"] = (
         f"source={project.parent},target=/workspaces,type=bind"
     )
-    with (
-        patch.object(devcontainer, "protected", return_value=[project.parent / "t3"]),
-        pytest.raises(ValueError, match="contains the t3-pod"),
-    ):
+    with patch.object(devcontainer, "protected", return_value=[project.parent / "t3"]):
         make_plan(project, data)
+        with pytest.raises(ValueError, match="contains the t3-pod"):
+            make_plan(project, data, writable_parent=True)
 
 
 @pytest.mark.parametrize(
@@ -449,7 +464,12 @@ def test_offer_devcontainer(project: Path):
 
 
 def test_devcontainer_flags_apply_at_launch_only():
-    for args in (["build", "--devcontainer"], ["--devcontainer", "--live-tools"]):
+    for args in (
+        ["build", "--devcontainer"],
+        ["--devcontainer", "--live-tools"],
+        ["build", "--writable-parent"],
+        ["--dedicated", "--writable-parent"],
+    ):
         with pytest.raises(SystemExit):
             cli.main(args)
     with pytest.raises(SystemExit):
@@ -492,22 +512,35 @@ def test_terminal_config_mount_is_replaced(
     project: Path, monkeypatch: pytest.MonkeyPatch
 ):
     login = project.parent.parent / "config"
+    login.mkdir()
+    for name in ("bashrc", "inputrc", "forge_auth"):
+        (login / name).write_text("x")
     monkeypatch.setattr(devcontainer, "profile_path", MagicMock(return_value=login))
     data = configuration(project)
     data["configuration"]["mounts"][0]["source"] = str(login)
     _, plan = make_plan(project, data)
     assert plan.replaced == "/user-terminal-config"
     assert all(target != "/user-terminal-config" for _, target, _ in plan.binds)
-    login.mkdir()
-    env = login / ".env"
-    env.write_text("A=1")
-    binds = plan.provider_binds(login, env)
-    assert (env, f"{HOME}/.env", False) in binds
-    assert (env, "/user-terminal-config/.env", False) in binds
-    assert (login / ".claude", f"{HOME}/.claude", True) in binds
-    assert (login / ".claude", "/user-terminal-config/.claude", True) in binds
-    assert plan.provider_binds(None, None) == []
+    binds = plan.terminal_binds()
+    history = plan.state / "history"
+    assert binds == [
+        (login / "bashrc", "/user-terminal-config/bashrc", False),
+        (login / "inputrc", "/user-terminal-config/inputrc", False),
+        (
+            history / ".bash_eternal_history",
+            "/user-terminal-config/.bash_eternal_history",
+            True,
+        ),
+        (
+            history / ".zsh_eternal_history",
+            "/user-terminal-config/.zsh_eternal_history",
+            True,
+        ),
+    ]
+    assert (history / ".bash_eternal_history").is_file()
     assert login.resolve() in devcontainer.protected()
+    plan.replaced = None
+    assert plan.terminal_binds() == []
 
 
 def test_fingerprint_ignores_resolved_host_values(project: Path):
@@ -530,12 +563,6 @@ def test_yes_refuses_changed_inputs(project: Path):
     assert record.read_text() == approved
 
 
-def test_parent_mount_warning(project: Path, capsys: pytest.CaptureFixture[str]):
-    _, plan = make_plan(project)
-    plan.approve(True)
-    assert ".git/hooks" in capsys.readouterr().out
-
-
 @pytest.mark.parametrize(
     "flags",
     [
@@ -543,8 +570,6 @@ def test_parent_mount_warning(project: Path, capsys: pytest.CaptureFixture[str])
         ["--cap-add", "ALL"],
         ["--security-opt", "label=type:spc_t"],
         ["--device", "/dev/fuse"],
-        ["-u", "root"],
-        ["-u", "0:0"],
         ["--user", "ubuntu"],
     ],
 )
@@ -660,6 +685,9 @@ def test_container_lifecycle(project: Path):
     assert "gh-auth" in start and "verify-sandbox" not in start
     override = json.loads((plan.folder / "override.json").read_text())
     assert set(runtime.HARDENING) <= set(override["runArgs"])
+    assert "IS_SANDBOX=1" in override["runArgs"]
+    assert not any(a.startswith(("--userns", "--user=")) for a in override["runArgs"])
+    assert f"--tmpfs={HOME}:rw,mode=700" in override["runArgs"]
     expected = json.loads((plan.folder / "expected.json").read_text())
     assert ["/t3pod", "image", "imageid", False] in expected["mounts"]
 

@@ -222,6 +222,11 @@ def main(args: Sequence[str] | None = None) -> int:
             action="store_true",
             help="launch the project's .devcontainer/devcontainer.json without asking",
         )
+        parser.add_argument(
+            "--writable-parent",
+            action="store_true",
+            help="let the agent write a devcontainer's parent workspace mount",
+        )
         image.add_argument(
             "--dedicated",
             action="store_true",
@@ -269,11 +274,15 @@ def main(args: Sequence[str] | None = None) -> int:
             parser.error("install requires one supported package")
         if opts.live_tools and opts.command not in ("shell", "start"):
             parser.error("--live-tools applies at launch only")
-        if (opts.devcontainer or opts.dedicated) and opts.command not in (
+        if opts.writable_parent and opts.dedicated:
+            parser.error("--writable-parent applies to devcontainers only")
+        if (
+            opts.devcontainer or opts.dedicated or opts.writable_parent
+        ) and opts.command not in (
             "shell",
             "start",
         ):
-            parser.error("--devcontainer and --dedicated apply at launch only")
+            parser.error("devcontainer options apply at launch only")
         if opts.devcontainer and opts.live_tools:
             parser.error("--live-tools requires the dedicated image")
         if opts.allow and opts.command not in ("shell", "start"):
@@ -367,7 +376,7 @@ def main(args: Sequence[str] | None = None) -> int:
             )
         allowed = parse_allowed(opts.allow)
         if choose_devcontainer(workspace.project, opts):
-            workspace.devcontainer = devcontainer.plan(workspace)
+            workspace.devcontainer = devcontainer.plan(workspace, opts.writable_parent)
             workspace.devcontainer.summary()
         else:
             print(

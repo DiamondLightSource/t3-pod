@@ -54,14 +54,14 @@ def check(info: dict[str, Any], expected: dict[str, Any]) -> None:
     config = info["Config"]
     labels: dict[str, str] = config.get("Labels") or {}
     options = {o for opt in host["SecurityOpt"] or () for o in opt.split(",")}
-    maps: dict[str, list[str]] = host.get("IDMappings") or {}
     if not (
         info["Name"] == expected["name"]
         and labels.get(LABEL) == expected["name"]
         and "devcontainer.metadata" in labels
-        and config["User"] == "1000:1000"
-        and "1000:0:1" in (maps.get("UidMap") or ())
-        and "1000:0:1" in (maps.get("GidMap") or ())
+        # Root in the default rootless mapping, which is the host user.
+        and config["User"] in ("", "root", "0", "0:0")
+        and host["UsernsMode"] == ""
+        and not host.get("IDMappings")
         and host["NetworkMode"] == "none"
         and host["ReadonlyRootfs"]
         and host["PidMode"] == "private"
@@ -108,9 +108,6 @@ def exec_target(args: list[str]) -> str:
             i += 1
             if i == len(args):
                 break
-            # keep-id root is a capability-free subuid, but never needed here.
-            if args[i - 1] == "-u" and args[i].split(":")[0] in ("root", "0"):
-                raise ValueError("Exec as root refused")
         i += 1
     if i >= len(args):
         raise ValueError("Exec without a container")

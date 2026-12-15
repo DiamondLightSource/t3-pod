@@ -31,12 +31,11 @@ VERSION_LABEL = "org.opencontainers.image.version"
 ARCHIVES = frozenset({"archive.ubuntu.com", "security.ubuntu.com"})
 STATE = Path.home() / ".local/share/t3-pod"
 # Shared by the dedicated image and devcontainers. validate() and
-# engine.check() expect exactly this.
+# engine.check() expect exactly this. Devcontainers run as root in the
+# default rootless mapping, where root is the host user.
 HARDENING = (
     "--pull=never",
     "--network=none",
-    "--userns=keep-id:uid=1000,gid=1000",
-    "--user=1000:1000",
     "--ipc=private",
     "--cap-drop=all",
     "--security-opt=no-new-privileges",
@@ -426,6 +425,8 @@ class Workspace:
             "--name",
             self.name,
             *HARDENING,
+            "--userns=keep-id:uid=1000,gid=1000",
+            "--user=1000:1000",
             "-e",
             "HOME=/root",
             "--tmpfs",
