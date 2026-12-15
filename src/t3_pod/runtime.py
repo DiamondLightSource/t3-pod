@@ -435,7 +435,9 @@ class Workspace:
         mounted = [[str(s), d, w] for s, d, w in binds]
         launch = {"workspace": "dedicated", "image": image, "profile": self.strict}
         if self.reuse(launch | {"mounts": mounted}):
-            cid = podman("container", "inspect", "-f", "{{.Id}}", self.name)
+            cid = podman(
+                *hardening.QUIET, "container", "inspect", "-f", "{{.Id}}", self.name
+            )
         else:
             cid = podman(
                 "create",
@@ -466,7 +468,7 @@ class Workspace:
         ready = False
         try:
             validate(
-                json.loads(podman("container", "inspect", cid))[0],
+                json.loads(podman(*hardening.QUIET, "container", "inspect", cid))[0],
                 self.project,
                 bridge,
                 self.volume,

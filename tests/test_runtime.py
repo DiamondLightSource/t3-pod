@@ -459,7 +459,7 @@ def test_dedicated_container_reuse_and_failure(
 
     def podman(*args: object) -> str:
         calls.append(args)
-        return json.dumps([info]) if args == ("container", "inspect", cid) else cid
+        return json.dumps([info]) if args[-2:] == ("inspect", cid) else cid
 
     monkeypatch.setattr(runtime, "podman", podman)
     monkeypatch.setattr(runtime, "workspace_image", lambda: "pinned")

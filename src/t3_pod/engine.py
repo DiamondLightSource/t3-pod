@@ -20,6 +20,7 @@ RUN = ["run", "--sig-proxy=false", "-a", "STDOUT", "-a", "STDERR"]
 # Read-only queries, plus the host-side build and pull the user approved.
 PASSTHROUGH = ("-v", "version", "ps", "inspect", "events", "info", "build", "pull")
 LOADER = hardening.LOADER
+QUIET = hardening.QUIET
 # The image's checker and interpreter, read-only where the agent cannot
 # change them.
 VERIFY = (
@@ -58,7 +59,7 @@ def check(info: dict[str, Any], expected: dict[str, Any]) -> None:
 
 
 def verify(folder: Path, cid: str) -> str:
-    info = json.loads(podman("container", "inspect", cid))[0]
+    info = json.loads(podman(*QUIET, "container", "inspect", cid))[0]
     check(info, json.loads((folder / "expected.json").read_text()))
     (folder / "checked").write_text(info["Id"])
     return info["Id"]
@@ -155,6 +156,8 @@ def guarded(folder: Path, args: list[str]) -> list[str]:
             bootstrap(target, expected)
             started.touch()
         return args
+    if command == "inspect":
+        return [*QUIET, *args]
     if command in PASSTHROUGH or args == ["buildx", "version"]:
         return args
     raise ValueError(f"Unexpected devcontainer CLI call: podman {command}")

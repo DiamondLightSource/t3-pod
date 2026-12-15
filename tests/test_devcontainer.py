@@ -208,7 +208,7 @@ def test_run_is_created_validated_then_started(folder: Path):
         args = engine.guarded(folder, [*engine.RUN, "--name", NAME, "image", "cmd"])
     assert run.call_args_list == [
         call("create", "--name", NAME, "image", "cmd"),
-        call("container", "inspect", cid),
+        call(*engine.QUIET, "container", "inspect", cid),
     ]
     assert args == ["start", "--attach", "--sig-proxy=false", cid]
     assert (folder / "checked").read_text() == cid
@@ -278,6 +278,15 @@ def test_first_exec_sets_up_apt_as_root(folder: Path):
 def test_unexpected_calls_refused(folder: Path, args: list[str]):
     with pytest.raises(ValueError, match="Unexpected"):
         engine.guarded(folder, args)
+
+
+def test_only_inspect_is_quietened(folder: Path):
+    assert engine.guarded(folder, ["inspect", "x"]) == [
+        "--log-level=error",
+        "inspect",
+        "x",
+    ]
+    assert engine.guarded(folder, ["ps", "-a"]) == ["ps", "-a"]
 
 
 def test_wrapper_script_is_executable_outside_tmp(tmp_path: Path):
