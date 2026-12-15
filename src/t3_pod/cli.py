@@ -59,9 +59,10 @@ def open_window(workspace: Workspace) -> int:
 
         status = confined.run(command, quiet=True, until=ended)
     # Say why, or the window just vanishes.
-    where = log or f"podman logs {cid}"
     if reason:
-        print(f"t3-pod: window closed: {reason}. T3's log: {where}", file=sys.stderr)
+        where = log or (None if endpoint.gone else f"podman logs {cid}")
+        found = f". T3's log: {where}" if where else ""
+        print(f"t3-pod: window closed: {reason}{found}", file=sys.stderr)
     elif status:
         print(f"t3-pod: the browser exited with status {status}", file=sys.stderr)
     return status

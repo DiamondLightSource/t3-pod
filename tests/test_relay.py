@@ -1,4 +1,5 @@
 import socket
+import subprocess
 import tempfile
 from contextlib import ExitStack, contextmanager
 from io import BytesIO
@@ -224,3 +225,16 @@ def test_window_outlasts_a_podman_hiccup():
         assert endpoint.ended() == "podman stopped answering about the T3 container"
     with patch.object(Endpoint, "state", side_effect=[b"t0", b""]):
         assert Endpoint("c" * 64).ended() == "the T3 container stopped or restarted"
+
+
+def test_removed_container_ends_the_window_at_once():
+    from t3_pod.endpoint import Endpoint
+
+    ran = [
+        subprocess.CompletedProcess([], 0, b"t0\n", b""),
+        subprocess.CompletedProcess([], 125, b"", b"Error: no such container c\n"),
+    ]
+    with patch.object(subprocess, "run", side_effect=ran):
+        endpoint = Endpoint("c" * 64)
+        assert endpoint.ended() == "the T3 container stopped or restarted"
+    assert endpoint.gone
