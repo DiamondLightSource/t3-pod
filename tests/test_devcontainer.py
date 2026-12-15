@@ -468,7 +468,6 @@ def test_cli_extracts_bundle(tmp_path: Path):
 def options(**values: Any) -> Any:
     defaults = {"dedicated": False, "devcontainer": False, "yes": False}
     defaults["devcontainer_root"] = False
-    defaults["live_tools"] = False
     return type("Options", (), {**defaults, **values})()
 
 
@@ -493,11 +492,9 @@ def test_offer_devcontainer(project: Path):
 def test_devcontainer_flags_apply_at_launch_only():
     for args in (
         ["build", "--devcontainer"],
-        ["--devcontainer", "--live-tools"],
         ["build", "--writable-parent"],
         ["--dedicated", "--writable-parent"],
         ["--dedicated", "--devcontainer-root"],
-        ["--devcontainer-root", "--live-tools"],
     ):
         with pytest.raises(SystemExit):
             cli.main(args)

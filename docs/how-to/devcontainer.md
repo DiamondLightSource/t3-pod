@@ -33,8 +33,6 @@ exactly as before. To decide without the question:
   `-y` refuses to launch if any of its input files have changed. Launch
   without `-y` to review the change.
 - `--dedicated -y` gives the earlier unattended behaviour.
-- `--live-tools` always uses the dedicated image and cannot be combined with
-  `--devcontainer`.
 
 ## What happens at launch
 
@@ -72,8 +70,7 @@ exactly as before. To decide without the question:
    container. T3's output is written to `~/.local/share/t3-pod/<key>/t3.log`.
 
 `window`, `stop`, `https`, `tcp` and `gh-auth` work as they do with the
-dedicated image. `t3-pod verify` and `t3-pod install` support only the
-dedicated image.
+dedicated image. `t3-pod verify` supports only the dedicated image.
 
 ## What is honoured, replaced or dropped
 

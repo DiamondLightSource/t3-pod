@@ -19,7 +19,7 @@ which processes share the network restrictions.
 | First browser pairing | Enter the terminal code | Automatic via one-time URL |
 | Project devcontainer | Install inside a compatible devcontainer | Launches python-copier-template devcontainers, including their hooks, as their uid-1000 user with the same hardening and tools from the image (replaces the offline developer stage); root mode is experimental |
 | Extra host paths | `--mount` and `--mount-rw` | Inspected `--mount` and `--mount-rw` paths under `/mnt` |
-| System packages | Install in the outer container shell | Read-only system, optional host-installed session tools on dedicated amd64 images |
+| System packages | Install in the outer container shell | Read-only system |
 | Container lifetime | Reused until recreated | Removed when the launch shell exits |
 | T3 threads and worktrees | Per-project volume | Per-project volume |
 | Provider history | Shared across projects, filtered by agent | Shared by default, named or temporary profiles available |

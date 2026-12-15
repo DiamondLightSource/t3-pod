@@ -12,7 +12,7 @@ from .proxy import Policy, parse_allowed
 
 
 @contextlib.contextmanager
-def address(folder: Path, name: Literal["https", "tcp", "archive"] = "https"):
+def address(folder: Path, name: Literal["https", "tcp"] = "https"):
     # The container ID alone takes 64 of Linux's 107 Unix path bytes.
     fd = os.open(folder, os.O_DIRECTORY)
     try:

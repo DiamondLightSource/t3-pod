@@ -28,7 +28,6 @@ IMAGE_TAG = __version__.replace("+", "_")
 IMAGE = "localhost/t3-pod:" + IMAGE_TAG
 REGISTRY = "ghcr.io/diamondlightsource/t3-pod"
 VERSION_LABEL = "org.opencontainers.image.version"
-ARCHIVES = frozenset({"archive.ubuntu.com", "security.ubuntu.com"})
 STATE = Path.home() / ".local/share/t3-pod"
 # Shared by the dedicated image and devcontainers. validate() and
 # engine.check() expect exactly this. Devcontainers run as root in the
@@ -287,21 +286,6 @@ def grant_directory(folder: Path):
         shutil.rmtree(folder)
 
 
-def require_archives(allowed: set[str] | None):
-    if not all(destination(h + ":443", allowed) for h in ARCHIVES):
-        raise ValueError("Live tools require Ubuntu archive and security HTTPS access")
-
-
-@contextlib.contextmanager
-def archive_proxy(folder: Path, policy: Policy):
-    with (
-        address(folder, "archive") as path,
-        Broker(Path(path), policy, exact_hosts=ARCHIVES) as broker,
-        serving(broker),
-    ):
-        yield
-
-
 class Workspace:
     def __init__(self, project: Path):
         self.project = project.resolve()
@@ -333,10 +317,7 @@ class Workspace:
         profile: Path | None = None,
         env_file: Path | None = None,
         mounts: tuple[tuple[Path, bool], ...] = (),
-        live_tools: bool = False,
     ):
-        if live_tools and (self.image != IMAGE or self.devcontainer):
-            raise ValueError("--live-tools requires the dedicated image")
         with (
             (self.state / "lock").open("w") as lock,
             tempfile.TemporaryDirectory(prefix="t3-pod-", dir="/tmp") as tmp,
@@ -349,24 +330,13 @@ class Workspace:
                 ) from None
             bridge = Path(tmp)
             policy = Policy(allowed)
-            if live_tools:
-                require_archives(allowed)
-                if any(c in str(self.state) for c in ',\n"'):
-                    raise ValueError("Unsupported state path")
             with (
                 Broker(bridge / "proxy", policy) as broker,
                 serving(broker),
                 (
-                    tempfile.TemporaryDirectory(dir=self.state)
-                    if live_tools
-                    else contextlib.nullcontext()
-                ) as tools,
-                (
                     self.devcontainer.container(self, bridge, profile, env_file, mounts)
                     if self.devcontainer
-                    else self.container(
-                        bridge, allowed, profile, env_file, mounts, tools
-                    )
+                    else self.container(bridge, allowed, profile, env_file, mounts)
                 ) as cid,
                 grant_directory(self.state / cid) as folder,
                 GitHub(bridge / "github", folder, policy) as gh,
@@ -376,13 +346,9 @@ class Workspace:
                 serving(control),
                 relay.control(folder, bridge) as tcp,
                 serving(tcp),
-                archive_proxy(folder, policy) if tools else contextlib.nullcontext(),
             ):
                 if self.devcontainer:
                     (folder / "devcontainer").touch()
-                if tools:
-                    image = podman("container", "inspect", "-f", "{{.Image}}", cid)
-                    (folder / "live").write_text(f"{image}\n{tools}")
                 yield cid, broker
 
     @contextlib.contextmanager
@@ -393,7 +359,6 @@ class Workspace:
         profile: Path | None,
         env_file: Path | None,
         mounts: tuple[tuple[Path, bool], ...],
-        tools: str | None = None,
     ):
         image = workspace_image(self.image)
         sentinel = self.state / "host-only"
@@ -402,17 +367,6 @@ class Workspace:
         binds = extra_mounts(mounts, self.project, profile, env_file)
         binds.extend(provider_mounts(profile, self.project, env_file))
         extra: list[str] = []
-        if tools:
-            binds.append((Path(tools), "/opt/live-bin", False))
-            info = json.loads(podman("image", "inspect", image))[0]
-            if info.get("Architecture") != "amd64":
-                raise ValueError("Live tools currently require an amd64 image")
-            env: list[str] = info["Config"]["Env"]
-            paths = [item for item in env if item.startswith("PATH=")]
-            if len(paths) != 1 or paths[0] == "PATH=":
-                raise ValueError("Expected one image PATH")
-            path = paths[0]
-            extra.extend(["-e", path + ":/opt/live-bin"])
         for source, dest, rw in binds:
             mode = "rw" if rw else "ro"
             extra.extend(
