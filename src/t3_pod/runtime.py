@@ -368,6 +368,7 @@ class Workspace:
         profile: Path | None = None,
         env_file: Path | None = None,
         mounts: tuple[tuple[Path, bool], ...] = (),
+        tcp: tuple[relay.Grant, ...] = (),
     ):
         with (self.state / "lock").open("w") as lock:
             try:
@@ -398,8 +399,8 @@ class Workspace:
                 address(folder) as path,
                 Control(path, policy) as control,
                 serving(control),
-                relay.control(folder, bridge) as tcp,
-                serving(tcp),
+                relay.control(folder, tcp) as grants,
+                serving(grants),
             ):
                 if self.devcontainer:
                     (folder / "devcontainer").touch()

@@ -1,170 +1,497 @@
-"""Session-local TCP grants. Only data sockets enter the workspace."""
+"""Transparent TCP from the workspace to approved addresses.
+
+The container has loopback only. For each grant the host adds the approved
+addresses to the container's loopback, with a NAT redirect from them to one
+listener that the host creates in the container's network namespace and keeps.
+The host reads each connection's original destination, checks it against the
+current grants and connects. Nothing in the container can add or widen a
+grant: it has no network capabilities and no grant socket.
+"""
 
 import contextlib
 import ipaddress
+import json
+import os
+import re
 import socket
 import socketserver
+import struct
+import subprocess
+import sys
 import threading
+import time
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 from .control import address
 from .endpoint import Endpoint
-from .proxy import tunnel
+
+SO_ORIGINAL_DST = 80
+# Grants stay inside private, shared and documentation ranges: never public,
+# loopback, link-local, multicast or reserved. The HTTPS broker serves public
+# hosts.
+PRIVATE = [
+    ipaddress.IPv4Network(n)
+    for n in (
+        "10.0.0.0/8",
+        "100.64.0.0/10",
+        "172.16.0.0/12",
+        "192.0.0.0/24",
+        "192.0.2.0/24",
+        "192.168.0.0/16",
+        "198.18.0.0/15",
+        "198.51.100.0/24",
+        "203.0.113.0/24",
+    )
+]
+# Connections and their handler threads in progress at once.
+LIMIT = 64
+# Seconds a device may keep replying after the workspace's side ends.
+LINGER = 30
+# Seconds to reuse the host's own addresses before reading them again.
+OWN_TTL = 2
+LABEL = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+MARK = "# t3-pod tcp grant"
+# The host's ip and nft, in the container's network namespace through
+# Podman's own user namespace.
+SBIN = os.pathsep.join([os.environ.get("PATH", ""), "/usr/sbin", "/sbin"])
 
 
-def endpoint(value: str) -> tuple[str, int]:
-    host, _, port = value.partition(":")
-    ip = ipaddress.IPv4Address(host)
+@dataclass(frozen=True)
+class Grant:
+    text: str
+    name: str | None
+    networks: tuple[ipaddress.IPv4Network, ...]
+    ports: tuple[int, ...]
+
+    def permits(self, ip: str, port: int) -> bool:
+        addr = ipaddress.IPv4Address(ip)
+        return any(addr in n for n in self.networks) and (
+            not self.ports or port in self.ports
+        )
+
+    def __str__(self) -> str:
+        if self.name is None:
+            return self.text
+        ips = ", ".join(str(n.network_address) for n in self.networks)
+        return f"{self.text} ({ips})"
+
+
+def split(value: str) -> tuple[str, tuple[int, ...]]:
+    """The normalized host and ports of HOST[:PORT,...], without resolving."""
+    host, sep, given = value.lower().partition(":")
+    ports: set[int] = set()
+    for port in given.split(",") if sep else ():
+        if not (port.isascii() and port.isdecimal() and str(int(port)) == port):
+            raise ValueError(f"Invalid TCP port in {value!r}")
+        if not 1 <= int(port) <= 65535:
+            raise ValueError(f"Invalid TCP port in {value!r}")
+        ports.add(int(port))
+    try:
+        net = ipaddress.IPv4Network(host)
+        shown = str(net.network_address if net.prefixlen == 32 else net)
+        return shown, tuple(sorted(ports))
+    except ValueError:
+        pass
+    labels = host.split(".")
     if (
-        ip.is_loopback
-        or ip.is_link_local
-        or ip.is_multicast
-        or ip.is_reserved
-        or host.startswith("0.")
-        or not port.isascii()
-        or not port.isdecimal()
-        or not 1 <= int(port) <= 65535
-        or str(int(port)) != port
+        not host.isascii()
+        or len(host) > 253
+        or labels[-1].isdecimal()
+        or not all(re.fullmatch(LABEL, label) for label in labels)
     ):
-        raise ValueError("Expected a unicast device IPv4 address and TCP port")
-    return host, int(port)
+        raise ValueError(f"Expected an IPv4 address, CIDR or host name: {value!r}")
+    return host, tuple(sorted(ports))
+
+
+def key(value: str) -> str:
+    """The normalized form that names a grant, as shown and revoked."""
+    host, ports = split(value)
+    return host + (":" + ",".join(map(str, ports)) if ports else "")
+
+
+def own_addresses() -> list[ipaddress.IPv4Network]:
+    """This host's interface addresses, which would expose its services."""
+    rows = json.loads(
+        subprocess.check_output(
+            ["ip", "-j", "-4", "addr", "show"], env={**os.environ, "PATH": SBIN}
+        )
+    )
+    return [
+        ipaddress.IPv4Network(info["local"])
+        for row in rows
+        for info in row.get("addr_info", [])
+        if "local" in info
+    ]
+
+
+def parse(value: str) -> Grant:
+    """A grant, with host names resolved here on the host."""
+    host, ports = split(value)
+    text = key(value)
+    try:
+        networks = (ipaddress.IPv4Network(host),)
+        name = None
+    except ValueError:
+        try:
+            answers = socket.getaddrinfo(host, None, socket.AF_INET, socket.SOCK_STREAM)
+        except OSError as error:
+            raise ValueError(f"Cannot resolve {host!r}") from error
+        found = dict.fromkeys(str(a[4][0]) for a in answers)
+        networks = tuple(ipaddress.IPv4Network(ip) for ip in found)
+        name = host
+    if not networks or not all(any(n.subnet_of(p) for p in PRIVATE) for n in networks):
+        raise ValueError(f"Grants must be private addresses: {text}")
+    # A range may contain the host: Forward refuses its addresses instead.
+    own = own_addresses()
+    if any(n.prefixlen == 32 and n in own for n in networks):
+        raise ValueError(f"Refusing this host's own address: {text}")
+    return Grant(text, name, networks, ports)
+
+
+def original(sock: socket.socket) -> tuple[str, int]:
+    """The address the client connected to before the redirect."""
+    raw = sock.getsockopt(socket.SOL_IP, SO_ORIGINAL_DST, 16)
+    port, ip = struct.unpack("!2xH4s8x", raw)
+    return socket.inet_ntoa(ip), port
+
+
+def nsenter(pid: int) -> list[str]:
+    return ["podman", "unshare", "nsenter", "-t", str(pid), "-n"]
+
+
+LISTEN = """
+import array, socket
+with socket.socket(fileno=0) as out, socket.create_server(("127.0.0.1", 0)) as s:
+    fds = array.array("i", [s.fileno()])
+    out.sendmsg([b"l"], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, fds)])
+"""
+
+
+def listen(pid: int) -> socket.socket:
+    """A loopback listener in the container's network namespace, held here."""
+    ours, theirs = socket.socketpair()
+    with ours, theirs:
+        subprocess.run(
+            [*nsenter(pid), sys.executable, "-I", "-c", LISTEN],
+            stdin=theirs.fileno(),
+            check=True,
+            timeout=30,
+        )
+        _, fds, _, _ = socket.recv_fds(ours, 1, 1)
+    if len(fds) != 1:
+        raise ValueError("No listener from the container's network namespace")
+    return socket.socket(fileno=fds[0])
+
+
+APPLY = """
+nft -f -
+ip -4 -o addr show dev lo | while read -r _ _ _ net _; do
+    if [ "$net" != 127.0.0.1/8 ]; then ip addr del "$net" dev lo; fi
+done
+for net; do ip addr add "$net" dev lo; done
+"""
+
+
+def configure(pid: int, port: int, grants: Iterable[Grant]) -> None:
+    """Replace the approved addresses and redirects in the container."""
+    rules: list[str] = []
+    networks: list[ipaddress.IPv4Network] = []
+    for grant in grants:
+        match = "meta l4proto tcp"
+        if grant.ports:
+            match = "tcp dport { " + ", ".join(map(str, grant.ports)) + " }"
+        for net in grant.networks:
+            rules.append(f"ip daddr {net} {match} redirect to :{port}")
+            networks.append(net)
+    ruleset = "\n".join(
+        [
+            "table ip t3pod {}",
+            "delete table ip t3pod",
+            "table ip t3pod {",
+            "chain out {",
+            "type nat hook output priority -100; policy accept;",
+            *rules,
+            "}",
+            "}",
+            "",
+        ]
+    )
+    subprocess.run(
+        [
+            *nsenter(pid),
+            "sh",
+            "-ec",
+            APPLY,
+            "sh",
+            *map(str, ipaddress.collapse_addresses(networks)),
+        ],
+        input=ruleset,
+        text=True,
+        check=True,
+        timeout=30,
+        env={**os.environ, "PATH": SBIN},
+    )
+
+
+def write_hosts(path: str, grants: Iterable[Grant]) -> None:
+    """Name approved hosts in the container's Podman-managed /etc/hosts."""
+    # The agent can write this file, or take away its permissions, in the
+    # default profile: read it as Podman's user namespace root, tolerantly.
+    current = subprocess.check_output(["podman", "unshare", "cat", path], timeout=30)
+    lines = [
+        line
+        for line in current.decode(errors="replace").splitlines()
+        if not line.endswith(MARK)
+    ]
+    for grant in grants:
+        if grant.name:
+            for net in grant.networks:
+                lines.append(f"{net.network_address}\t{grant.name}\t{MARK}")
+    # Rewrite in place: the container's bind mount keeps the same file. With
+    # keep-id the file belongs to a subordinate ID.
+    subprocess.run(
+        ["podman", "unshare", "tee", path],
+        input="\n".join(lines) + "\n",
+        text=True,
+        stdout=subprocess.DEVNULL,
+        check=True,
+        timeout=30,
+    )
+
+
+def pump(src: socket.socket, dst: socket.socket) -> None:
+    with contextlib.suppress(OSError):
+        while data := src.recv(65536):
+            dst.sendall(data)
+    # Pass the end of the stream on; the other direction may still be open.
+    with contextlib.suppress(OSError):
+        dst.shutdown(socket.SHUT_WR)
 
 
 class Forward(socketserver.BaseRequestHandler):
     def handle(self):
         relay = cast(Relay, self.server)
         client = cast(socket.socket, self.request)
-        with socket.socket() as upstream:
-            try:
-                with relay.lock:
-                    if relay.closed:
-                        return
-                    upstream.settimeout(3)
-                    upstream.connect(relay.target)
-                    relay.active.add(upstream)
-                upstream.settimeout(15)
-                client.settimeout(15)
-                tunnel(client, upstream)
-            except (OSError, ValueError):
-                pass
-            finally:
-                with relay.lock:
-                    relay.clients.discard(client)
-                    relay.active.discard(upstream)
+        try:
+            target = original(client)
+            if not relay.control.permitted(target) or relay.control.own(target[0]):
+                return
+            with socket.create_connection(target, timeout=3) as upstream:
+                # No idle limit: device sessions can be quiet for hours.
+                upstream.settimeout(None)
+                with relay.control.track(target, client, upstream):
+                    back = threading.Thread(
+                        target=pump, args=(upstream, client), daemon=True
+                    )
+                    back.start()
+                    pump(client, upstream)
+                    # After the workspace's end, wait a while for the reply,
+                    # then free the slot even if the device never closes.
+                    back.join(LINGER)
+                    close((client, upstream))
+                    back.join()
+        except (OSError, ValueError, subprocess.SubprocessError):
+            pass
 
 
-class Relay(socketserver.ThreadingUnixStreamServer):
+def close(pair: tuple[socket.socket, ...]) -> None:
+    for sock in pair:
+        with contextlib.suppress(OSError):
+            sock.shutdown(socket.SHUT_RDWR)
+
+
+class Relay(socketserver.ThreadingTCPServer):
+    """Accepts on the listener in the container's network namespace."""
+
     daemon_threads = True
 
-    def __init__(self, path: Path, target: tuple[str, int], session: Endpoint):
-        self.path = path
-        self.session = session
-        self.target = target
-        self.lock = threading.Lock()
-        self.clients: set[socket.socket] = set()
-        self.active: set[socket.socket] = set()
-        self.closed = False
-        super().__init__(str(path), Forward)
+    def __init__(self, listener: socket.socket, control: "Control"):
+        self.control = control
+        self.slots = threading.BoundedSemaphore(LIMIT)
+        super().__init__(listener.getsockname(), Forward, bind_and_activate=False)
+        self.socket.close()
+        self.socket = listener
 
     def verify_request(self, request: object, client_address: object) -> bool:
-        # Check the container lifetime on the accept thread, before spawning
-        # workers. Bound host resources to 32 pairs of sockets per device.
-        with self.lock:
-            if self.closed or len(self.clients) >= 32:
-                return False
-        if self.session.changed():
-            return False
-        with self.lock:
-            self.clients.add(cast(socket.socket, request))
-        return True
+        # Bound host threads and sockets: refuse at once beyond the limit.
+        return self.slots.acquire(blocking=False)
 
-    def revoke(self):
-        self.closed = True
-        self.shutdown()
-        self.server_close()
-        self.path.unlink(missing_ok=True)
-        # Serialize with connect so even an in-flight dial ends before the reply.
-        with self.lock:
-            for stream in self.clients | self.active:
-                with contextlib.suppress(OSError):
-                    stream.shutdown(socket.SHUT_RDWR)
+    def process_request(self, request: Any, client_address: Any) -> None:
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self.slots.release()
+            raise
+
+    def process_request_thread(self, request: Any, client_address: Any) -> None:
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
 
 
 class Manage(socketserver.StreamRequestHandler):
     def handle(self):
-        self.request.settimeout(5)
+        self.request.settimeout(30)
         try:
-            line = self.rfile.readline(128)
+            line = self.rfile.readline(1024)
             if not line.endswith(b"\n"):
                 raise ValueError("Invalid TCP command")
             command = line[:-1].decode("ascii")
             result = cast(Control, self.server).apply(command)
-        except (ValueError, OSError) as error:
+        except (ValueError, OSError, subprocess.SubprocessError) as error:
             result = f"Error: {error}"
         self.wfile.write((result + "\n").encode())
 
 
 class Control(socketserver.UnixStreamServer):
-    """Process host requests serially. No control protocol on data sockets."""
+    """Process host requests serially. The container has no grant socket."""
 
-    def __init__(self, path: str, bridge: Path, session: Endpoint):
-        self.bridge = bridge
+    def __init__(self, path: str, session: Endpoint):
         self.session = session
-        self.grants: dict[str, Relay] = {}
+        self.grants: dict[str, Grant] = {}
+        self.lock = threading.Lock()
+        self.active: dict[tuple[socket.socket, ...], tuple[str, int]] = {}
+        self.relay: Relay | None = None
+        self.hosts = ""
+        self.pid = 0
+        self.owned: tuple[float, list[ipaddress.IPv4Network]] = (0.0, [])
         super().__init__(path, Manage)
+
+    def own(self, ip: str) -> bool:
+        """Whether ``ip`` is now one of this host's addresses."""
+        with self.lock:
+            read, owned = self.owned
+            if time.monotonic() - read > OWN_TTL:
+                owned = own_addresses()
+                self.owned = time.monotonic(), owned
+        return ipaddress.IPv4Network(ip) in owned
+
+    def permitted(self, target: tuple[str, int]) -> bool:
+        with self.lock:
+            return any(g.permits(*target) for g in self.grants.values())
+
+    @contextlib.contextmanager
+    def track(
+        self, target: tuple[str, int], client: socket.socket, upstream: socket.socket
+    ):
+        # Recheck after connect, so a revoke during the dial still applies.
+        with self.lock:
+            if not any(g.permits(*target) for g in self.grants.values()):
+                raise ValueError("Grant withdrawn")
+            self.active[client, upstream] = target
+        try:
+            yield
+        finally:
+            with self.lock:
+                del self.active[client, upstream]
+
+    def start(self):
+        info = subprocess.check_output(
+            [
+                *("podman", "container", "inspect", self.session.cid),
+                *("-f", "{{.State.Pid}} {{.HostsPath}}"),
+            ],
+            text=True,
+            timeout=30,
+        ).split(" ", 1)
+        self.pid, self.hosts = int(info[0]), info[1].strip()
+        self.relay = Relay(listen(self.pid), self)
+        threading.Thread(target=self.relay.serve_forever, daemon=True).start()
+
+    def commit(self, grants: dict[str, Grant]):
+        with self.lock:
+            self.grants = grants
+            for pair, target in self.active.items():
+                if not any(g.permits(*target) for g in grants.values()):
+                    close(pair)
+
+    def update(self, grants: dict[str, Grant]) -> str:
+        """Apply ``grants``. Return a warning if /etc/hosts was not updated."""
+        if self.relay is None:
+            self.start()
+        assert self.relay
+        # The host's check comes first, so a revoke applies even if the
+        # container's rules or /etc/hosts cannot be changed.
+        previous = self.grants
+        self.commit(grants)
+        try:
+            configure(self.pid, self.relay.server_address[1], list(grants.values()))
+        except (OSError, subprocess.SubprocessError) as error:
+            if grants.keys() - previous.keys():
+                self.commit(previous)
+                raise
+            raise ValueError(
+                "Revoked on the host, which refuses its connections, but the "
+                f"workspace's redirect rules may be stale: {error}"
+            ) from error
+        try:
+            write_hosts(self.hosts, list(grants.values()))
+        except (OSError, subprocess.SubprocessError) as error:
+            return f" (warning: /etc/hosts not updated: {error})"
+        return ""
 
     def apply(self, command: str) -> str:
         if self.session.changed():
             self.clear()
             raise ValueError("Container lifetime changed")
+        warning = ""
         if command != "list":
             action, _, value = command.partition(" ")
-            target = endpoint(value)
-            if action == "grant" and value not in self.grants:
-                relay = Relay(
-                    self.bridge / ("tcp-" + value.replace(":", "-")),
-                    target,
-                    self.session,
+            if action == "grant":
+                grant = parse(value)
+                if grant.text in self.grants:
+                    raise ValueError("Already granted")
+                warning = self.update(self.grants | {grant.text: grant})
+            elif action == "revoke":
+                text = key(value)
+                if text not in self.grants:
+                    raise ValueError("Not granted")
+                warning = self.update(
+                    {k: g for k, g in self.grants.items() if k != text}
                 )
-                threading.Thread(target=relay.serve_forever, daemon=True).start()
-                self.grants[value] = relay
-            elif action == "revoke" and value in self.grants:
-                self.grants.pop(value).revoke()
             else:
-                raise ValueError("Invalid action or grant state")
-        return "TCP grants: " + (", ".join(sorted(self.grants)) or "none")
+                raise ValueError("Invalid action")
+        with self.lock:
+            shown = "; ".join(map(str, self.grants.values()))
+        return "TCP grants: " + (shown or "none") + warning
 
     def server_close(self):
         super().server_close()
         self.clear()
 
     def clear(self):
-        for relay in self.grants.values():
-            relay.revoke()
-        self.grants.clear()
+        relay, self.relay = self.relay, None
+        if relay is not None:
+            relay.shutdown()
+            relay.server_close()
+        with self.lock:
+            self.grants = {}
+            for pair in self.active:
+                close(pair)
 
 
 @contextlib.contextmanager
-def control(folder: Path, bridge: Path):
+def control(folder: Path, grants: Sequence[Grant] = ()):
     with (
         address(folder, "tcp") as path,
-        Control(path, bridge, Endpoint(folder.name)) as server,
+        Control(path, Endpoint(folder.name)) as server,
     ):
+        if grants and (warning := server.update({g.text: g for g in grants})):
+            print("t3-pod:" + warning, file=sys.stderr)
         yield server
 
 
 def request(folder: Path, command: str) -> str:
     with address(folder, "tcp") as path, socket.socket(socket.AF_UNIX) as sock:
-        sock.settimeout(20)
+        sock.settimeout(60)
         sock.connect(path)
         sock.sendall(command.encode("ascii") + b"\n")
         with sock.makefile("rb") as reply:
             result = reply.readline().decode()
         if not result.endswith("\n") or not result.startswith("TCP grants: "):
             raise ValueError(result.strip() or "TCP control unavailable")
-        grants = result.removeprefix("TCP grants: ").removesuffix("\n")
-        if grants != "none":
-            for value in grants.split(", "):
-                endpoint(value)
         return result.removesuffix("\n")
