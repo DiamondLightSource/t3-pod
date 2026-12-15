@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Verify a running workspace &#8212; t3-pod 0.1.0b5 documentation</title>
+    <title>Verify a running workspace &#8212; t3-pod 0.1.0b6.dev3+gd0780a507 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=18948dd3"></script>
+    <script src="../_static/documentation_options.js?v=f79509ed"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -50,7 +50,7 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://DiamondLightSource.github.io/t3-pod/switcher.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.1.0b5';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'main';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             false;
         </script>
@@ -63,7 +63,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.0b5" />
+  <meta name="docsearch:version" content="main" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -502,9 +502,12 @@
 <p>For offline host checks and site acceptance criteria, see
 <a class="reference internal" href="deployment.html"><span class="std std-doc">Check a prospective deployment</span></a>.</p>
 <p>Run <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">verify</span> <span class="pre">--project</span> <span class="pre">PATH</span></code> on the host to run the full container
-checks. Recreate sessions started before TCP control was available to use host
-verification. Run <code class="docutils literal notranslate"><span class="pre">verify-sandbox</span></code> in the container, or use the installed skill. It
-lists TCP grants without probing devices and checks the current session,
+checks and list TCP grants without probing devices. In either workspace,
+run <code class="docutils literal notranslate"><span class="pre">verify-sandbox</span></code> in the container or use the Claude or Codex skill.
+Devcontainers use the verifier at <code class="docutils literal notranslate"><span class="pre">/t3pod/usr/local/bin/verify-sandbox</span></code>,
+the configured workspace folder and the launched user’s home. The launcher
+checks PID isolation because the project chooses its own entrypoint.</p>
+<p>The verifier checks the current session,
 including the user and capabilities of its profile, mounts, lack of
 direct routes, denied requests and a redirect to loopback. When PyPI is
 excluded, its control checks for a denial instead of a successful download.
@@ -512,7 +515,10 @@ The agent shares the environment being measured. This is a diagnostic,
 not an independent security audit.</p>
 <p>Codex Auto applies its own workspace sandbox to shell commands. It can
 block sockets before they reach the proxy. In that context the verifier
-checks the inner sandbox and reports which outer tests were omitted.</p>
+checks the inner sandbox and reports <code class="docutils literal notranslate"><span class="pre">INCOMPLETE</span></code> even if all inner checks
+pass. Exit status zero then covers only those inner checks. Use the host
+command for the omitted checks and current HTTPS policy.
+If launch settings are missing, restart with a matching launcher and image.</p>
 <p>Only a <code class="docutils literal notranslate"><span class="pre">--strict</span></code> verification is trustworthy against a malicious agent. In
 the default profile the agent can change the container’s system, which is
 kept between launches. <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">verify</span></code> runs the checker and its Python from
@@ -564,7 +570,7 @@ the configuration, not an adversary.</p>
 
   
   <div class="tocsection editthispage">
-    <a href="https://github.com/DiamondLightSource/t3-pod/edit/0.1.0b5/docs/how-to/verify-workspace.md">
+    <a href="https://github.com/DiamondLightSource/t3-pod/edit/main/docs/how-to/verify-workspace.md">
       <i class="fa-solid fa-pencil"></i>
       
       
