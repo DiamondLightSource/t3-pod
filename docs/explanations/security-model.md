@@ -145,8 +145,10 @@ and closes its open connections.
 
 What a grant opens: any process in the workspace can send arbitrary TCP
 traffic to every granted address and port, as the host. Granting a range
-grants every address in it. Granting the host's own address, or a forwarding
-service, gives the workspace whatever those reach. Host names are resolved
+grants every address in it. Granting a forwarding service gives the
+workspace whatever it reaches. Grants that overlap the host's own interface
+addresses at the time of granting are refused, so the workstation's own
+services stay out of reach. Host names are resolved
 once, on the host, when granted, and written to the workspace's
 `/etc/hosts`; in the default profile the agent can edit that file, which
 changes only which granted address a name reaches. Loopback, link-local,

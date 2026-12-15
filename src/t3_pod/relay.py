@@ -10,6 +10,7 @@ grant: it has no network capabilities and no grant socket.
 
 import contextlib
 import ipaddress
+import json
 import os
 import re
 import socket
@@ -92,6 +93,21 @@ def key(value: str) -> str:
     return host + (":" + ",".join(map(str, ports)) if ports else "")
 
 
+def own_addresses() -> list[ipaddress.IPv4Network]:
+    """This host's interface addresses, which would expose its services."""
+    rows = json.loads(
+        subprocess.check_output(
+            ["ip", "-j", "-4", "addr", "show"], env={**os.environ, "PATH": SBIN}
+        )
+    )
+    return [
+        ipaddress.IPv4Network(info["local"])
+        for row in rows
+        for info in row.get("addr_info", [])
+        if "local" in info
+    ]
+
+
 def parse(value: str) -> Grant:
     """A grant, with host names resolved here on the host."""
     host, ports = split(value)
@@ -109,6 +125,8 @@ def parse(value: str) -> Grant:
         name = host
     if not networks or any(n.overlaps(f) for n in networks for f in FORBIDDEN):
         raise ValueError(f"Refusing loopback, link-local or multicast: {text}")
+    if any(n.overlaps(f) for n in networks for f in own_addresses()):
+        raise ValueError(f"Refusing this host's own address: {text}")
     return Grant(text, name, networks, ports)
 
 

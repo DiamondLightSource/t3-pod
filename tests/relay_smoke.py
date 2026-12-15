@@ -4,9 +4,11 @@ Usage: python -m tests.relay_smoke [dedicated|devcontainer] [default|strict] [DI
 
 Host fixtures listen on this host's LAN address: a telnet-like echo service
 and an ssh-like banner on granted ports, and one port that stays ungranted
-until a live grant. ``pmac-fixture`` resolves to the LAN address on the host
-side only. DIR (default: the current directory) holds the disposable project
-and state, so it must allow executables, unlike /tmp.
+until a live grant. Grants refuse the host's own addresses; the test checks
+that, then lifts the refusal so the LAN address can stand in for a device.
+``pmac-fixture`` resolves to the LAN address on the host side only. DIR
+(default: the current directory) holds the disposable project and state, so
+it must allow executables, unlike /tmp.
 """
 
 import contextlib
@@ -140,7 +142,14 @@ def main(kind: str = "dedicated", profile: str = "default", base: str = "."):
         results.append(f"{'PASS' if ok else 'FAIL'} {kind} {profile}: {name}")
         print(results[-1], detail if not ok else "", flush=True)
 
+    try:
+        relay.parse(f"{ip}:{telnet.port}")
+        check("own address refused", False)
+    except ValueError as error:
+        check("own address refused", "own address" in str(error), error)
+    # From here the workstation's LAN address stands in for a device.
     with (
+        patch.object(relay, "own_addresses", return_value=[]),
         patch.object(relay.socket, "getaddrinfo", side_effect=resolve),
         disposable(kind, profile == "strict", Path(base).resolve()) as workspace,
     ):

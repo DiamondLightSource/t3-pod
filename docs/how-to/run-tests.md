@@ -15,8 +15,10 @@ uv run --locked python -m tests.smoke
 ```
 
 The TCP grant smoke test uses a disposable rootless workspace and synthetic
-listeners on the host's LAN address: it grants them by address and by a
-host name that resolves only in the launcher. It checks clients by name and
+listeners on the host's LAN address. It checks that a grant of that own
+address is refused, then lifts the refusal so the address stands in for a
+device, and grants it by address and by a host name that resolves only in
+the launcher. It checks clients by name and
 address, refused ungranted ports and addresses, a live grant, revoking an
 open connection and, in the default profile, a reused container. Choose
 `dedicated` or `devcontainer` and `default` or `strict`; the devcontainer

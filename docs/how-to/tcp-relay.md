@@ -72,13 +72,15 @@ distributions.
 ## Risks
 
 Any process in the workspace can exchange arbitrary bytes with every granted
-address and port. **Granting the host's own address, or a range that
-contains it, exposes the host's services to the workspace.** A proxy,
-jump host or other forwarding service at a granted address could give wider
-access. Grant the narrowest addresses and ports that the work needs.
+address and port. A proxy, jump host or other forwarding service at a
+granted address could give wider access. Grant the narrowest addresses and
+ports that the work needs.
 
-The host refuses loopback, link-local, multicast, reserved and `0.0.0.0/8`
-destinations, and any range that overlaps them. These grants are separate
+The host refuses its own interface addresses, loopback, link-local,
+multicast, reserved and `0.0.0.0/8` destinations, and any range or host name
+that overlaps them, so a grant cannot expose the workstation's own services.
+Own addresses are checked when a grant is made: an address the host gains
+later, such as from a VPN, is not refused for existing grants. These grants are separate
 from the [HTTPS allowlist](https-policy.md): they do not open the broker to
 private addresses, and HTTPS rules do not open TCP grants. See
 [](../explanations/security-model.md).

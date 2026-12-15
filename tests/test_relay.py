@@ -1,4 +1,5 @@
 import ipaddress
+import json
 import socket
 import subprocess
 import tempfile
@@ -75,6 +76,37 @@ def test_invalid_grant(value: str):
         relay.parse(value)
     if value != "localhost":
         resolve.assert_not_called()
+
+
+# Before the autouse fixture replaces it.
+OWN_ADDRESSES = relay.own_addresses
+
+
+@pytest.mark.parametrize(
+    "value", ["198.51.100.7", "198.51.100.7:22", "198.51.100.0/24", "0.0.0.0/1"]
+)
+def test_own_address_refused(value: str):
+    with pytest.raises(ValueError, match="own address|loopback"):
+        relay.parse(value)
+    with (
+        patch.object(relay.socket, "getaddrinfo", return_value=answers("198.51.100.7")),
+        pytest.raises(ValueError, match="own address"),
+    ):
+        relay.parse("workstation")
+
+
+def test_own_addresses():
+    rows: list[dict[str, Any]] = [
+        {"ifname": "lo", "addr_info": [{"local": "127.0.0.1", "prefixlen": 8}]},
+        {"ifname": "eth0", "addr_info": [{"local": "172.23.1.2", "prefixlen": 20}]},
+        {"ifname": "eth1", "addr_info": []},
+        {"ifname": "eth2"},
+    ]
+    with patch.object(relay.subprocess, "check_output", return_value=json.dumps(rows)):
+        assert OWN_ADDRESSES() == [
+            ipaddress.IPv4Network("127.0.0.1/32"),
+            ipaddress.IPv4Network("172.23.1.2/32"),
+        ]
 
 
 def answers(*ips: str) -> list[Any]:
