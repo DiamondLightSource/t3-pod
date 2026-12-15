@@ -1,7 +1,7 @@
 # Choosing between claude-sandbox and t3-pod
 
-Use **claude-sandbox** if your project depends on a devcontainer, extra
-filesystem mounts, Pi or tools that need direct internet access. Use
+Use **claude-sandbox** if your project depends on editor devcontainer hooks,
+Pi or tools that need direct internet access. Use
 **t3-pod** to try T3 Code in a dedicated workspace where the host controls
 outbound HTTPS connections and holds GitHub tokens.
 
@@ -17,16 +17,16 @@ which processes share the network restrictions.
 | Agents | Claude Code, Codex and Pi | Claude Code and Codex |
 | T3 Code | Included in published image, optional in devcontainers | Included, new threads default to Auto |
 | First browser pairing | Enter the terminal code | Automatic via one-time URL |
-| Project devcontainer | Install inside a compatible devcontainer | Dedicated image only |
-| Extra host paths | `--mount` and `--mount-rw` | No general extra mounts yet |
-| System packages | Install in the outer container shell | Read-only system filesystem |
+| Project devcontainer | Install inside a compatible devcontainer | Reviewed offline stage from the dedicated image or a trusted local derivative |
+| Extra host paths | `--mount` and `--mount-rw` | Inspected `--mount` and `--mount-rw` paths under `/mnt` |
+| System packages | Install in the outer container shell | Read-only system, optional host-installed session tools on dedicated amd64 images |
 | Container lifetime | Reused until recreated | Removed when the launch shell exits |
 | T3 threads and worktrees | Per-project volume | Per-project volume |
 | Provider history | Shared across projects, filtered by agent | Shared by default, named or temporary profiles available |
 | GitHub access | Project container stores forge credentials | Host keyring and named grants per session |
 | Verification | `claude-sandbox verify` | `t3-pod verify` or `verify-sandbox` in the pod |
-| Linux image architectures | x86-64 and ARM64 | x86-64 |
-| Distribution | PyPI and prebuilt image | Source checkout or locally built wheel and image |
+| Linux image architectures | x86-64 and ARM64 | x86-64 and ARM64 (experimental) |
+| Distribution | PyPI and prebuilt image | Checkout or wheel with local build or matching prebuilt image when available |
 
 ## Where network restrictions apply
 
@@ -36,14 +36,16 @@ which processes share the network restrictions.
 | Outbound path | Private network namespace with `pasta` and route filtering | Loopback only, with a host HTTPS CONNECT broker |
 | Tunnel device | Requires `/dev/net/tun` | No tunnel device |
 | Public internet | General internet access from the jail | Proxy-aware clients can request public IPv4 destinations on port 443 |
-| Internet controls | Route filtering | Optional hostname allowlist at launch, subject to address and route checks |
-| Explicit LAN device access | `allow-ip` grants access to an individual IP | Required for DLS, pending implementation |
+| Internet controls | Route filtering | Live HTTPS hostname policy, subject to address and route checks |
+| Explicit LAN device access | `allow-ip` grants access to an individual IP | Host-granted TCP relay per IPv4 address and port (prototype) |
 
 For example, a tool that opens a direct SSH connection to a public Git
 server can use the general internet path in the claude-sandbox jail.
 In t3-pod it has no external route. For GitHub, use the named Git helper
 over HTTPS. The host broker adds the selected credential. GitHub decides
-which repositories it can access.
+which repositories it can access. The bundled `gh api` can read PRs,
+check runs and commit statuses with suitable grants. These are manual
+snapshots. Native T3 PR views and watches require separate authentication.
 
 The t3-pod allowlist filters destination names. It cannot enforce URL paths
 inside a TLS tunnel. Globally addressed internal services reached through a
@@ -58,12 +60,12 @@ other LAN devices remain unreachable. The
 supports a whole-device exception by IP address. In t3-pod, adding a
 hostname to `--allow` still applies the LAN exclusions.
 
-The proposed design uses a separate host-authorised grant for a specific
-device. For TCP clients that accept a configurable endpoint, a loopback
-relay could forward to an approved IP and port without giving the pod a
-LAN route. Clients that require the original device IP, UDP or broadcast
-discovery need separate compatibility tests. This is an outstanding DLS
-requirement.
+The prototype uses a separate host-authorised Unix socket per approved
+IPv4 address and TCP port. Configurable clients can use a loopback listener
+without giving the pod a LAN route. The host can withdraw a grant during
+a session. Site validation remains open. Do clients need whole-IP access
+across multiple ports, the original device address, UDP, or broadcast or
+multicast discovery? The prototype provides none of those capabilities.
 
 ## What persists across projects
 
