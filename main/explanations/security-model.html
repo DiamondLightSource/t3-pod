@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Security model and limits &#8212; t3-pod 0.1.0b6.dev13+ge02a9843f documentation</title>
+    <title>Security model and limits &#8212; t3-pod 0.1.0b6.dev18+gbe29e4bc1 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=f4a4b5d4"></script>
+    <script src="../_static/documentation_options.js?v=dbd4bc99"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -640,6 +640,19 @@ to the inspected container ID and start time.
 When <code class="docutils literal notranslate"><span class="pre">DISPLAY</span></code> is a TCP display on loopback, as <code class="docutils literal notranslate"><span class="pre">ssh</span> <span class="pre">-X</span></code> sets, a second
 relay reaches only that display’s port, which still checks its own
 Xauthority cookie.</p>
+<p>The launcher uses a private Chromium debugging pipe without a listening
+port. An isolated listener in the top-level T3 page intercepts Ctrl,
+Shift, Meta and middle clicks on external web links during capture.
+Ordinary clicks let T3 handle internal actions first. A trusted press
+can hand one destination to the host’s <code class="docutils literal notranslate"><span class="pre">xdg-open</span></code>. A script opening
+the same link during the click shares that allowance. T3 can also
+open a blank
+popup and navigate it to the exact clicked URL within one second. These
+scripted paths can briefly show a confined popup. Automatic navigation,
+frame content and menu commands without a link receive no allowance.
+Loopback addresses stay local. The page
+controls the link destination. The desktop browser has its own network
+access and sessions, outside the workspace’s HTTPS policy.</p>
 <p>CONNECT limits destinations, not content. A tunnel can carry arbitrary
 traffic to an approved endpoint. DNS queries can disclose data. Shared
 hosting, public relays, route changes and globally addressed internal

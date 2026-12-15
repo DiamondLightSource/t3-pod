@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Check a prospective deployment &#8212; t3-pod 0.1.0b6.dev13+ge02a9843f documentation</title>
+    <title>Check a prospective deployment &#8212; t3-pod 0.1.0b6.dev18+gbe29e4bc1 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=f4a4b5d4"></script>
+    <script src="../_static/documentation_options.js?v=dbd4bc99"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -578,6 +578,26 @@ policy, SELinux mode and AVC review, individual probe outcomes, desktop
 result, network owner’s control review and unresolved exceptions. Keep
 sensitive infrastructure details in site records.</p>
 </section>
+<section id="check-desktop-links">
+<h2>Check desktop links<a class="headerlink" href="#check-desktop-links" title="Link to this heading">#</a></h2>
+<p>With a desktop browser and <code class="docutils literal notranslate"><span class="pre">xdg-open</span></code> installed, ask for a Markdown link
+to <a class="reference external" href="https://docs.python.org/3/">the Python documentation</a>
+in a T3 reply. Use an ordinary external link, then test T3’s native issue
+and PR controls separately.</p>
+<ol class="arabic simple">
+<li><p>Click the link, then try Ctrl-click, Shift-click, middle-click and Tab
+followed by Enter. Each should open one copy in the default browser.
+Watch for a confined popup or focus jump. T3 should stay paired.</p></li>
+<li><p>Check internal navigation, previews and native issue and PR actions.
+Internal actions should stay in T3. Test an external “View on host”
+link separately. It should open once in the desktop browser.
+Copying the address should leave both windows unchanged.</p></li>
+<li><p>Close T3 and reopen with <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">window</span></code> in the same project.
+Repeat the click and pairing checks. Record the Chromium version,
+desktop and any popup, distinguishing script-created windows from
+ordinary links.</p></li>
+</ol>
+</section>
 </section>
 
 
@@ -629,6 +649,7 @@ sensitive infrastructure details in site records.</p>
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#review-site-egress-before-rollout">Review site egress before rollout</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#evidence">Evidence</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#check-desktop-links">Check desktop links</a></li>
 </ul>
   </nav></div>
 
