@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Security model and limits &#8212; t3-pod 0.1.0b8.dev13+g7fed02346 documentation</title>
+    <title>Security model and limits &#8212; t3-pod 0.1.0b8.dev18+g4ce91efcc documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=4f63c602"></script>
+    <script src="../_static/documentation_options.js?v=5736474f"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -648,12 +648,20 @@ port. An isolated listener in the top-level T3 page intercepts Ctrl,
 Shift, Meta and middle clicks on external web links during capture.
 Ordinary clicks let T3 handle internal actions first. A trusted press
 can hand one destination to the host’s <code class="docutils literal notranslate"><span class="pre">xdg-open</span></code>. A script opening
-the same link during the click shares that allowance. T3 can also
-open a blank
-popup and navigate it to the exact clicked URL within one second. These
-scripted paths can briefly show a confined popup. Automatic navigation,
-frame content and menu commands without a link receive no allowance.
-Loopback addresses stay local. The page
+the same link during the click shares that allowance.</p>
+<p>For T3 0.1.16, a page script substitutes a detached document for T3’s
+blank window during a recognized PR or sign-in button activation,
+terminal link release or web link click. Only the isolated listener
+can hand off the URL. It accepts one request during trusted event
+dispatch. The Open browser consent flow has five seconds to set the
+destination on that same substitute, until the next interaction.
+T3 supplies button and terminal destinations. These depend on English
+control labels and T3’s terminal markup. A real blank popup can still
+hand off an exact clicked anchor URL within one second and may flash.</p>
+<p>Linked Items and otherwise unhandled PR and issue links get a desktop
+menu that captures the address on right-click. Opening requires a
+second trusted activation. Automatic navigation and frame content
+receive no allowance. Loopback addresses stay local. The page
 controls the link destination. The desktop browser has its own network
 access and sessions, outside the workspace’s HTTPS policy.</p>
 <p>CONNECT limits destinations, not content. A tunnel can carry arbitrary

@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Check a prospective deployment &#8212; t3-pod 0.1.0b8.dev13+g7fed02346 documentation</title>
+    <title>Check a prospective deployment &#8212; t3-pod 0.1.0b8.dev18+g4ce91efcc documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=4f63c602"></script>
+    <script src="../_static/documentation_options.js?v=5736474f"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -592,6 +592,13 @@ Watch for a confined popup or focus jump. T3 should stay paired.</p></li>
 Internal actions should stay in T3. Test an external “View on host”
 link separately. It should open once in the desktop browser.
 Copying the address should leave both windows unchanged.</p></li>
+<li><p>Click the PR number’s external button. In Linked Items, right-click
+the link and select <strong>Open in desktop browser</strong>, then repeat with
+<strong>Copy link address</strong>. Check that ordinary clicks still open the panel.</p></li>
+<li><p>Print the documentation URL in the integrated terminal and Ctrl-click
+it. Test <strong>Open browser</strong> in a sign-in dialog. Expect one desktop tab
+per activation and no confined popup. Keep sign-in addresses, codes
+and tokens out of recordings and reports.</p></li>
 <li><p>Close T3 and reopen with <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">window</span></code> in the same project.
 Repeat the click and pairing checks. Record the Chromium version,
 desktop and any popup, distinguishing script-created windows from
