@@ -42,17 +42,6 @@ def podman(*args: str) -> str:
     return subprocess.check_output(["podman", *args], text=True).strip()
 
 
-def mount_key(mount: dict[str, Any]) -> tuple[str, str, str, bool]:
-    kind = mount["Type"]
-    if kind == "volume":
-        source = mount["Name"]
-    elif kind == "bind":
-        source = str(Path(mount["Source"]).resolve())
-    else:
-        source = mount["Source"]
-    return (mount["Destination"], kind, source, mount["RW"])
-
-
 def check(info: dict[str, Any], expected: dict[str, Any]) -> None:
     """Refuse anything outside the profile's hardening and the approved mounts."""
     labels: dict[str, str] = info["Config"].get("Labels") or {}
@@ -65,15 +54,7 @@ def check(info: dict[str, Any], expected: dict[str, Any]) -> None:
         and "devcontainer.metadata" in labels
     ):
         raise ValueError("Unsafe devcontainer configuration")
-    mounts = hardening.mounts(info)
-    allowed = {tuple(m) for m in expected["mounts"]}
-    actual = {mount_key(m) for m in mounts}
-    if len(mounts) != len(allowed) or actual != allowed:
-        unexpected = sorted(m[0] for m in actual - allowed)
-        missing = sorted(m[0] for m in allowed - actual)
-        raise ValueError(
-            f"Unexpected devcontainer mounts {unexpected}, missing {missing}"
-        )
+    hardening.check_mounts(info, {tuple(m) for m in expected["mounts"]})
 
 
 def verify(folder: Path, cid: str) -> str:

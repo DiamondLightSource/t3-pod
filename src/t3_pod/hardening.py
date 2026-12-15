@@ -8,6 +8,7 @@ no capabilities, removed at exit.
 
 import platform
 import subprocess
+from pathlib import Path
 from typing import Any
 
 # SETFCAP lets root map uid 0 in Codex's bubblewrap namespace (RHEL 8
@@ -106,6 +107,24 @@ def mounts(info: dict[str, Any]) -> list[dict[str, Any]]:
             m["Type"] == "bind" and m["Destination"] in images and own in m["Source"]
         )
     ]
+
+
+def check_mounts(info: dict[str, Any], expected: set[tuple[Any, ...]]) -> None:
+    """Refuse anything but exactly the expected (target, type, source, rw)."""
+
+    def source(mount: dict[str, Any]) -> str:
+        if mount["Type"] == "volume":
+            return mount["Name"]
+        if mount["Type"] == "bind":
+            return str(Path(mount["Source"]).resolve())
+        return mount["Source"]
+
+    found = mounts(info)
+    actual = {(m["Destination"], m["Type"], source(m), m["RW"]) for m in found}
+    if len(found) != len(expected) or actual != expected:
+        unexpected = sorted(m[0] for m in actual - expected)
+        missing = sorted(m[0] for m in expected - actual)
+        raise ValueError(f"Unexpected container mounts {unexpected}, missing {missing}")
 
 
 # Default profile, at each start: apt reaches the archives over HTTPS through

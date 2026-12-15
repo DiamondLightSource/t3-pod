@@ -229,18 +229,7 @@ def validate(
         ("/t3pod", "image", image, False),
     }
     expected.update((dest, "bind", str(src), rw) for src, dest, rw in binds or [])
-    mounts = hardening.mounts(info)
-    actual = {
-        (
-            m["Destination"],
-            m["Type"],
-            m["Name"] if m["Type"] == "volume" else m["Source"],
-            m["RW"],
-        )
-        for m in mounts
-    }
-    if len(mounts) != len(expected) or actual != expected:
-        raise ValueError("Unexpected container mounts")
+    hardening.check_mounts(info, expected)
 
 
 @contextlib.contextmanager
