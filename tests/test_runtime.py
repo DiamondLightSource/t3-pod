@@ -419,6 +419,9 @@ def test_signals_exit_like_the_shell(monkeypatch: pytest.MonkeyPatch):
 
     from t3_pod import cli
 
-    monkeypatch.setattr(signal, "signal", lambda *_: None)
+    def ignore(*_: object) -> None:
+        pass
+
+    monkeypatch.setattr(signal, "signal", ignore)
     with pytest.raises(SystemExit):
         cli.stop(signal.SIGHUP, None)
