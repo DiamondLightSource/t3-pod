@@ -1,13 +1,16 @@
 # Check workspace migration
 
 Use a disposable rootless Podman test account with no personal configuration,
-logins or running sessions. Build the current image with `./t3-pod build` in
-that account. From a checkout containing the history before profile sharing,
-build the previous image under a unique tag and run the test.
+logins or running sessions. From a checkout containing the history before profile
+sharing, build the current image with the same launcher used by the test.
+Build the previous image under a unique tag. Only the first session uses
+that trusted local image by ID without requiring a version label. All
+later sessions check the current image version.
 
 ```bash
 bash <<'MIGRATION'
 set -euo pipefail
+uv run --locked t3-pod build
 old=$(mktemp -d)
 tag="localhost/t3-pod:migration-${old##*.}"
 trap 'rm -rf "$old"' EXIT
@@ -15,7 +18,7 @@ git archive 7487cf6b6e6169efa957e5b9f57ca33ba120e488 src/t3_pod/image |
     tar -x -C "$old"
 podman build -t "$tag" "$old/src/t3_pod/image"
 trap 'rm -rf "$old"; podman untag "$tag" "$tag"' EXIT
-uv run python -m tests.migration "$tag"
+uv run --locked python -m tests.migration "$tag"
 MIGRATION
 ```
 

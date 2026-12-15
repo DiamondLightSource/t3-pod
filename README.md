@@ -313,8 +313,8 @@ uv sync
 uv run pytest
 uv run pyright src tests
 uv run pre-commit run --all-files
-./t3-pod build
-uv run python -m tests.smoke
+uv run --locked t3-pod build
+uv run --locked python -m tests.smoke
 ```
 
 The opt-in smoke test runs a real T3 server and Codex with a scripted
