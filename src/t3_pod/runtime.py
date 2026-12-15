@@ -405,6 +405,12 @@ class Workspace:
     ):
         """Refresh expectations on the read-only bridge even on container reuse."""
         plan = self.devcontainer
+        scratch = plan.folder_in_pod if plan else self.folder
+        if plan and not plan.workspace[2]:
+            # workspaceFolder may be the read-only parent of the project.
+            scratch = next(
+                dst for src, dst, rw in plan.binds if src == self.project and rw
+            )
         sentinel = self.state / "host-only"
         sentinel.touch()
         settings = {
@@ -414,7 +420,7 @@ class Workspace:
             "env": env_file is not None,
             "sentinel": str(sentinel),
             "devcontainer": plan is not None,
-            "workspace": plan.folder_in_pod if plan else self.folder,
+            "workspace": scratch,
             "pypi": "allow" if destination("pypi.org:443", policy.launch) else "deny",
         }
         with grant_directory(bridge):

@@ -1051,7 +1051,7 @@ def test_verifier_launch_settings(
 ):
     """Run the image script against a simulated Codex namespace."""
     workspace, plan = make_plan(project, strict=strict)
-    plan.folder_in_pod = "/custom/project"
+    plan.folder_in_pod = "/workspaces"
     workspace.devcontainer = plan
     bridge = project.parent / "bridge"
     verifier = runtime.ROOT / "t3_pod/image/verify-sandbox"
@@ -1059,7 +1059,7 @@ def test_verifier_launch_settings(
     with workspace.verification(bridge, runtime.Policy(set()), None, None):
         settings = (bridge / "verify.json").read_text()
         launch = json.loads(settings)
-        assert launch["workspace"] == "/custom/project"
+        assert launch["workspace"] == "/workspaces/ibek"
         assert launch["pypi"] == "deny"
         assert Path(launch["sentinel"]).exists()
         files = {

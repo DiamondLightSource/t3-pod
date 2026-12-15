@@ -188,8 +188,8 @@ installed next to the project. Install it with `uv tool install`.
 ## Inside the devcontainer
 
 - The tools come from the workspace image, mounted read-only at `/t3pod`.
-- The `gh` and `gh-auth` broker clients need `/usr/bin/python3` in the
-  devcontainer image. python-copier-template images have it.
+- The `gh` and `gh-auth` clients and in-container `verify-sandbox` need
+  `/usr/bin/python3`. Verification also needs `/usr/bin/curl` in the project image.
 - [TCP grants](tcp-relay.md) work as in the dedicated image, with the
   project image's own `ssh`, `telnet` or IOC.
 

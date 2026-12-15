@@ -221,6 +221,7 @@ Known limitations:
   on x86-64.
 - With `--strict`, the uv-managed Python lives in the tmpfs home and is
   downloaded again by the setup hooks at each launch.
-- The `gh` and `gh-auth` clients need `/usr/bin/python3` in the project image.
+- The `gh` and `gh-auth` clients and in-container `verify-sandbox` need
+  `/usr/bin/python3`. Verification also needs `/usr/bin/curl` in the project image.
 - The T3 log in the state directory is rewritten at each launch, but grows
   without limit during a session.

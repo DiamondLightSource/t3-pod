@@ -20,7 +20,8 @@ not an independent security audit.
 Codex Auto applies its own workspace sandbox to shell commands. It can
 block sockets before they reach the proxy. In that context the verifier
 checks the inner sandbox and reports `INCOMPLETE` even if all inner checks
-pass. Use the host command for the omitted checks and current HTTPS policy.
+pass. Exit status zero then covers only those inner checks. Use the host
+command for the omitted checks and current HTTPS policy.
 If launch settings are missing, restart with a matching launcher and image.
 
 Only a `--strict` verification is trustworthy against a malicious agent. In
