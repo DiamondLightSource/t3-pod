@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import shlex
 import signal
 import subprocess
 import sys
@@ -173,7 +174,7 @@ def main(args: Sequence[str] | None = None) -> int:
         opts = parser.parse_args(args[1:])
         action = (
             opts.add
-            or opts.status
+            or opts.saved
             or opts.delete is not None
             or opts.list
             or opts.clear
@@ -181,6 +182,8 @@ def main(args: Sequence[str] | None = None) -> int:
         )
         if bool(opts.profiles) == bool(action):
             parser.error("provide profile names or one management action")
+        if opts.grant and not (opts.profiles or opts.add):
+            parser.error("--grant takes profile names or --add")
     else:
         parser.add_argument(
             "command",
@@ -305,13 +308,20 @@ def main(args: Sequence[str] | None = None) -> int:
             parser.error("--allow and --allow-ip apply only when starting a workspace")
     os.umask(0o077)
     try:
-        if auth and (opts.status or opts.add or opts.delete is not None):
+        if (
+            auth
+            and not opts.grant
+            and (opts.saved or opts.add or opts.delete is not None)
+        ):
             manage_profiles(opts)
             return 0
         if os.environ.get("CONTAINER_HOST") or os.environ.get("CONTAINER_CONNECTION"):
             parser.error("Use local Podman")
         if podman("info", "--format", "{{.Host.Security.Rootless}}") != "true":
             raise ValueError("Use rootless Podman")
+        if auth and opts.add:
+            manage_profiles(opts)
+            opts.profiles = opts.add
         if opts.command == "build":
             subprocess.run(
                 [
@@ -347,6 +357,12 @@ def main(args: Sequence[str] | None = None) -> int:
             )
             return 0
         if opts.command == "gh-auth":
+            if opts.add and not workspace.record.exists():
+                command = ["t3-pod", "gh-auth", "--grant", *opts.add]
+                if opts.project.resolve() != Path.cwd().resolve():
+                    command[2:2] = ["--project", str(opts.project)]
+                print("Granting needs a running session:", shlex.join(command))
+                return 0
             manage(workspace.state, workspace.current(), opts)
             return 0
         if opts.command == "reset":

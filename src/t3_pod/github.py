@@ -88,7 +88,7 @@ def add_profile(profile: str):
 
 
 def manage_profiles(opts: argparse.Namespace):
-    if opts.status:
+    if opts.saved:
         print(keyring("status").strip() or "No named tokens saved.")
     elif opts.delete is not None:
         keyring("delete", opts.delete)
@@ -103,13 +103,22 @@ def grant_options(parser: argparse.ArgumentParser):
         "profiles",
         nargs="*",
         metavar="NAME",
-        help="grant these profiles to the running workspace",
+        help="grant these saved profiles to the running workspace",
+    )
+    parser.add_argument(
+        "--grant",
+        action="store_true",
+        help="grant the named or --add profiles to the running workspace",
     )
     action = parser.add_mutually_exclusive_group()
     action.add_argument(
         "--add", action="append", metavar="NAME", help="save or rotate a host PAT"
     )
-    action.add_argument("--status", action="store_true", help="list host profile names")
+    action.add_argument(
+        "--saved",
+        action="store_true",
+        help="list saved token names in the host keyring",
+    )
     action.add_argument("--delete", metavar="NAME", help="delete a host keyring entry")
     action.add_argument(
         "--list", action="store_true", help="list active workspace grants"
