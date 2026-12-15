@@ -28,16 +28,16 @@ What            | Where
 :---:           | :---:
 Source          | <https://github.com/DiamondLightSource/t3-pod>
 PyPI            | `uv tool install t3-pod`
-Image           | `t3-pod pull` (`ghcr.io/diamondlightsource/t3-pod`)
+Image           | `ghcr.io/diamondlightsource/t3-pod`, pulled at first launch
 Documentation   | <https://diamondlightsource.github.io/t3-pod>
 Releases        | <https://github.com/DiamondLightSource/t3-pod/releases>
 
-Install the launcher, fetch the workspace image for its version (or build
-it locally with `t3-pod build`), then launch in a disposable project:
+Install the launcher, then launch in a disposable project. The first
+launch pulls the workspace image for its version (or build it locally
+with `t3-pod build`):
 
 ```bash
 uv tool install t3-pod
-t3-pod pull
 cd "$(mktemp -d)" && git init
 t3-pod --isolated --no-gh-auth
 ```

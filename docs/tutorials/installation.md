@@ -1,24 +1,22 @@
 # Installation
 
 On an x86-64 or ARM64 Linux host with rootless Podman, iproute2 and uv,
-which supplies Python 3.11 or later, install the launcher from PyPI and
-provide the workspace image for its version.
+which supplies Python 3.11 or later, install the launcher from PyPI.
 
 ```bash
 uv tool install t3-pod
 t3-pod --version
-t3-pod pull
 ```
 
-`t3-pod pull` is the normal path for a released launcher. It explicitly
-downloads `ghcr.io/diamondlightsource/t3-pod:VERSION` for the installed
-version, which CI publishes for each release tag. Only use this if you
-trust the publisher. The OCI version label checks compatibility, not
-authenticity. Published images are x86-64 only, so use `t3-pod build`
-on ARM64. Development and local versions also require `t3-pod build`.
-If you prefer not to trust a registry image, or no image exists for
-your version, build it locally from the files bundled with the launcher
-instead.
+For a released launcher, the first launch pulls
+`ghcr.io/diamondlightsource/t3-pod:VERSION` for the installed version,
+which CI publishes for each release tag, if no local image exists.
+Installing that version from PyPI already trusts the same publisher.
+The OCI version label checks compatibility, not authenticity. Published
+images are x86-64 only, so use `t3-pod build` on ARM64. Development and
+local versions also require `t3-pod build`. If you prefer not to trust
+a registry image, or no image exists for your version, build it locally
+from the files bundled with the launcher before the first launch.
 
 ```bash
 t3-pod build
@@ -61,21 +59,22 @@ t3-pod --version
 t3-pod build
 ```
 
-As above, `t3-pod pull` can replace the build for a released version.
+For a released version, the first launch can pull the image instead.
 No registry image or published wheel is required to build locally.
 
-Both commands select `localhost/t3-pod:VERSION` (with `+` encoded as `_`).
-Launch checks the version label again and uses the inspected image ID.
-It never pulls or builds automatically. If the image is missing, the
-pull fails or the version differs, run `t3-pod build` to use the bundled
-files. The build needs network access for uncached dependencies.
+The build, or the pull at launch, tags `localhost/t3-pod:VERSION` (with
+`+` encoded as `_`). Launch checks the version label and uses the
+inspected image ID. It pulls only when that image is missing and the
+version is a release, and never builds automatically. If the pull fails
+or the version differs, run `t3-pod build` to use the bundled files. The
+build needs network access for uncached dependencies.
 
 ## Upgrade
 
 Exit running workspace shells before changing the launcher. Install the
 new wheel with `uv tool install --force /path/to/new.whl` using the real
-wheel filename, check `t3-pod --version`, then repeat the build or pull
-step with that launcher. For checkout installs, update the trusted checkout
+wheel filename, check `t3-pod --version`, then repeat the build with that
+launcher, or let the next launch pull the new release. For checkout installs, update the trusted checkout
 and repeat `uv tool install --force .` and `t3-pod build`. Rebuild after
 editing image files even if the checkout version has not changed.
 The previous `localhost/t3-pod:dev` image is ignored. Project state and
@@ -110,6 +109,6 @@ image. This needs the installed package (not the bare `./t3-pod` checkout
 script), because it runs the devcontainer CLI on the Node from the
 `nodejs-wheel-binaries` dependency. The CLI, version 0.92.0, is downloaded
 from npm on first use, checked against a pinned SHA-256 and cached in
-`~/.cache/t3-pod`. The workspace image for the installed version (from
-`t3-pod build` or `t3-pod pull`) is still required, because it supplies
-T3, Codex and Claude. See [](../how-to/devcontainer.md).
+`~/.cache/t3-pod`. The workspace image for the installed version (built
+with `t3-pod build` or pulled at launch) is still required, because it
+supplies T3, Codex and Claude. See [](../how-to/devcontainer.md).

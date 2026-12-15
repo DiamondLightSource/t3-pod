@@ -7,14 +7,10 @@ are built for x86-64 only.
 
 The image is not meant to be started with `docker run` or `podman run`
 directly. The launcher supplies the mounts, user namespace, network
-isolation and brokers that make up the workspace. Fetch the image that
-matches the installed launcher with
+isolation and brokers that make up the workspace. For a released
+launcher, the first launch fetches the image that matches it.
 
-```bash
-t3-pod pull
-```
-
-This pulls the version tag, checks that its `org.opencontainers.image.version`
+The launcher pulls the version tag, checks that its `org.opencontainers.image.version`
 label equals the launcher version and tags it as `localhost/t3-pod:VERSION`,
 the same name `t3-pod build` produces. Only use it if you trust the
 publisher; see [](../tutorials/installation.md) for the trust caveats and

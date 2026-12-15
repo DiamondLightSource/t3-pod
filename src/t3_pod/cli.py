@@ -20,7 +20,6 @@ from .runtime import (
     extra_mounts,
     podman,
     profile_path,
-    pull_image,
     workspace_image,
 )
 
@@ -189,7 +188,6 @@ def main(args: Sequence[str] | None = None) -> int:
                 "start",
                 "shell",
                 "build",
-                "pull",
                 "reset",
                 "window",
                 "verify",
@@ -322,9 +320,6 @@ def main(args: Sequence[str] | None = None) -> int:
                 check=True,
             )
             workspace_image()
-            return 0
-        if opts.command == "pull":
-            pull_image()
             return 0
         workspace = Workspace(opts.project)
         if opts.command == "https":

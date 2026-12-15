@@ -34,7 +34,7 @@ t3-pod --project "$project" --isolated --no-gh-auth
 ```
 
 The build downloads pinned T3, Codex and Claude Code archives and checks
-their SHA-256 hashes. With a released launcher, `t3-pod pull` can fetch the
+their SHA-256 hashes. With a released launcher, the first launch pulls the
 matching published image instead. The launcher asks before mounting the project.
 The first window uses T3's one-time pairing URL. Its fragment can appear
 in the browser process arguments. You can close the window without

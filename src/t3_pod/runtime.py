@@ -35,29 +35,40 @@ def podman(*args: str) -> str:
     return subprocess.check_output(["podman", *args], text=True).strip()
 
 
-def workspace_image(reference: str = IMAGE) -> str:
-    """Check the label and return the immutable ID from the same inspection."""
+def workspace_image(reference: str | None = None) -> str:
+    """Check the label and return the immutable ID from the same inspection.
+
+    A missing image for a released version is pulled from the registry.
+    """
+    release = "+" not in __version__ and ".dev" not in __version__
+    if reference is None and release:
+        try:
+            podman("image", "exists", IMAGE)
+        except subprocess.CalledProcessError:
+            return pull_image()
+    reference = reference or IMAGE
     try:
         info = json.loads(podman("image", "inspect", reference))[0]
     except subprocess.CalledProcessError as error:
-        raise ValueError(
-            f"Cannot inspect {reference}. Run t3-pod build or t3-pod pull."
-        ) from error
+        raise ValueError(f"Cannot inspect {reference}. Run t3-pod build.") from error
     labels: dict[str, str] = info.get("Labels") or {}
     if labels.get(VERSION_LABEL) != __version__:
-        raise ValueError(
-            f"Expected workspace version {__version__}. "
-            "Run t3-pod build or t3-pod pull."
-        )
+        raise ValueError(f"Expected workspace version {__version__}. Run t3-pod build.")
     return info["Id"]
 
 
-def pull_image() -> None:
-    if "+" in __version__ or ".dev" in __version__:
-        raise ValueError("Use t3-pod build for development versions")
+def pull_image() -> str:
     reference = f"{REGISTRY}:{__version__}"
-    image = podman("pull", "--quiet", reference)
-    podman("tag", workspace_image(image), IMAGE)
+    print(f"Pulling the workspace image {reference}", flush=True)
+    try:
+        image = podman("pull", reference).splitlines()[-1]
+    except subprocess.CalledProcessError as error:
+        raise ValueError(
+            f"Cannot pull {reference}. Check the network, or run t3-pod build."
+        ) from error
+    verified = workspace_image(image)
+    podman("tag", verified, IMAGE)
+    return verified
 
 
 def check_project(project: Path) -> None:
