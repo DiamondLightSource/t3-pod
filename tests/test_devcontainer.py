@@ -404,12 +404,14 @@ def test_plan_renames_volumes_and_drops_run_args(project: Path):
     assert override["updateRemoteUserUID"] is False
     assert "configFilePath" not in override
     assert override["mounts"] == [
-        f"type=bind,source={project},target=/workspaces/ibek",
-        f"type=bind,source={project.parent / 'config'},target=/user-terminal-config",
+        f"type=bind,source={project},target=/workspaces/ibek,bind-nonrecursive",
+        f"type=bind,source={project.parent / 'config'},target=/user-terminal-config"
+        ",bind-nonrecursive",
         f"type=volume,source={renamed},target=/cache",
     ]
     assert override["workspaceMount"] == (
-        f"type=bind,source={project.parent},target=/workspaces,readonly"
+        f"type=bind,source={project.parent},target=/workspaces,bind-nonrecursive"
+        ",readonly"
     )
 
 
@@ -418,7 +420,7 @@ def test_writable_parent_flag(project: Path, capsys: pytest.CaptureFixture[str])
     assert plan.workspace == (project.parent, "/workspaces", True)
     assert all(source != project for source, _, _ in plan.binds)
     assert plan.override([])["workspaceMount"] == (
-        f"type=bind,source={project.parent},target=/workspaces"
+        f"type=bind,source={project.parent},target=/workspaces,bind-nonrecursive"
     )
     plan.summary()
     plan.approve(True)
@@ -947,4 +949,18 @@ def test_run_args_mounts_are_reviewed(project: Path, monkeypatch: pytest.MonkeyP
     assert plan.override([])["containerEnv"] == {"IOC": "X"}
     data["configuration"]["containerEnv"] = {"HOME": "/x"}
     with pytest.raises(ValueError, match="HOME"):
+        make_plan(project, data)
+
+
+def test_mounts_containing_home_are_refused(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+):
+    with monkeypatch.context() as patched:
+        patched.setattr(Path, "home", lambda: project.parent)
+        with pytest.raises(ValueError, match="contains your home"):
+            make_plan(project)
+    monkeypatch.setattr(Path, "home", lambda: project.parent.parent / "elsewhere")
+    data = configuration(project)
+    data["configuration"]["mounts"][0]["source"] = str(devcontainer.STATE)
+    with pytest.raises(ValueError, match="even read-only"):
         make_plan(project, data)

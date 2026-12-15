@@ -152,7 +152,9 @@ def parse_mount(value: Any) -> Mount:
 
 
 def mount_string(kind: str, source: str, target: str, writable: bool) -> str:
-    return f"type={kind},source={source},target={target}" + (
+    # Non-recursive: a read-only bind leaves submounts writable on RHEL 8.
+    extra = ",bind-nonrecursive" if kind == "bind" else ""
+    return f"type={kind},source={source},target={target}{extra}" + (
         "" if writable else ",readonly"
     )
 
@@ -528,7 +530,9 @@ class Plan:
         ]
         for source, target, writable in binds:
             mode = "rw" if writable else "ro"
-            run.append(f"--mount=type=bind,src={source},dst={target},{mode}")
+            run.append(
+                f"--mount=type=bind,src={source},dst={target},{mode},bind-nonrecursive"
+            )
         expected = [
             ("/t3pod", "image", image, False),
             ("/egress", "bind", str(bridge.resolve()), False),
@@ -715,7 +719,16 @@ def plan(workspace: "Workspace", writable_parent: bool = False) -> Plan:
             renamed = f"{workspace.name}-cache-{source}"
             result_plan.volumes.append((str(source), renamed, target))
     guarded = protected()
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    private = [Path.home(), login, STATE, Path.home() / ".config/t3-pod", runtime]
     for source, _, writable in [result_plan.workspace, *result_plan.binds]:
+        if any(Path(p).resolve().is_relative_to(source) for p in private):
+            raise ValueError(
+                f"Devcontainer mount {str(source)!r} contains your home, "
+                "terminal-config, t3-pod state or runtime folder, even read-only. "
+                "Move the project into a folder of its own, or mount narrower "
+                "folders with --mount."
+            )
         if writable and any(p.is_relative_to(source) for p in guarded):
             raise ValueError(
                 f"Writable devcontainer mount {str(source)!r} contains the t3-pod "
