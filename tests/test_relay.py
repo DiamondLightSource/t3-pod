@@ -212,3 +212,15 @@ def test_invalid_grant_reply_stops_verify(tmp_path: Path, reply: bytes):
         stream.__enter__.return_value = BytesIO(reply)
         assert cli.main(["verify"]) == 1
         execute.assert_not_called()
+
+
+def test_window_outlasts_a_podman_hiccup():
+    from t3_pod.endpoint import Endpoint
+
+    answers = [b"t0", None, None, b"t0", *[None] * 4]
+    with patch.object(Endpoint, "state", side_effect=[b"t0", *answers, None]):
+        endpoint = Endpoint("c" * 64)
+        assert [endpoint.ended() for _ in answers] == [None] * len(answers)
+        assert endpoint.ended() == "podman stopped answering about the T3 container"
+    with patch.object(Endpoint, "state", side_effect=[b"t0", b""]):
+        assert Endpoint("c" * 64).ended() == "the T3 container stopped or restarted"
