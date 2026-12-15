@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>t3-pod &#8212; t3-pod 0.1.dev1+g3eef27af2 documentation</title>
+    <title>t3-pod &#8212; t3-pod 0.1.dev13+ge96a9b2eb documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="_static/documentation_options.js?v=ae4f2a8c"></script>
+    <script src="_static/documentation_options.js?v=09966768"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -438,10 +438,12 @@
 <p>Run T3 Code, Codex and Claude Code in a dedicated rootless Podman
 workspace. A confined Chromium window on your desktop connects to the
 container without a published host port.</p>
-<p><strong>Experimental.</strong> Start with a disposable, trusted project. The agent has
-full access to the mounted folder, including Git metadata, terminals, T3
-state and anything you sign into inside the container. Do not use this to
-isolate untrusted code on a sensitive workstation.</p>
+<p><strong>Experimental.</strong> Start with a disposable, trusted project. Treat the
+mounted folder, Git metadata, terminals, T3 state and shared provider
+files as accessible to the agent. By default this includes credentials,
+history, settings and any <code class="docutils literal notranslate"><span class="pre">.env</span></code> in <code class="docutils literal notranslate"><span class="pre">~/.config/terminal-config</span></code>. Use
+<code class="docutils literal notranslate"><span class="pre">--isolated</span> <span class="pre">--no-gh-auth</span></code> for a first test without those integrations.
+Do not use this to isolate untrusted code on a sensitive workstation.</p>
 <section id="try-it">
 <h2>Try it<a class="headerlink" href="#try-it" title="Link to this heading">#</a></h2>
 <p>Use Linux x86-64, Python 3.11 or newer, local rootless Podman, iproute2
@@ -452,7 +454,7 @@ Keep the launcher checkout outside the project you give the agent.</p>
 ./t3-pod<span class="w"> </span>build
 <span class="nv">project</span><span class="o">=</span><span class="k">$(</span>mktemp<span class="w"> </span>-d<span class="k">)</span>
 git<span class="w"> </span>init<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span>
-./t3-pod<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span>
+./t3-pod<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--isolated<span class="w"> </span>--no-gh-auth
 </pre></div>
 </div>
 <p>The build downloads pinned T3, Codex and Claude Code archives and checks
@@ -472,6 +474,18 @@ window. Set <code class="docutils literal notranslate"><span class="pre">T3_POD_
 standalone installation from this checkout, use <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">tool</span> <span class="pre">install</span> <span class="pre">.</span></code> and
 run <code class="docutils literal notranslate"><span class="pre">t3-pod</span></code>. The wheel includes the image build files.</p>
 </section>
+<section id="agent-permissions">
+<h2>Agent permissions<a class="headerlink" href="#agent-permissions" title="Link to this heading">#</a></h2>
+<p>New threads default to <strong>Auto</strong>. Existing threads may retain their original
+mode. T3, Claude and Codex run as UID and GID 1000 mapped to your host
+account. The home path remains <code class="docutils literal notranslate"><span class="pre">/root</span></code> for existing thread and worktree
+paths. The name of the directory does not grant root privileges.</p>
+<p>Codex Auto applies its own workspace sandbox to shell commands. It can
+block sockets before they reach the proxy. In that context the verifier
+checks the inner sandbox and reports which outer tests were omitted.
+Use <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">verify</span></code> on the host to run the full container checks.
+The read-only runtime does not support interactive system package installs.</p>
+</section>
 <section id="access-and-persistence">
 <h2>Access and persistence<a class="headerlink" href="#access-and-persistence" title="Link to this heading">#</a></h2>
 <ul class="simple">
@@ -480,21 +494,139 @@ hooks and configuration before running anything from it on the host.</p></li>
 <li><p>The project path selects the T3 volume and private browser profile.
 Moving a project changes its identity. Reusing a path reuses its state.
 T3 worktrees live in the volume. Avoid pruning them from the host.</p></li>
-<li><p>The launcher imports no host account directories or SSH agent. Sign
-in separately inside the workspace if needed. The home directory
-outside <code class="docutils literal notranslate"><span class="pre">/root/.t3</span></code> is temporary. Do not assume session data or secrets
-copied to project files, logs or threads disappear on exit.</p></li>
-<li><p>The root filesystem is read-only. Tools can write to temporary storage
-and the project. The current version supports a dedicated image only.
-It does not execute project devcontainer hooks.</p></li>
+<li><p>The root filesystem is read-only. The launcher uses a dedicated image
+and does not run project devcontainer hooks. It imports no SSH agent.</p></li>
 </ul>
+<section id="provider-profiles">
+<h3>Provider profiles<a class="headerlink" href="#provider-profiles" title="Link to this heading">#</a></h3>
+<p>For trusted projects, launch normally with <code class="docutils literal notranslate"><span class="pre">t3-pod</span></code>. The default profile
+is <code class="docutils literal notranslate"><span class="pre">~/.config/terminal-config</span></code>. The launcher creates missing provider
+directories and a minimal Claude settings file. It mounts only these
+entries from the profile.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Host entry</p></th>
+<th class="head"><p>In the workspace</p></th>
+<th class="head"><p>Access</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">.codex/</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">/root/.codex</span></code></p></td>
+<td><p>Read/write</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">.claude/</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">/root/.claude</span></code></p></td>
+<td><p>Read/write</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">.claude.json</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">/root/.claude.json</span></code></p></td>
+<td><p>Read/write</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">.env</span></code> if present</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">/user-terminal-config/.env</span></code></p></td>
+<td><p>Read-only</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Existing provider logins, transcripts, hooks and skills are shared across
+projects using this profile. The home directories on two different
+machines are independent unless your site shares them. T3 threads and
+worktrees remain in a separate volume per project.</p>
+<p>The optional file is also available at <code class="docutils literal notranslate"><span class="pre">~/.env</span></code> and
+<code class="docutils literal notranslate"><span class="pre">~/.config/terminal-config/.env</span></code> in the pod. Its contents are neither
+sourced nor exported by the launcher. The host’s top-level <code class="docutils literal notranslate"><span class="pre">~/.env</span></code> is
+never selected automatically. A missing profile <code class="docutils literal notranslate"><span class="pre">.env</span></code> is left absent.
+Restart after replacing a mounted file on the host.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w">                         </span><span class="c1"># shared provider profile</span>
+t3-pod<span class="w"> </span>--no-env-file<span class="w">           </span><span class="c1"># share providers without the profile .env</span>
+t3-pod<span class="w"> </span>--env-file<span class="w"> </span>~/.env<span class="w">       </span><span class="c1"># explicitly select another read-only file</span>
+t3-pod<span class="w"> </span>--config-profile<span class="w"> </span>work<span class="w">   </span><span class="c1"># ~/.config/t3-pod/profiles/work</span>
+t3-pod<span class="w"> </span>--isolated<span class="w"> </span>--no-gh-auth<span class="w"> </span><span class="c1"># temporary provider homes, no automatic PAT</span>
+</pre></div>
+</div>
+<p><strong>Trust every project that uses the same profile.</strong> Agents can read
+and copy all mounted secrets, including read-only files. They can edit
+shared settings, hooks, scripts, skills and Git metadata that can run
+code on the host or in another project. Use separate profiles for
+unrelated projects. Profile paths and mounted entries must not be symlinks.</p>
+<p>The shared <code class="docutils literal notranslate"><span class="pre">.claude.json</span></code> includes login and MCP settings. Linux prevents
+atomic replacement of an individually mounted file. The bundled Claude
+version falls back to writing in place. Concurrent saves can lose updates
+or corrupt the file. Avoid simultaneous settings changes and restart all
+sharing sessions after a host-side file replacement.</p>
+<p><code class="docutils literal notranslate"><span class="pre">--isolated</span></code> affects provider files only. It does not erase the project,
+T3 volume or browser profile. Data already copied into those locations
+may still be visible. Use a fresh project path for a clean test.</p>
+</section>
+</section>
+<section id="github-access">
+<h2>GitHub access<a class="headerlink" href="#github-access" title="Link to this heading">#</a></h2>
+<p>The launcher includes host keyring management and shares existing
+<code class="docutils literal notranslate"><span class="pre">gh-auth</span></code> profiles. On Ubuntu it uses the system Python, <code class="docutils literal notranslate"><span class="pre">python3-gi</span></code>,
+<code class="docutils literal notranslate"><span class="pre">gir1.2-secret-1</span></code> and an unlocked desktop keyring. Run these commands
+on the host, even without a running workspace.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>gh-auth<span class="w"> </span>--add<span class="w"> </span><span class="nb">readonly</span>
+t3-pod<span class="w"> </span>gh-auth<span class="w"> </span>--status
+</pre></div>
+</div>
+<p>Choose a short-lived fine-grained PAT with public repository read access
+only. Adding a name again rotates its PAT after validation. Use
+<code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">gh-auth</span> <span class="pre">--delete</span> <span class="pre">NAME</span></code> to delete a local entry. Revoke the PAT
+separately on GitHub.</p>
+<p>At startup the launcher automatically grants the profile named
+<code class="docutils literal notranslate"><span class="pre">readonly</span></code> if available. This works without a Git origin. Skip it
+with <code class="docutils literal notranslate"><span class="pre">--no-gh-auth</span></code>. The broker blocks writes via this profile.
+GitHub decides which repositories the token can read, including private
+ones if you enabled them. No other profile is granted automatically.</p>
+<p>Name profiles to help agents choose among them. From another <strong>host</strong>
+terminal grant one or more existing profiles to the current workspace.
+Use <code class="docutils literal notranslate"><span class="pre">--project</span> <span class="pre">PATH</span></code> if running outside the project’s directory.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>gh-auth<span class="w"> </span>edit<span class="w"> </span>other-org
+t3-pod<span class="w"> </span>gh-auth<span class="w"> </span>--list
+</pre></div>
+</div>
+<p>Use the following inside the <strong>container</strong>. The image provides a small
+<code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">api</span></code> client supporting GET, POST and string fields via <code class="docutils literal notranslate"><span class="pre">-f</span></code>. Other
+GitHub CLI subcommands and GraphQL are unavailable.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>gh-auth<span class="w"> </span>--list
+gh<span class="w"> </span>api<span class="w"> </span>repos/OWNER/REPO/issues
+gh-auth<span class="w"> </span><span class="nb">readonly</span><span class="w"> </span>git<span class="w"> </span>fetch<span class="w"> </span>origin
+gh-auth<span class="w"> </span>edit<span class="w"> </span>git<span class="w"> </span>push<span class="w"> </span>origin<span class="w"> </span>HEAD
+gh-auth<span class="w"> </span>edit<span class="w"> </span>gh<span class="w"> </span>api<span class="w"> </span>repos/OWNER/REPO/pulls<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-f<span class="w"> </span><span class="nv">head</span><span class="o">=</span>my-branch<span class="w"> </span>-f<span class="w"> </span><span class="nv">base</span><span class="o">=</span>main<span class="w"> </span>-f<span class="w"> </span><span class="nv">title</span><span class="o">=</span>Example
+</pre></div>
+</div>
+<p>GitHub enforces repository access and permissions on each PAT. Names
+other than <code class="docutils literal notranslate"><span class="pre">readonly</span></code> are hints and do not restrict token permissions.
+The broker supports Git fetch,
+repository metadata, issues, pull requests and their comments. Writes
+also allow Git pushes (including force pushes and ref deletions where
+GitHub permits them), creating issues and pull requests, and posting
+issue or PR conversation comments. Pushes may trigger workflows.
+Requests are limited to 32 MiB. Split larger pushes into smaller pushes.
+Chunked uploads and Git LFS are unsupported.</p>
+<p><strong>Every process in the workspace can use every active grant.</strong> Selecting
+a name is a convenience, not an approval prompt. Remove one profile grant with
+<code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">gh-auth</span> <span class="pre">--remove</span> <span class="pre">edit</span></code> or all with <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">gh-auth</span> <span class="pre">--clear</span></code> on
+the host. Removal affects new requests. In-flight operations may complete
+and downloaded data may persist. Grants expire with the workspace.</p>
+<p>A separate Unix socket in the existing read-only bridge carries these
+requests. The host constructs the upstream request and adds credentials
+after checking the operation and destination. It refuses
+redirects. With <code class="docutils literal notranslate"><span class="pre">--allow</span></code>, include <code class="docutils literal notranslate"><span class="pre">github.com</span></code> for Git and <code class="docutils literal notranslate"><span class="pre">api.github.com</span></code>
+for REST. This policy covers brokered access only. Ordinary HTTPS tunnels
+remain subject to their own destination rules. Codex’s inner sandbox may
+block loopback connections, so try the T3 terminal if a request is blocked.</p>
 </section>
 <section id="network-policy">
 <h2>Network policy<a class="headerlink" href="#network-policy" title="Link to this heading">#</a></h2>
 <p>The container has loopback only. Applications that support <code class="docutils literal notranslate"><span class="pre">HTTPS_PROXY</span></code>
 can request a tunnel to a public IPv4 destination on port 443. To narrow
 this to specific DNS names at launch, use an allowlist.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./t3-pod<span class="w"> </span>shell<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--allow<span class="w"> </span>github.com<span class="w"> </span>pypi.org<span class="w"> </span>files.pythonhosted.org
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./t3-pod<span class="w"> </span>shell<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--allow<span class="w"> </span>github.com<span class="w"> </span>pypi.org<span class="w"> </span>files.pythonhosted.org
 </pre></div>
 </div>
 <p>Quote wildcard entries such as <code class="docutils literal notranslate"><span class="pre">'*.example.org'</span></code>. They cover subdomains
@@ -575,6 +707,7 @@ not an independent security audit.</p>
 <div class="toctree-wrapper compound">
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="explanations.html">Explanations</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="explanations/comparison.html">Choosing between claude-sandbox and t3-pod</a></li>
 <li class="toctree-l2"><a class="reference internal" href="explanations/decisions.html">Architectural Decision Records</a></li>
 </ul>
 </li>
