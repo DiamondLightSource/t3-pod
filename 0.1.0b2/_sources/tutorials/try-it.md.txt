@@ -1,0 +1,67 @@
+# Try a disposable workspace
+
+This tutorial launches T3 Code on a throwaway project, checks the sandbox
+and shuts it down again.
+
+**Experimental.** Start with a disposable, trusted project. Treat the
+mounted folder, Git metadata, terminals, T3 state and shared provider
+files as accessible to the agent. By default this includes credentials,
+history, settings and any `.env` in `~/.config/terminal-config`. Use
+`--isolated --no-gh-auth` for a first test without those integrations.
+Do not use this to isolate untrusted code on a sensitive workstation.
+
+## Requirements
+
+Use Linux on x86-64 or ARM64, [uv](https://docs.astral.sh/uv/), local rootless Podman,
+iproute2 and Chrome or Chromium. uv supplies Python 3.11 or newer if the
+system Python is older. Tested on x86-64 Ubuntu 26.04 with Podman 5.7.
+Keep the launcher installation or checkout outside the project you give
+the agent.
+
+## Install and launch
+
+Install the launcher and provide the workspace image for its version, as
+described in [](installation.md). For example, from a trusted checkout:
+
+```bash
+git clone https://github.com/DiamondLightSource/t3-pod.git
+cd t3-pod
+uv tool install .
+t3-pod build
+project=$(mktemp -d)
+git init "$project"
+t3-pod --project "$project" --isolated --no-gh-auth
+```
+
+The build downloads pinned T3, Codex and Claude Code archives and checks
+their SHA-256 hashes. With a released launcher, `t3-pod pull` can fetch the
+matching published image instead. The launcher asks before mounting the project.
+The first window uses T3's one-time pairing URL. Its fragment can appear
+in the browser process arguments. You can close the window without
+stopping the server. Exit the original shell to stop the container. The
+next launch in the same project starts it again, with anything installed
+in it; `t3-pod reset` discards it, and `--strict` uses a read-only container
+that is removed at exit. Run these commands in another terminal with the
+same project path.
+
+```bash
+t3-pod verify --project "$project"
+t3-pod window --project "$project"
+t3-pod stop --project "$project"
+t3-pod reset --project "$project"
+```
+
+The project defaults to the current directory. Use `shell` to skip the
+window. Set `T3_POD_BROWSER` to select a Chromium-based browser. After
+pulling a new version of a checkout, repeat `uv tool install --force .` and `t3-pod build`.
+Without installing, `./t3-pod` in the checkout runs the same launcher
+with the system `python3`, which must be 3.11 or newer. See
+[](installation.md) for version matching and upgrades.
+
+## Next steps
+
+- [](../explanations/security-model.md) describes what the agent can reach.
+- [](../how-to/provider-profiles.md) shares Claude and Codex logins across projects.
+- [](../how-to/github-access.md) grants GitHub tokens from the host keyring.
+- [](../how-to/https-policy.md) narrows outbound HTTPS to named hosts.
+- [](../how-to/verify-workspace.md) checks a running session.

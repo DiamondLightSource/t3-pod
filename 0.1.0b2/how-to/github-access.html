@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Give a workspace GitHub access &#8212; t3-pod 0.1.0b2 documentation</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="../_static/graphviz.css?v=4ae1632d" />
+    <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=6a604523" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="../_static/documentation_options.js?v=d31d1d1e"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="../_static/copybutton.js?v=30646c52"></script>
+    <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../_static/design-tabs.js?v=fcb327ea"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'how-to/github-access';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://DiamondLightSource.github.io/t3-pod/switcher.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.1.0b2';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            false;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="icon" href="../_static/dls-logo.svg"/>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Control outbound HTTPS" href="https-policy.html" />
+    <link rel="prev" title="Launch a project’s devcontainer" href="devcontainer.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.1.0b2" />
+  
+    
+    <script src="../_static/searchtools.js"></script>
+    <script src="../_static/language_data.js"></script>
+    <script src="../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+    
+    
+      
+    
+    
+    <img src="../_static/dls-logo.svg" class="logo__image only-light" alt=""/>
+    <img src="../_static/dls-logo.svg" class="logo__image only-dark pst-js-only" alt=""/>
+  
+  
+    <p class="title logo__title">t3-pod</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../tutorials.html">
+    Tutorials
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="../how-to.html">
+    How-to Guides
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explanations.html">
+    Explanations
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../reference.html">
+    Reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/DiamondLightSource/t3-pod" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://pypi.org/project/t3-pod" title="PyPI" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fas fa-cube fa-lg" aria-hidden="true"></i><span class="visually-hidden">PyPI</span></a>
+        </li>
+</ul></div>
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../tutorials.html">
+    Tutorials
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="../how-to.html">
+    How-to Guides
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explanations.html">
+    Explanations
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../reference.html">
+    Reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/DiamondLightSource/t3-pod" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://pypi.org/project/t3-pod" title="PyPI" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fas fa-cube fa-lg" aria-hidden="true"></i><span class="visually-hidden">PyPI</span></a>
+        </li>
+</ul></div>
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="contribute.html">Contribute to the project</a></li>
+<li class="toctree-l1"><a class="reference internal" href="deployment.html">Check a prospective deployment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="devcontainer.html">Launch a project’s devcontainer</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Give a workspace GitHub access</a></li>
+<li class="toctree-l1"><a class="reference internal" href="https-policy.html">Control outbound HTTPS</a></li>
+<li class="toctree-l1"><a class="reference internal" href="migration.html">Check workspace migration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="mount-extra-paths.html">Mount extra files and directories</a></li>
+<li class="toctree-l1"><a class="reference internal" href="pr-super-cycle.html">Take an issue through review in T3 Code</a></li>
+<li class="toctree-l1"><a class="reference internal" href="provider-profiles.html">Share provider profiles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="run-container.html">Use the published workspace image</a></li>
+<li class="toctree-l1"><a class="reference internal" href="run-tests.html">Run the test suites</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tcp-relay.html">Grant TCP access to a device (prototype)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="verify-workspace.html">Verify a running workspace</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="../how-to.html" class="nav-link">How-to Guides</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Give a workspace GitHub access</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="give-a-workspace-github-access">
+<h1>Give a workspace GitHub access<a class="headerlink" href="#give-a-workspace-github-access" title="Link to this heading">#</a></h1>
+<p>The launcher includes host keyring management and shares existing
+<code class="docutils literal notranslate"><span class="pre">gh-auth</span></code> profiles. On Ubuntu it uses the system Python, <code class="docutils literal notranslate"><span class="pre">python3-gi</span></code>,
+<code class="docutils literal notranslate"><span class="pre">gir1.2-secret-1</span></code> and an unlocked desktop keyring. Run these commands
+on the host, even without a running workspace.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>gh-auth<span class="w"> </span>--add<span class="w"> </span><span class="nb">readonly</span>
+t3-pod<span class="w"> </span>gh-auth<span class="w"> </span>--status
+</pre></div>
+</div>
+<p>Choose a short-lived fine-grained PAT with public repository read access
+only. Adding a name again rotates its PAT after validation. Use
+<code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">gh-auth</span> <span class="pre">--delete</span> <span class="pre">NAME</span></code> to delete a local entry. Revoke the PAT
+separately on GitHub.</p>
+<p>At startup the launcher automatically grants the profile named
+<code class="docutils literal notranslate"><span class="pre">readonly</span></code> if available. This works without a Git origin. Skip it
+with <code class="docutils literal notranslate"><span class="pre">--no-gh-auth</span></code>. The broker blocks writes via this profile.
+GitHub decides which repositories the token can read, including private
+ones if you enabled them. No other profile is granted automatically.</p>
+<section id="grant-more-profiles">
+<h2>Grant more profiles<a class="headerlink" href="#grant-more-profiles" title="Link to this heading">#</a></h2>
+<p>Name profiles to help agents choose among them. From another <strong>host</strong>
+terminal grant one or more existing profiles to the current workspace.
+Use <code class="docutils literal notranslate"><span class="pre">--project</span> <span class="pre">PATH</span></code> if running outside the project’s directory.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>gh-auth<span class="w"> </span>edit<span class="w"> </span>other-org
+t3-pod<span class="w"> </span>gh-auth<span class="w"> </span>--list
+</pre></div>
+</div>
+</section>
+<section id="use-github-from-the-workspace">
+<h2>Use GitHub from the workspace<a class="headerlink" href="#use-github-from-the-workspace" title="Link to this heading">#</a></h2>
+<p>Use the following inside the <strong>container</strong>. The image provides a small
+<code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">api</span></code> client supporting GET, POST and string fields via <code class="docutils literal notranslate"><span class="pre">-f</span></code>. Other
+GitHub CLI subcommands and GraphQL are unavailable.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>gh-auth<span class="w"> </span>--list
+gh<span class="w"> </span>api<span class="w"> </span>repos/OWNER/REPO/issues
+gh-auth<span class="w"> </span><span class="nb">readonly</span><span class="w"> </span>git<span class="w"> </span>fetch<span class="w"> </span>origin
+gh-auth<span class="w"> </span>edit<span class="w"> </span>git<span class="w"> </span>push<span class="w"> </span>origin<span class="w"> </span>HEAD:refs/heads/my-branch
+gh-auth<span class="w"> </span>edit<span class="w"> </span>gh<span class="w"> </span>api<span class="w"> </span>repos/OWNER/REPO/pulls<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-f<span class="w"> </span><span class="nv">head</span><span class="o">=</span>my-branch<span class="w"> </span>-f<span class="w"> </span><span class="nv">base</span><span class="o">=</span>main<span class="w"> </span>-f<span class="w"> </span><span class="nv">title</span><span class="o">=</span>Example
+</pre></div>
+</div>
+<p>GitHub enforces repository access and permissions on each PAT. Names
+other than <code class="docutils literal notranslate"><span class="pre">readonly</span></code> are hints and do not restrict token permissions.
+The broker supports Git fetch and reads of repository metadata, issues,
+pull requests, reviews, comments, check runs and commit statuses. Writes
+also allow Git pushes (including force pushes and ref deletions where
+GitHub permits them), creating issues and pull requests, and posting
+issue or PR conversation comments. Pushes may trigger workflows.
+Requests are limited to 32 MiB. Split larger pushes into smaller pushes.
+Chunked uploads and Git LFS are unsupported.</p>
+<p><strong>Every process in the workspace can use every active grant.</strong> Selecting
+a name is a convenience, not an approval prompt. Remove one profile grant with
+<code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">gh-auth</span> <span class="pre">--remove</span> <span class="pre">edit</span></code> or all with <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">gh-auth</span> <span class="pre">--clear</span></code> on
+the host. Removal affects new requests. In-flight operations may complete
+and downloaded data may persist. Grants expire with the workspace.</p>
+<p>A separate Unix socket in the existing read-only bridge carries these
+requests. The host constructs the upstream request and adds credentials
+after checking the operation and destination. It refuses
+redirects. With <code class="docutils literal notranslate"><span class="pre">--allow</span></code>, include <code class="docutils literal notranslate"><span class="pre">github.com</span></code> for Git and <code class="docutils literal notranslate"><span class="pre">api.github.com</span></code>
+for REST. The same live <a class="reference internal" href="https-policy.html"><span class="std std-doc">HTTPS policy</span></a> applies to broker
+requests and ordinary CONNECT tunnels. Codex’s inner sandbox may
+block loopback connections, so try the T3 terminal if a request is blocked.</p>
+</section>
+<section id="read-pull-requests-from-the-t3-terminal">
+<h2>Read pull requests from the T3 terminal<a class="headerlink" href="#read-pull-requests-from-the-t3-terminal" title="Link to this heading">#</a></h2>
+<p>The native PR panel and watches are <strong>not connected</strong> to the broker.
+In the pinned Linux T3 0.1.16 server, a token saved in Settings takes
+precedence over <code class="docutils literal notranslate"><span class="pre">GH_TOKEN</span></code>, then <code class="docutils literal notranslate"><span class="pre">GITHUB_TOKEN</span></code>, then the CLI lookup
+<code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">auth</span> <span class="pre">token</span> <span class="pre">--hostname</span> <span class="pre">github.com</span></code>. The server builds its own
+authenticated REST and GraphQL requests to <code class="docutils literal notranslate"><span class="pre">api.github.com</span></code>. PR lists,
+review threads and watch updates use GraphQL. The bundled client cannot
+return a token. Git URL rewriting and SSH agent forwarding cannot supply
+this API authentication either.</p>
+<p>Keep credentials out of T3 Settings, workspace files and the server
+environment. Other workspace processes run under the same user and may
+read those files or inherit or inspect the environment. Native support
+would need a T3 credential-free transport for host-authorized operations,
+including constrained read queries for GraphQL. Forwarding arbitrary
+GraphQL would also allow mutation requests.</p>
+<p>For a manual snapshot, use the host <code class="docutils literal notranslate"><span class="pre">readonly</span></code> setup above. Limit private
+access to the intended repositories and grant only the read permissions
+needed for pull requests, conversation comments and commit statuses.
+Check runs also depend on GitHub granting the token access to Checks.
+A denied request is not evidence that checks passed. No SSH agent or
+write profile is required.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">repo</span><span class="o">=</span>repos/OWNER/REPO
+gh<span class="w"> </span>api<span class="w"> </span><span class="s2">"</span><span class="nv">$repo</span><span class="s2">/pulls?state=open"</span>
+<span class="nv">number</span><span class="o">=</span><span class="m">42</span>
+gh<span class="w"> </span>api<span class="w"> </span><span class="s2">"</span><span class="nv">$repo</span><span class="s2">/pulls/</span><span class="nv">$number</span><span class="s2">"</span>
+gh<span class="w"> </span>api<span class="w"> </span><span class="s2">"</span><span class="nv">$repo</span><span class="s2">/pulls/</span><span class="nv">$number</span><span class="s2">/reviews"</span>
+gh<span class="w"> </span>api<span class="w"> </span><span class="s2">"</span><span class="nv">$repo</span><span class="s2">/pulls/</span><span class="nv">$number</span><span class="s2">/comments"</span>
+gh<span class="w"> </span>api<span class="w"> </span><span class="s2">"</span><span class="nv">$repo</span><span class="s2">/issues/</span><span class="nv">$number</span><span class="s2">/comments"</span>
+<span class="c1"># Copy the full 40-character head.sha from the PR response.</span>
+<span class="nv">sha</span><span class="o">=</span>REPLACE_WITH_HEAD_SHA
+gh<span class="w"> </span>api<span class="w"> </span><span class="s2">"</span><span class="nv">$repo</span><span class="s2">/commits/</span><span class="nv">$sha</span><span class="s2">/check-runs"</span>
+gh<span class="w"> </span>api<span class="w"> </span><span class="s2">"</span><span class="nv">$repo</span><span class="s2">/commits/</span><span class="nv">$sha</span><span class="s2">/status"</span>
+</pre></div>
+</div>
+<p>The two comment lists cover inline reviews and general discussion.
+Check runs and combined commit status are separate. Repeat the reads
+to refresh, checking for a new head SHA after pushes. Use query parameters
+such as <code class="docutils literal notranslate"><span class="pre">?per_page=100&amp;page=2</span></code> for additional pages. This does not report
+thread resolution or subscribe to changes.</p>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="devcontainer.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Launch a project’s devcontainer</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="https-policy.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Control outbound HTTPS</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#grant-more-profiles">Grant more profiles</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#use-github-from-the-workspace">Use GitHub from the workspace</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#read-pull-requests-from-the-t3-terminal">Read pull requests from the T3 terminal</a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  
+  <div class="tocsection editthispage">
+    <a href="https://github.com/DiamondLightSource/t3-pod/edit/0.1.0b2/docs/how-to/github-access.md">
+      <i class="fa-solid fa-pencil"></i>
+      
+      
+        
+          Edit on GitHub
+        
+      
+    </a>
+  </div>
+</div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="../_sources/how-to/github-access.md.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>
