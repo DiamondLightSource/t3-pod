@@ -267,7 +267,6 @@ class Workspace:
         check_project(self.project)
         key = hashlib.sha256(os.fsencode(self.project)).hexdigest()[:20]
         self.name = "t3-pod-" + key
-        self.image = IMAGE
         self.devcontainer: Plan | None = None
         # --strict, for both the dedicated image and devcontainers.
         self.strict = False
@@ -408,7 +407,7 @@ class Workspace:
         env_file: Path | None,
         mounts: tuple[tuple[Path, bool], ...],
     ):
-        image = workspace_image(self.image)
+        image = workspace_image()
         sentinel = self.state / "host-only"
         sentinel.touch()
         control = "allow" if destination("pypi.org:443", allowed) else "deny"

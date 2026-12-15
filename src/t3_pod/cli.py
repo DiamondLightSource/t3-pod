@@ -28,10 +28,9 @@ from .runtime import (
 def open_window(workspace: Workspace) -> int:
     cid = workspace.current()
     log = None
-    socat: tuple[str, ...] = ("/usr/bin/socat",)
     if (workspace.state / cid / "devcontainer").exists():
-        log, socat = workspace.state / "t3.log", engine.SOCAT
-    endpoint = Endpoint(cid, socat)
+        log = workspace.state / "t3.log"
+    endpoint = Endpoint(cid)
     profile = workspace.state / "browser"
     profile.mkdir(mode=0o700, exist_ok=True)
     if window.window_open(profile):

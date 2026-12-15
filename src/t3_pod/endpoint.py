@@ -4,15 +4,15 @@ import re
 import socket
 import subprocess
 import threading
-from collections.abc import Sequence
+
+from .engine import SOCAT
 
 
 class Endpoint:
-    def __init__(self, cid: str, socat: Sequence[str] = ("/usr/bin/socat",)):
+    def __init__(self, cid: str):
         if not re.fullmatch("[0-9a-f]{64}", cid):
             raise ValueError("expected inspected full container ID")
         self.cid = cid
-        self.socat = list(socat)
         self.started = self.state()
         if not self.started:
             raise ConnectionRefusedError
@@ -49,7 +49,8 @@ class Endpoint:
                         "exec",
                         "-i",
                         self.cid,
-                        *self.socat,
+                        # The read-only image mount, not the agent's system.
+                        *SOCAT,
                         "-",
                         "TCP:127.0.0.1:3773",
                     ],
