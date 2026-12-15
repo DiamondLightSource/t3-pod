@@ -1,7 +1,9 @@
 """Host command for a dedicated local T3 workspace."""
 
 import argparse
+import contextlib
 import dataclasses
+import io
 import os
 import shlex
 import signal
@@ -88,24 +90,27 @@ def shell(project: str) -> list[str]:
     """bash with the user's settings and a [t3-pod <project>] prompt tag."""
     rc = (
         f"__t3_pod_tag={shlex.quote(f'[t3-pod {project}]')}\n"
-        "[ -f /etc/bash.bashrc ] && . /etc/bash.bashrc\n"
         "[ -f ~/.bashrc ] && . ~/.bashrc\n"
         "PS1='\\[\\e[0;37m\\]${__t3_pod_tag}\\[\\e[0m\\] '\"$PS1\"\n"
     )
     return ["bash", "-c", 'exec bash --rcfile <(printf %s "$1") -i', "bash", rc]
 
 
-def in_pod(workspace: Workspace, cid: str, command: list[str]) -> list[str]:
-    """Run a command in the validated container, in the project folder, as
-    the profile's user with the devcontainer's environment."""
-    if (workspace.state / cid / "devcontainer").exists():
+def in_pod(workspace: Workspace, cid: str, command: list[str] | None) -> list[str]:
+    """Run a command, or the tagged shell for None, in the validated
+    container, in the project folder, as the profile's user with the
+    devcontainer's environment."""
+    command = command or shell(workspace.project.name)
+    # Written by the wrapper before the session records the container.
+    checked = workspace.state / "devcontainer/checked"
+    if workspace.devcontainer or (checked.exists() and checked.read_text() == cid):
         plan = workspace.devcontainer or devcontainer.running(workspace)
         return plan.exec(*command)
     tty = ["-t"] if sys.stdin.isatty() else []
     return ["podman", "exec", "-i", *tty, cid, *command]
 
 
-def attach(workspace: Workspace, command: list[str]) -> int:
+def attach(workspace: Workspace, command: list[str] | None) -> int:
     """Run a command in the running session from another terminal."""
     cid = workspace.current()
     with workspace.attached():
@@ -244,7 +249,7 @@ def prepare(workspace: Workspace, opts: object, yes: bool) -> Prepared | None:
 
 
 def launch(
-    workspace: Workspace, prepared: Prepared, desktop: bool, command: list[str]
+    workspace: Workspace, prepared: Prepared, desktop: bool, command: list[str] | None
 ) -> int:
     """Run the session until its command exits, then offer to keep changed
     grants. Install the SIGHUP and SIGTERM handlers (stop) first."""
@@ -283,7 +288,7 @@ def launch(
                 start_new_session=True,
             )
         where = " in the devcontainer" if workspace.devcontainer else ""
-        if command != shell(workspace.project.name):
+        if command:
             print(
                 f"T3 is ready{where}. The session stops when this command exits.",
                 flush=True,
@@ -335,6 +340,28 @@ def choose_devcontainer(project: Path, choice: bool | None, yes: bool) -> bool:
         "\n\nThis project has a devcontainer. Launch it with t3-pod hardening "
         "instead of the dedicated image? [Y/n] "
     ).lower() in ("", "y", "yes")
+
+
+def split(
+    parser: argparse.ArgumentParser, args: list[str]
+) -> tuple[list[str], list[str]]:
+    """Split the arguments after the claude, codex or exec command, which pass
+    through unchanged. A word that t3-pod parses as an option value, as in
+    --project codex, is not the command."""
+    for i, arg in enumerate(args):
+        if arg not in PASSTHROUGH:
+            continue
+        try:
+            with (
+                contextlib.redirect_stderr(io.StringIO()),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                head = parser.parse_known_args(args[: i + 1])[0]
+        except SystemExit:
+            continue
+        if head.command == arg:
+            return args[: i + 1], args[i + 1 :]
+    return args, []
 
 
 def mount_path(value: str) -> Path:
@@ -393,11 +420,6 @@ def main(args: Sequence[str] | None = None) -> int:
         if opts.grant and not (opts.profiles or opts.add):
             parser.error("--grant takes profile names or --add")
     else:
-        # Everything after claude, codex or exec passes through unchanged.
-        for i, arg in enumerate(args):
-            if arg in PASSTHROUGH:
-                args, rest = args[: i + 1], args[i + 1 :]
-                break
         parser.add_argument(
             "command",
             nargs="?",
@@ -493,6 +515,7 @@ def main(args: Sequence[str] | None = None) -> int:
             "--no-env-file", action="store_true", help="skip the optional profile .env"
         )
         defaults = vars(parser.parse_known_args([])[0])
+        args, rest = split(parser, args)
         opts, extra = parser.parse_known_args(args)
         launching = ("start", "shell", *PASSTHROUGH)
         if opts.command == "exec":
@@ -625,7 +648,7 @@ def main(args: Sequence[str] | None = None) -> int:
             "claude": ["claude", *rest],
             "codex": ["codex", *rest],
             "exec": rest,
-        }.get(opts.command) or shell(workspace.project.name)
+        }.get(opts.command)
         if opts.command != "start" and workspace.running():
             changed = [
                 key

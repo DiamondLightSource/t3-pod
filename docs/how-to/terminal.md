@@ -8,14 +8,23 @@ environment when the project uses one. Arguments pass through unchanged.
 ```bash
 t3-pod claude              # Claude Code, e.g. t3-pod claude --resume
 t3-pod codex               # Codex, e.g. t3-pod codex resume
-t3-pod shell               # bash with your settings and history
+t3-pod shell               # bash, tagged [t3-pod <name>]
 t3-pod exec -- tox -p      # any command
 ```
 
 Claude Code starts in its normal permission mode and Codex in its normal
 sandboxed mode. The default profile sets `IS_SANDBOX=1`, so
-`t3-pod claude --dangerously-skip-permissions` works if you pass it. Shells
-show a `[t3-pod <name>]` tag before your usual prompt.
+`t3-pod claude --dangerously-skip-permissions` works if you pass it.
+
+`t3-pod shell` shows a `[t3-pod <name>]` tag before the prompt. Its
+settings depend on the mode:
+
+- **Devcontainer:** your `bashrc` and per-project shell history from
+  terminal-config, as the devcontainer's own terminals have them (see
+  [](devcontainer.md)).
+- **Dedicated image:** the image's root `.bashrc`, which the agent can
+  change, and no shared history.
+- **`--strict` dedicated image:** only the image's `/etc/bash.bashrc`.
 
 T3 threads and `t3-pod claude` share the same Claude Code history, but the
 `t3-pod claude --resume` picker lists only terminal sessions: T3 runs Claude

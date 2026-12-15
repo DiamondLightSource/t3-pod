@@ -50,13 +50,52 @@ def test_terminal_commands_attach_with_arguments_unchanged(
             ["claude", "--resume", "--project", "x"],
             ["codex", "exec", "--help"],
             ["tox", "-p"],
-            cli.shell("project"),
+            None,
         ]
         # A running session keeps the options it started with.
         with pytest.raises(SystemExit):
             cli.main([*base, "--strict", "shell"])
     with pytest.raises(SystemExit):
         cli.main([*base, "exec", "--"])
+
+
+def test_option_values_are_not_commands(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(runtime, "STATE", tmp_path / "state")
+    monkeypatch.chdir(tmp_path)
+    Path("codex").mkdir()
+    monkeypatch.delenv("CONTAINER_HOST", raising=False)
+    monkeypatch.delenv("CONTAINER_CONNECTION", raising=False)
+
+    def podman(*_: str) -> str:
+        return "true"
+
+    seen: list[Any] = []
+
+    def prepare(_: object, opts: Any, yes: bool) -> None:
+        seen.append(opts)
+
+    monkeypatch.setattr(cli, "podman", podman)
+    monkeypatch.setattr(cli, "prepare", prepare)
+    assert cli.main(["--project", "codex", "--strict"]) == 1
+    assert (seen[-1].command, seen[-1].project, seen[-1].strict) == (
+        "start",
+        Path("codex"),
+        True,
+    )
+    assert (
+        cli.main(["--allow", "claude", "--strict", "shell", "--project", "codex"]) == 1
+    )
+    assert (seen[-1].command, seen[-1].allow, seen[-1].strict) == (
+        "shell",
+        ["claude"],
+        True,
+    )
+    # --allow takes "claude" too here: the rest is an error, never dropped.
+    with pytest.raises(SystemExit):
+        cli.main(["--allow", "x", "claude", "--resume"])
+    assert len(seen) == 2
 
 
 def test_terminals_ignore_crashed_ones(workspace: Any):
@@ -104,8 +143,10 @@ def test_owner_warns_before_cutting_off_terminals(
 def test_in_pod_uses_the_validated_container(workspace: Any):
     cid = "c" * 64
     assert cli.in_pod(workspace, cid, ["id"]) == ["podman", "exec", "-i", cid, "id"]
-    (workspace.state / cid).mkdir()
-    (workspace.state / cid / "devcontainer").touch()
+    (workspace.state / "devcontainer").mkdir()
+    (workspace.state / "devcontainer/checked").write_text("d" * 64)
+    assert cli.in_pod(workspace, cid, ["id"])[:2] == ["podman", "exec"]
+    (workspace.state / "devcontainer/checked").write_text(cid)
     command = cli.in_pod(workspace, cid, ["id"])
     folder = workspace.state / "devcontainer"
     assert command[1:3] == [str(folder / "devcontainer.js"), "exec"]
