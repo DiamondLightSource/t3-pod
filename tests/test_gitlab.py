@@ -176,6 +176,7 @@ def test_broker(tmp_path: Path):
 
 
 def test_glab_client():
+    args = ["-C", "sub", "fetch", "origin"]
     client = Path(gitlab.__file__).parent / "image/glab"
     with (
         patch.object(sys, "argv", ["glab", "api", "projects/42"]),
@@ -192,7 +193,7 @@ def test_glab_client():
         patch.object(
             sys,
             "argv",
-            ["glab", "--hostname", HOST, "--profile", "edit", "git", "fetch", "origin"],
+            ["glab", "--hostname", HOST, "--profile", "edit", "git", *args],
         ),
         patch("os.execvp", side_effect=SystemExit) as execute,
         pytest.raises(SystemExit),
@@ -202,3 +203,4 @@ def test_glab_client():
         f"url.http://127.0.0.1:8183/edit/{HOST}/git/.insteadOf=https://{HOST}/"
         in execute.call_args.args[1]
     )
+    assert execute.call_args.args[1][-len(args) :] == args

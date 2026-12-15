@@ -11,11 +11,13 @@ import sys
 parser = argparse.ArgumentParser(prog="glab", allow_abbrev=False)
 parser.add_argument("--hostname", default="gitlab.com", type=str.lower)
 parser.add_argument("--profile", default="readonly")
-commands = parser.add_subparsers(dest="command", required=True)
-commands.add_parser("list")
-commands.add_parser("api").add_argument("endpoint")
-commands.add_parser("git").add_argument("args", nargs=argparse.REMAINDER)
+parser.add_argument("command", choices=("list", "api", "git"))
+parser.add_argument("args", nargs=argparse.REMAINDER)
 opts = parser.parse_args()
+if opts.command == "api" and len(opts.args) != 1:
+    parser.error("api requires one endpoint")
+if opts.command == "list" and opts.args:
+    parser.error("list takes no arguments")
 host = opts.hostname
 if not re.fullmatch(r"[a-z0-9.-]+", host) or not re.fullmatch(
     r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}", opts.profile
@@ -29,7 +31,7 @@ if opts.command == "git":
     )
 
 path = (
-    "/profiles" if opts.command == "list" else base + "api/" + opts.endpoint.lstrip("/")
+    "/profiles" if opts.command == "list" else base + "api/" + opts.args[0].lstrip("/")
 )
 try:
     conn = http.client.HTTPConnection("127.0.0.1", 8183, timeout=60)
