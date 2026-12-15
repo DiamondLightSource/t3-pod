@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Give a workspace GitHub access &#8212; t3-pod 0.1.0b8.dev4+g8ca223b8f documentation</title>
+    <title>Give a workspace GitHub access &#8212; t3-pod 0.1.0b8.dev7+ga5c45b148 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=dc10ef34"></script>
+    <script src="../_static/documentation_options.js?v=9089c00b"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -507,29 +507,55 @@ on the host, even without a running workspace.</p>
 t3-pod<span class="w"> </span>gh-auth<span class="w"> </span>--saved
 </pre></div>
 </div>
-<p>Choose a short-lived fine-grained PAT with public repository read access
-only. Adding a name again rotates its PAT after validation. <code class="docutils literal notranslate"><span class="pre">--saved</span></code>
-lists saved token names in the host keyring. Use
-<code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">gh-auth</span> <span class="pre">--delete</span> <span class="pre">NAME</span></code> to delete a local entry. Revoke the PAT
-separately on GitHub.</p>
-<p>Tokens are global to your host account. Each project remembers only
-profile names. Each new interactive session asks separately about proposed
-grants, even when the launch options are unchanged. For example,</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>GitHub access for t3-pod
-  readonly (global default)
+<p>Use a short-lived public read-only PAT. Other profiles require fine-grained
+PATs. For <code class="docutils literal notranslate"><span class="pre">readonly</span></code>, you can also use a classic PAT with <strong>no scopes</strong>.
+After an authenticated <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/user</span></code>, an empty <code class="docutils literal notranslate"><span class="pre">X-OAuth-Scopes</span></code> header
+indicates public read access for a classic PAT. Any
+<a class="reference external" href="https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps">scope</a>
+warrants checking. Even <code class="docutils literal notranslate"><span class="pre">public_repo</span></code> permits writes. If the header is
+missing or the PAT is fine-grained, check permissions in GitHub settings.
+<a class="reference external" href="https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens">Endpoint requirements</a>
+in <code class="docutils literal notranslate"><span class="pre">X-Accepted-GitHub-Permissions</span></code> cannot establish the PAT’s full permissions.</p>
+<section id="choose-whether-to-share-readonly">
+<h2>Choose whether to share readonly<a class="headerlink" href="#choose-whether-to-share-readonly" title="Link to this heading">#</a></h2>
+<p>Press Enter at the sharing prompt to keep the PAT in the host broker.
+Existing profiles stay private by default. To let T3 discover the same PAT
+across projects, answer <code class="docutils literal notranslate"><span class="pre">y</span></code> when running <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">gh-auth</span> <span class="pre">--add</span> <span class="pre">readonly</span></code>.
+This applies to every active <code class="docutils literal notranslate"><span class="pre">readonly</span></code> grant, including in <code class="docutils literal notranslate"><span class="pre">--isolated</span></code>
+projects, when HTTPS allows <code class="docutils literal notranslate"><span class="pre">api.github.com</span></code>.</p>
+<p><strong>Every process in those pods can copy the raw PAT and use all its GitHub
+permissions directly, including private reads or writes.</strong> The broker
+blocks writes through <code class="docutils literal notranslate"><span class="pre">readonly</span></code>, but cannot restrict a copied PAT. Keep
+write access in separate broker profiles.</p>
+<p>Adding a profile again replaces its PAT after validation. For <code class="docutils literal notranslate"><span class="pre">readonly</span></code>
+you choose sharing again. To disable sharing, add it again and press Enter
+at the prompt. <code class="docutils literal notranslate"><span class="pre">--saved</span></code> lists names. <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">gh-auth</span> <span class="pre">--delete</span> <span class="pre">NAME</span></code> deletes
+a local entry. Revoke the PAT separately on GitHub to invalidate copies.</p>
+<p>The shared <code class="docutils literal notranslate"><span class="pre">gh-auth</span></code> keyring entry remains a bare PAT. Older launchers
+may only accept fine-grained PATs. t3-pod stores consent separately as a
+secret digest tied to that exact PAT. Replacing it externally with a different
+PAT disables sharing. Restoring the original PAT externally can restore
+sharing too. Use the current launcher to rotate or delete it so consent is
+cleared first. If the keyring refuses to clear consent, the change stops
+and the previous grant may still work.</p>
+</section>
+<section id="startup-grants">
+<h2>Startup grants<a class="headerlink" href="#startup-grants" title="Link to this heading">#</a></h2>
+<p>When HTTPS allows GitHub and the host has <code class="docutils literal notranslate"><span class="pre">readonly</span></code>, each new session
+grants it automatically, even without a terminal or Git origin. There is
+no substitute if it is unavailable. Only additional profiles from
+<a class="reference internal" href="remember-launch-options.html"><span class="std std-doc">host defaults</span></a> and the project need confirmation.</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>GitHub access: readonly (automatic)
+Additional GitHub access for t3-pod
   edit (project)
-Grant these profiles to this session? [Y/n]
+Grant these additional profiles to this session? [Y/n]
 </pre></div>
 </div>
-<p>Press Enter to grant them or answer <code class="docutils literal notranslate"><span class="pre">n</span></code> to skip <strong>all</strong> grants for this
-session and keep the list. Attaching never asks again. <code class="docutils literal notranslate"><span class="pre">--yes</span></code> approves
-the list. Without a terminal, grants require <code class="docutils literal notranslate"><span class="pre">--yes</span></code>. The saved launch
-option <code class="docutils literal notranslate"><span class="pre">--no-gh-auth</span></code> skips all startup grants, even with <code class="docutils literal notranslate"><span class="pre">--yes</span></code>.</p>
-<p>The list includes host defaults from <a class="reference internal" href="remember-launch-options.html"><span class="std std-doc">config.toml</span></a>
-and project grants. If HTTPS permits GitHub and a <code class="docutils literal notranslate"><span class="pre">readonly</span></code> profile is
-available, t3-pod also proposes it automatically, even without a Git origin.
-The broker blocks writes via <code class="docutils literal notranslate"><span class="pre">readonly</span></code>. GitHub decides which repositories
-it can read, including private ones if you enabled them.</p>
+<p>Press Enter to grant the extras or answer <code class="docutils literal notranslate"><span class="pre">n</span></code> to keep only automatic
+access and preserve the list for next time. Without a terminal, extras
+require <code class="docutils literal notranslate"><span class="pre">--yes</span></code>. Attaching never asks again. The saved launch option
+<code class="docutils literal notranslate"><span class="pre">--no-gh-auth</span></code> skips all startup grants, even with <code class="docutils literal notranslate"><span class="pre">--yes</span></code>.</p>
+</section>
 <section id="grant-more-profiles">
 <h2>Grant more profiles<a class="headerlink" href="#grant-more-profiles" title="Link to this heading">#</a></h2>
 <p>After <code class="docutils literal notranslate"><span class="pre">t3-pod</span></code> opens the window, use the same host terminal. Granting
@@ -549,7 +575,8 @@ says that granting needs a running session.</p>
 <h2>Use GitHub from the workspace<a class="headerlink" href="#use-github-from-the-workspace" title="Link to this heading">#</a></h2>
 <p>Use the following inside the <strong>container</strong>. The image provides a small
 <code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">api</span></code> client supporting GET, POST, PATCH, merge-only PUT and string
-fields via <code class="docutils literal notranslate"><span class="pre">-f</span></code>. Other GitHub CLI subcommands and arbitrary GraphQL are unavailable.</p>
+fields via <code class="docutils literal notranslate"><span class="pre">-f</span></code>. Apart from the T3 token lookup below, other GitHub CLI
+subcommands and arbitrary GraphQL are unavailable.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>gh-auth<span class="w"> </span>--list
 gh<span class="w"> </span>api<span class="w"> </span>repos/OWNER/REPO/issues
 gh-auth<span class="w"> </span><span class="nb">readonly</span><span class="w"> </span>git<span class="w"> </span>fetch<span class="w"> </span>origin
@@ -575,7 +602,9 @@ head with HTTP 409. Review the new commits before trying again.</p>
 </div>
 <p>Choose <code class="docutils literal notranslate"><span class="pre">merge</span></code> (the default), <code class="docutils literal notranslate"><span class="pre">squash</span></code> or <code class="docutils literal notranslate"><span class="pre">rebase</span></code>. The broker checks the
 request format. It cannot verify that anyone reviewed or approved the SHA.
-Repository rules still apply. T3’s native merge button uses its own credential.</p>
+Repository rules still apply. T3 never automatically selects a write grant.
+If an authorized native write fails, verify the result on GitHub before
+retrying via a suitable grant from <code class="docutils literal notranslate"><span class="pre">gh-auth</span> <span class="pre">--list</span></code>.</p>
 </section>
 <section id="reviews-ci-and-releases">
 <h2>Reviews, CI and releases<a class="headerlink" href="#reviews-ci-and-releases" title="Link to this heading">#</a></h2>
@@ -632,7 +661,7 @@ a name is a convenience, not an approval prompt. Remove one profile grant with
 <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">gh-auth</span> <span class="pre">--remove</span> <span class="pre">edit</span></code> or all with <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">gh-auth</span> <span class="pre">--clear</span></code> on
 the host. This also forgets the corresponding project associations. It
 leaves tokens and global defaults intact, so defaults and automatic
-<code class="docutils literal notranslate"><span class="pre">readonly</span></code> can be proposed again. Removal affects new requests. In-flight
+<code class="docutils literal notranslate"><span class="pre">readonly</span></code> can apply again. Removal affects new requests. In-flight
 operations may complete and downloaded data may persist. Grants expire with the workspace.</p>
 <p>A separate Unix socket in the existing read-only bridge carries these
 requests. The host constructs the upstream request and adds credentials
@@ -642,24 +671,28 @@ for REST and thread operations. The same live <a class="reference internal" href
 applies to broker requests and ordinary CONNECT tunnels. Codex’s inner sandbox may
 block loopback connections, so try the T3 terminal if a request is blocked.</p>
 </section>
+<section id="use-t3-s-native-issues-and-pull-requests">
+<h2>Use T3’s native issues and pull requests<a class="headerlink" href="#use-t3-s-native-issues-and-pull-requests" title="Link to this heading">#</a></h2>
+<p>The pinned T3 server checks its saved GitHub token, then <code class="docutils literal notranslate"><span class="pre">GH_TOKEN</span></code>,
+<code class="docutils literal notranslate"><span class="pre">GITHUB_TOKEN</span></code> and finally <code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">auth</span> <span class="pre">token</span> <span class="pre">--hostname</span> <span class="pre">github.com</span></code>.
+The bundled <code class="docutils literal notranslate"><span class="pre">gh</span></code> returns only an actively granted, explicitly shared
+<code class="docutils literal notranslate"><span class="pre">readonly</span></code> PAT. <strong>Do not run the lookup in a terminal or logs.</strong> It prints
+the secret. T3 makes its own requests to <code class="docutils literal notranslate"><span class="pre">api.github.com</span></code> via the HTTPS proxy.</p>
+<p>To use this fallback, clear any saved GitHub token in T3 Settings under
+Source control &amp; issues and remove both environment overrides from the
+pod’s environment file. Start a fresh session with the updated image.
+Try opening issues and PRs in an isolated project with the grant active.
+T3 Settings may still report GitHub CLI unavailable. Its <code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">--version</span></code>
+and <code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">auth</span> <span class="pre">status</span> <span class="pre">--json</span> <span class="pre">hosts</span></code> probes are unsupported and independent
+of the token lookup for issues and PRs.</p>
+<p>On the host, <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">gh-auth</span> <span class="pre">--remove</span> <span class="pre">readonly</span></code> stops future lookups for
+that session. Use <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">gh-auth</span> <span class="pre">readonly</span></code> to grant it again. T3 may cache
+a result, so restart the session if it still shows the previous state.
+Removal cannot erase downloaded data, cached credentials or separate T3
+overrides. Copies can remain usable until revoked on GitHub.</p>
+</section>
 <section id="read-pull-requests-from-the-t3-terminal">
 <h2>Read pull requests from the T3 terminal<a class="headerlink" href="#read-pull-requests-from-the-t3-terminal" title="Link to this heading">#</a></h2>
-<p>The native PR panel and watches are <strong>not connected</strong> to the broker.
-In the pinned Linux T3 0.1.16 server, a token saved in Settings takes
-precedence over <code class="docutils literal notranslate"><span class="pre">GH_TOKEN</span></code>, then <code class="docutils literal notranslate"><span class="pre">GITHUB_TOKEN</span></code>, then the CLI lookup
-<code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">auth</span> <span class="pre">token</span> <span class="pre">--hostname</span> <span class="pre">github.com</span></code>. The server builds its own
-authenticated REST and GraphQL requests to <code class="docutils literal notranslate"><span class="pre">api.github.com</span></code>. PR lists,
-review threads and watch updates use GraphQL. The bundled client cannot
-return a token. Git URL rewriting and SSH agent forwarding cannot supply
-this API authentication either.</p>
-<p>The launcher enables Node’s HTTPS proxy support for T3. For native
-visibility of public repositories, you can save a separate short-lived
-public read-only token in T3 Settings under Source control &amp; issues.
-Treat that token as accessible to other processes running as the workspace
-user. Keep write credentials in the host keyring. To rotate the read token,
-replace it in Settings and revoke the old one on GitHub. To remove access,
-clear it in Settings and revoke it on GitHub. Removing a broker grant
-does not change T3’s saved credential.</p>
 <p>For a manual snapshot, use the host <code class="docutils literal notranslate"><span class="pre">readonly</span></code> setup above. Limit private
 access to the intended repositories and grant only the read permissions
 needed for pull requests, conversation comments and commit statuses.
@@ -735,10 +768,13 @@ subscribe to changes.</p>
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#choose-whether-to-share-readonly">Choose whether to share readonly</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#startup-grants">Startup grants</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#grant-more-profiles">Grant more profiles</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#use-github-from-the-workspace">Use GitHub from the workspace</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#reviews-ci-and-releases">Reviews, CI and releases</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#grant-scope-and-withdrawal">Grant scope and withdrawal</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#use-t3-s-native-issues-and-pull-requests">Use T3’s native issues and pull requests</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#read-pull-requests-from-the-t3-terminal">Read pull requests from the T3 terminal</a></li>
 </ul>
   </nav></div>
