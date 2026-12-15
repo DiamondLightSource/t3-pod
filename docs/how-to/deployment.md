@@ -97,7 +97,14 @@ and PR controls separately.
    Internal actions should stay in T3. Test an external “View on host”
    link separately. It should open once in the desktop browser.
    Copying the address should leave both windows unchanged.
-3. Close T3 and reopen with `t3-pod window` in the same project.
+3. Click the PR number's external button. In Linked Items, right-click
+   the link and select **Open in desktop browser**, then repeat with
+   **Copy link address**. Check that ordinary clicks still open the panel.
+4. Print the documentation URL in the integrated terminal and Ctrl-click
+   it. Test **Open browser** in a sign-in dialog. Expect one desktop tab
+   per activation and no confined popup. Keep sign-in addresses, codes
+   and tokens out of recordings and reports.
+5. Close T3 and reopen with `t3-pod window` in the same project.
    Repeat the click and pairing checks. Record the Chromium version,
    desktop and any popup, distinguishing script-created windows from
    ordinary links.

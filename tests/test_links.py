@@ -34,7 +34,7 @@ class Browser:
 
 def test_binding_is_private_and_installed_before_resume():
     browser = Browser()
-    attach, page, runtime, binding, script, resume = browser.sent
+    attach, page, runtime, binding, script, adapter, resume = browser.sent
     assert attach["params"]["waitForDebuggerOnStart"]
     assert attach["params"]["filter"] == [{"type": "page"}]
     assert page["method"] == "Page.enable"
@@ -44,6 +44,7 @@ def test_binding_is_private_and_installed_before_resume():
     assert script["params"]["runImmediately"]
     world = script["params"]["worldName"]
     assert world and binding["params"]["executionContextName"] == world
+    assert adapter["params"] == {"source": links.BLANK, "runImmediately": True}
     assert resume["method"] == "Runtime.runIfWaitingForDebugger"
 
 
@@ -59,6 +60,15 @@ def test_anchor_and_script_share_one_handoff(popup_first: bool):
     b.click("+http://example.org/")
     b.click("open")
     assert b.shown == [DOCS, "http://example.org/"]
+
+
+def test_direct_handoff_opens_once_and_clears_pending_anchor():
+    b = Browser()
+    b.click("+https://example.org/")
+    b.click("!" + DOCS)
+    b.click("open")
+    b.event("Page.windowOpen", url="https://example.org/", userGesture=True)
+    assert b.shown == [DOCS]
 
 
 def test_no_unsolicited_or_unrelated_navigation():
@@ -167,6 +177,7 @@ def test_only_close_new_popups_navigating_off_site():
 )
 def test_bad_or_local_urls_never_reach_the_opener(url: str):
     b = Browser()
+    b.click("!" + url)
     b.click("+" + url)
     b.event("Page.windowOpen", url=url, userGesture=True)
     b.click("open")
@@ -225,9 +236,7 @@ def test_configure(
     ]
 
 
-def test_listener_cancels_only_unhandled_external_activations():
-    # Exercise the actual isolated script with capture, page action and bubble
-    # in order. A desktop check additionally covers Chromium's default action.
+def run_listener(exercise: str):
     fixture = """
 const assert = require('node:assert/strict');
 const window = globalThis, top = window, location = new URL('http://127.0.0.1:3773/');
@@ -235,12 +244,21 @@ const reports = [], clicked = value => reports.push(value);
 const capture = {}, bubble = {};
 const addEventListener = (type, fn, first) => (first ? capture : bubble)[type] = fn;
 const removeEventListener = type => delete bubble[type];
+window.open = () => null;
+class HTMLButtonElement {}
 class HTMLAnchorElement extends URL {
   hasAttribute(name) { return name === 'href'; }
 }
 const a = new HTMLAnchorElement('https://example.org/path');
 """
-    exercise = """
+    subprocess.run(
+        [devcontainer.node(), "-e", fixture + links.CLICKS + links.BLANK + exercise],
+        check=True,
+    )
+
+
+def test_listener_cancels_only_unhandled_external_activations():
+    run_listener("""
 function activate(type, options = {}, handled = false) {
   const e = {isTrusted: true, cancelable: true, button: type === 'click' ? 0 : 1,
              composedPath: () => [{}, a],
@@ -281,7 +299,161 @@ a.href = location.href + 'pair#token=example';
 capture.pointerdown({isTrusted:true, button:0});
 assert(!activate('click'));
 assert.deepEqual(reports, []);
-"""
-    subprocess.run(
-        [devcontainer.node(), "-e", fixture + links.CLICKS + exercise], check=True
-    )
+""")
+
+
+def test_linked_items_menu_preserves_the_clicked_destination():
+    run_listener("""
+const innerWidth = 800, innerHeight = 600, copies = [];
+const navigator = {clipboard:{async writeText(url) { copies.push(url); }}};
+let menu;
+const document = {
+  body: {append(node) { menu = node; }},
+  createElement(tag) {
+    if (tag === 'button') return Object.assign(new HTMLButtonElement(), {style:{}});
+    return {
+      style:{}, append(button) { this.firstChild ??= button; this.lastChild = button; },
+      addEventListener() {}, matches() { return this.visible; },
+      showPopover() { this.visible = true; }, hidePopover() { this.visible = false; },
+      getBoundingClientRect() { return {width:174.25, height:72}; }
+    };
+  }
+};
+const url = 'https://example.org/pull/65';
+a.href = url;
+function context(phase, options = {}) {
+  const eventPhase = phase === capture ? Event.CAPTURING_PHASE : Event.BUBBLING_PHASE;
+  const e = {eventPhase, isTrusted:true, cancelable:true, composedPath:()=>[a],
+             clientX:799, clientY:599, preventDefault() { this.prevented = true; },
+             stopPropagation() { this.stopped = true; }, ...options};
+  phase.contextmenu(e);
+  assert.equal(e.prevented, e.stopped);
+  return !!e.prevented;
+}
+function choose(button, isTrusted = true) {
+  capture.pointerdown({button:0, isTrusted:true});
+  capture.click({isTrusted, button:0, composedPath:()=>[button], stopPropagation() {}});
+}
+assert(!context(capture)); // Ordinary links give T3 first refusal.
+assert(!context(bubble, {defaultPrevented:true}));
+assert(!context(bubble, {isTrusted:false}));
+assert(!menu);
+assert(context(bubble));
+assert.equal(menu.style.left, '625.75px');
+assert.equal(menu.style.top, '528px');
+a.href = 'https://example.org/changed';
+choose(menu.lastChild);
+assert.deepEqual(copies, [url]);
+assert.deepEqual(reports, []);
+assert(!context(bubble)); // Unrelated link.
+a.parentElement = {querySelector:s => s.includes('Actions for #')};
+assert(!context(capture, {isTrusted:false}));
+assert(context(capture)); // Linked Items intercepts before the row handler.
+a.href = url;
+choose(menu.firstChild, false);
+assert(menu.visible);
+assert.deepEqual(reports, []);
+choose(menu.firstChild);
+assert(!menu.visible);
+assert.deepEqual(reports, ['!https://example.org/changed']);
+assert.deepEqual(copies, [url]);
+""")
+
+
+def test_blank_window_requires_an_intentional_activation():
+    run_listener("""
+let now = 0;
+const performance = {now: () => now};
+class HTMLCanvasElement {
+  style = {cursor:"pointer"};
+  nextElementSibling = {matches: selector => selector === "textarea.t3-ghostty-input"};
+}
+function press(label, isTrusted = true) {
+  const button = new HTMLButtonElement();
+  button.getAttribute = () => label;
+  capture.pointerdown({isTrusted:true, button:0});
+  const event = {isTrusted, button:0, composedPath:()=>[button], eventPhase:3};
+  capture.click(event);
+  return event;
+}
+class MouseEvent {
+  constructor(type, options) { Object.assign(this, options, {type}); }
+  preventDefault() { this.defaultPrevented = true; }
+}
+window.dispatchEvent = e => { capture[e.type](e); return !e.defaultPrevented; };
+const document = {implementation: {createHTMLDocument() {
+  return {
+    createElement() {
+      const link = new HTMLAnchorElement('about:blank');
+      link.addEventListener = (type, fn) => { link[type] = fn; };
+      link.dispatchEvent = e => link[e.type]?.();
+      link.click = () => this.click({target:link, preventDefault() {}});
+      return link;
+    },
+    addEventListener(type, fn) { this[type] = fn; }
+  };
+}}};
+function blank() { return window.open('', '_blank'); }
+function external() {
+  const popup = blank();
+  popup.opener = null;
+  const link = popup.document.createElement('a');
+  link.href = 'https://example.org/';
+  link.click();
+  link.click();
+}
+assert(!blank());
+press('Open browser', false);
+assert(!blank());
+press('Copy sign-in link');
+assert(!blank());
+const pr = press('Open pull request #64 on host');
+external();
+external();
+assert.deepEqual(reports.splice(0), ['!https://example.org/']);
+pr.eventPhase = 0;
+assert(!blank());
+press('Open claude.ai');
+assert(!blank());
+location.pathname = '/welcome';
+for (const label of ['Open claude.ai', 'Open auth.openai.com', 'Open again',
+                     'Open the sign-in page']) {
+  press(label);
+  external();
+  assert.deepEqual(reports.splice(0), ['!https://example.org/']);
+}
+press('Open settings');
+assert(!blank());
+press('Open again', false);
+assert(!blank());
+location.pathname = '/';
+const auth = press('Open browser');
+const finish = blank();
+auth.eventPhase = 0;
+now += 4999;
+finish.location.href = 'https://example.org/';
+assert.deepEqual(reports.splice(0), ['!https://example.org/']);
+const consent = press('Open browser');
+const expired = blank();
+consent.eventPhase = 0;
+now += 5001;
+expired.location.href = 'https://example.org/';
+assert.deepEqual(reports, []);
+press('Open browser');
+const interrupted = blank();
+press('Copy link');
+interrupted.location.href = 'https://example.org/';
+press('Open sign-in page');
+press('Open browser', false);
+assert(!blank());
+assert.deepEqual(reports, []);
+const canvas = new HTMLCanvasElement();
+capture.pointerdown({isTrusted:true, button:0, target:canvas});
+capture.pointerup({isTrusted:true, button:0, eventPhase:2, target:canvas});
+external();
+assert.deepEqual(reports.splice(0), ['!https://example.org/']);
+canvas.style.cursor = '';
+capture.pointerdown({isTrusted:true, button:0, target:canvas});
+capture.pointerup({isTrusted:true, button:0, eventPhase:2, target:canvas});
+assert(!blank());
+""")
