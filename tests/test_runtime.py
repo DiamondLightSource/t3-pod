@@ -125,6 +125,15 @@ def test_default_profile():
             )
 
 
+@pytest.mark.parametrize("strict", [True, False])
+def test_loopback_bypasses_proxy(strict: bool):
+    """T3's MCP server on loopback must not go through the broker, which
+    refuses it with 403."""
+    args = hardening.run_args(strict)
+    for name in ("NO_PROXY", "no_proxy"):
+        assert f"{name}=127.0.0.1,localhost,::1" in args
+
+
 def test_mounts():
     for key, value in (("RW", True), ("Source", "/other")):
         info = config()
