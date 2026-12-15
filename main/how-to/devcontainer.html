@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Launch a project’s devcontainer &#8212; t3-pod 0.1.0b2 documentation</title>
+    <title>Launch a project’s devcontainer &#8212; t3-pod 0.1.0b3 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=d31d1d1e"></script>
+    <script src="../_static/documentation_options.js?v=77659907"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -50,7 +50,7 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://DiamondLightSource.github.io/t3-pod/switcher.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.1.0b2';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.1.0b3';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             false;
         </script>
@@ -63,7 +63,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.0b2" />
+  <meta name="docsearch:version" content="0.1.0b3" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -571,7 +571,8 @@ environment’s <code class="docutils literal notranslate"><span class="pre">PAT
 on <code class="docutils literal notranslate"><span class="pre">PATH</span></code>. <code class="docutils literal notranslate"><span class="pre">t3-pod</span></code> opens the T3 window, and <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">shell</span></code> opens a shell
 in the devcontainer with the same environment. Exiting stops the container,
 or removes it with <code class="docutils literal notranslate"><span class="pre">--strict</span></code>. T3’s output is written to
-<code class="docutils literal notranslate"><span class="pre">~/.local/share/t3-pod/&lt;key&gt;/t3.log</span></code>.</p></li>
+<code class="docutils literal notranslate"><span class="pre">~/.local/share/t3-pod/&lt;key&gt;/t3.log</span></code>, and the previous session’s to
+<code class="docutils literal notranslate"><span class="pre">t3.log.1</span></code>.</p></li>
 </ol>
 <p><code class="docutils literal notranslate"><span class="pre">window</span></code>, <code class="docutils literal notranslate"><span class="pre">stop</span></code>, <code class="docutils literal notranslate"><span class="pre">reset</span></code>, <code class="docutils literal notranslate"><span class="pre">https</span></code>, <code class="docutils literal notranslate"><span class="pre">tcp</span></code> and <code class="docutils literal notranslate"><span class="pre">gh-auth</span></code> work as they do
 with the dedicated image. <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">verify</span></code> supports only the dedicated image.</p>
@@ -590,7 +591,9 @@ with the dedicated image. <code class="docutils literal notranslate"><span class
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">runArgs</span></code></strong> are merged with the <a class="reference internal" href="#profiles"><span class="xref myst">profile</span></a>’s hardening, the
 same as the dedicated image’s:</p>
 <ul class="simple">
-<li><p>no network: HTTPS goes through the host broker via <code class="docutils literal notranslate"><span class="pre">HTTPS_PROXY</span></code>;</p></li>
+<li><p>no network: HTTPS goes through the host broker via <code class="docutils literal notranslate"><span class="pre">HTTPS_PROXY</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">NO_PROXY</span></code> keeps loopback, where T3 serves its MCP tools, direct (a
+project’s own <code class="docutils literal notranslate"><span class="pre">NO_PROXY</span></code> or <code class="docutils literal notranslate"><span class="pre">no_proxy</span></code> is kept, with loopback added);</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">no-new-privileges</span></code>, private IPC and PID namespaces;</p></li>
 <li><p>by default, root with six capabilities and a writable system; with
 <code class="docutils literal notranslate"><span class="pre">--strict</span></code>, user <code class="docutils literal notranslate"><span class="pre">ubuntu</span></code> (uid 1000) with no capabilities, a read-only
@@ -862,7 +865,7 @@ must already use <code class="docutils literal notranslate"><span class="pre">ht
 
   
   <div class="tocsection editthispage">
-    <a href="https://github.com/DiamondLightSource/t3-pod/edit/0.1.0b2/docs/how-to/devcontainer.md">
+    <a href="https://github.com/DiamondLightSource/t3-pod/edit/0.1.0b3/docs/how-to/devcontainer.md">
       <i class="fa-solid fa-pencil"></i>
       
       
