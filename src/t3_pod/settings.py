@@ -239,7 +239,7 @@ def keep(
 ) -> None:
     """Offer to save grants changed during the session for the next launch.
 
-    Only HTTPS and TCP rules are saved here.
+    Only HTTPS rules, TCP grants and port forwards are saved here.
     """
     changes: list[str] = []
     for name, label in GRANTS.items():

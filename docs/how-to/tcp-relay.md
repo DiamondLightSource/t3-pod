@@ -23,6 +23,11 @@ Open `http://127.0.0.1:18000` on the host. Omit `:18000` to use port
 Any local process on the host can connect. Any workspace process can take
 over the port if the server exits. Revoke the forward when finished.
 
+Use a separate browser profile for previews you don't trust. Cookies for
+`127.0.0.1` can be sent to servers on other ports, including your preview.
+Keep the client write side open while waiting for a reply. The forward's
+socat process can exit shortly after a half-close.
+
 ## Grant a host service to the workspace
 
 Use the same port on both sides. For example, to reach a local model server:

@@ -804,6 +804,8 @@ def test_launch_forward_lifetime(tmp_path: Path):
         relay.control(folder, forwards=[port]) as control,
     ):
         assert control.apply("forward") == f"Forwards: {port}:{port}"
+        with pytest.raises(ValueError, match="already forwarded"):
+            control.apply(f"grant 127.0.0.1:{port}")
         identity.return_value.changed.return_value = True
         with pytest.raises(ValueError, match="lifetime"):
             control.apply("forward")
@@ -840,3 +842,16 @@ def test_socat_uses_inspected_container_and_requested_port():
             "-",
             "TCP:127.0.0.1:8000",
         ]
+
+
+def test_busy_reverse_port():
+    with (
+        namespace(),
+        session() as (folder, control),
+        patch.object(
+            relay, "listen", side_effect=subprocess.CalledProcessError(1, "x")
+        ),
+        pytest.raises(ValueError, match="Cannot listen on 127.0.0.1:11434"),
+    ):
+        relay.request(folder, "grant 127.0.0.1:11434")
+    assert not control.reverse

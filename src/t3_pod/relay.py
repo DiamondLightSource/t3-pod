@@ -496,7 +496,14 @@ class Control(socketserver.UnixStreamServer):
             if any(local[key].ports[0] in ports for ports in self.forwards):
                 raise ValueError("Host port already forwarded")
             self.inspect()
-            listener = listen(self.pid, local[key].ports[0])
+            port = local[key].ports[0]
+            try:
+                listener = listen(self.pid, port)
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+                raise ValueError(
+                    f"Cannot listen on 127.0.0.1:{port} in the pod. "
+                    "Check whether the port is in use."
+                ) from None
             self.reverse[key] = self.bind(listener, None)
         if private == [g for g in self.grants.values() if not g.local]:
             self.commit(grants)
