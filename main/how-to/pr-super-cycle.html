@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Take an issue through review in T3 Code &#8212; t3-pod 0.1.0b6.dev18+gbe29e4bc1 documentation</title>
+    <title>Take an issue through review in T3 Code &#8212; t3-pod 0.1.0b7.dev3+g5f9f47981 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=dbd4bc99"></script>
+    <script src="../_static/documentation_options.js?v=14ec3873"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -534,12 +534,16 @@ Use minimal permissions and grant write access only when needed.
 The <code class="docutils literal notranslate"><span class="pre">readonly</span></code> profile cannot write.</p></li>
 <li><p>For broker-backed Git use <code class="docutils literal notranslate"><span class="pre">gh-auth</span> <span class="pre">readonly</span> <span class="pre">git</span> <span class="pre">fetch</span> <span class="pre">origin</span></code> and prefix
 an authorized push with <code class="docutils literal notranslate"><span class="pre">gh-auth</span> <span class="pre">edit</span></code>. The bundled <code class="docutils literal notranslate"><span class="pre">gh</span></code> only supports
-restricted <code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">api</span></code> GET/POST with string fields. POST requires a write
-grant. For a manual snapshot, read <code class="docutils literal notranslate"><span class="pre">repos/OWNER/REPO/pulls/NUMBER</span></code>
+restricted <code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">api</span></code> with string fields. POST, PATCH and merge-only PUT
+require a write grant. PATCH accepts <code class="docutils literal notranslate"><span class="pre">title</span></code>, <code class="docutils literal notranslate"><span class="pre">body</span></code> and <code class="docutils literal notranslate"><span class="pre">state</span></code> (open or
+closed) on numbered issues and PRs. For a manual snapshot, read
+<code class="docutils literal notranslate"><span class="pre">repos/OWNER/REPO/pulls/NUMBER</span></code>
 and use its full <code class="docutils literal notranslate"><span class="pre">head.sha</span></code> for <code class="docutils literal notranslate"><span class="pre">commits/SHA/check-runs</span></code> and
 <code class="docutils literal notranslate"><span class="pre">commits/SHA/status</span></code> under the same repository. Report denied or
-incomplete results as unverified. The broker supports ordinary PR
-creation but lacks <code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">pr</span></code>, GraphQL, draft creation and merge. It
+incomplete results as unverified. The broker supports PR creation,
+reviews, thread resolution, CI reruns, merges and releases. See the
+bundled <code class="docutils literal notranslate"><span class="pre">gh-auth</span></code> skill for commands. It lacks <code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">pr</span></code>, arbitrary
+GraphQL and draft PR creation. It
 cannot authenticate native T3 PR views or watches. Use native PR tools when
 available. If unavailable, report the gap and arrange owner handoff for
 unsupported steps. Never silently switch credentials or bypass the broker.</p></li>
@@ -607,7 +611,11 @@ owner. Green CI alone never authorizes merge.</p></li>
 <li><p>Only after the owner explicitly approves merging, verify current green
 checks and reviewed head C. If changed, repeat review and seek approval
 for the new head. Otherwise use <code class="docutils literal notranslate"><span class="pre">pull_request_merge</span></code> with the PR’s
-<code class="docutils literal notranslate"><span class="pre">repository</span></code> and <code class="docutils literal notranslate"><span class="pre">number</span></code>, setting <code class="docutils literal notranslate"><span class="pre">expectedHeadSha</span></code> to C. After merge
+<code class="docutils literal notranslate"><span class="pre">repository</span></code> and <code class="docutils literal notranslate"><span class="pre">number</span></code>, setting <code class="docutils literal notranslate"><span class="pre">expectedHeadSha</span></code> to C. For an explicitly
+authorized broker merge with an active write grant, use
+<code class="docutils literal notranslate"><span class="pre">gh-auth</span> <span class="pre">edit</span> <span class="pre">gh</span> <span class="pre">api</span> <span class="pre">repos/OWNER/REPO/pulls/NUMBER/merge</span> <span class="pre">-X</span> <span class="pre">PUT</span> <span class="pre">-f</span> <span class="pre">sha=C</span></code>
+with the actual profile and full reviewed SHA. On HTTP 409 stop for
+fresh review and approval. Verify the PR is merged. After merge
 clean up only this cycle’s branch and worktree when safe.</p></li>
 </ol>
 </section>
