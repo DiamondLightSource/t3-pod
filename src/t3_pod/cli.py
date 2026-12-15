@@ -245,7 +245,7 @@ def prepare(workspace: Workspace, opts: object, yes: bool) -> Prepared | None:
     return Prepared(options, allowed, tcp, profile, env_file, mounts, profiles, context)
 
 
-def desktop_session(run: Callable[[Callable[[], None]], int]) -> int:
+def desktop_session(log: Path, run: Callable[[Callable[[], None]], int]) -> int:
     """Fork after approval, before any broker threads or container resources.
     Keep startup output on the terminal until the child signals readiness.
     """
@@ -273,9 +273,9 @@ def desktop_session(run: Callable[[Callable[[], None]], int]) -> int:
     def ready() -> None:
         sys.stdout.flush()
         sys.stderr.flush()
-        with open(os.devnull, "wb") as sink:
+        with open(os.devnull, "wb") as sink, log.open("wb") as errors:
             os.dup2(sink.fileno(), 1)
-            os.dup2(sink.fileno(), 2)
+            os.dup2(errors.fileno(), 2)
         os.write(write, b"1")
         os.close(write)
 
@@ -297,7 +297,8 @@ def launch(
 ) -> int:
     if desktop:
         return desktop_session(
-            lambda ready: supervise(workspace, prepared, None, ready)
+            workspace.state / "desktop.log",
+            lambda ready: supervise(workspace, prepared, None, ready),
         )
     return supervise(workspace, prepared, command)
 
@@ -326,7 +327,9 @@ def supervise(
             endpoint = Endpoint(cid)
             status = open_window(workspace, ready)
             while workspace.terminals() or workspace.terminals("windows"):
-                if endpoint.ended():
+                # A busy Podman is not evidence that an attachment is stale.
+                state = endpoint.state()
+                if state is not None and state != endpoint.started:
                     break
                 time.sleep(1)
             return status

@@ -194,7 +194,7 @@ def test_plain_launch_reuses_saved_options(
         assert mounts() == ()
 
 
-def test_missing_gh_grant_not_offered_as_removed(
+def test_missing_gh_grant_excluded_from_exit_prompt(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ):
     cid = "c" * 64

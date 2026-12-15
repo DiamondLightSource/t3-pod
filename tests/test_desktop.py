@@ -24,7 +24,7 @@ def desktop(project: Path, mode: str) -> int:
     settings.save(space, settings.LaunchOptions(), [])
     prepared = cli.Prepared(settings.LaunchOptions(), None, (), None, None, (), [], [])
     if mode == "devcontainer":
-        space.devcontainer = MagicMock()
+        space.devcontainer = MagicMock(home="/root", folder_in_pod=space.folder)
         space.devcontainer.container.return_value = contextlib.nullcontext(CID)
 
     def browser(*args: Any, **kwargs: Any):
@@ -34,7 +34,7 @@ def desktop(project: Path, mode: str) -> int:
         assert not kwargs["until"]()
         for _ in range(500):
             if (project / "close").exists():
-                return 0
+                return 3 if mode == "crash" else 0
             time.sleep(0.02)
         raise TimeoutError
 
@@ -57,7 +57,7 @@ if __name__ == "__main__":
     sys.exit(desktop(Path(sys.argv[1]), sys.argv[2]))
 
 
-@pytest.mark.parametrize("mode", ["dedicated", "devcontainer", "failure"])
+@pytest.mark.parametrize("mode", ["dedicated", "devcontainer", "failure", "crash"])
 def test_desktop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str):
     monkeypatch.setattr(runtime, "STATE", tmp_path / "state")
     project = tmp_path / "project"
@@ -110,5 +110,26 @@ def test_desktop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str):
         if mode != "failure":
             assert (settings.load(space) or {})["options"]["gh_auth"] == ["edit"]
         assert not space.running()
+        if mode == "crash":
+            assert (
+                "browser exited with status 3"
+                in (space.state / "desktop.log").read_text()
+            )
         assert not folder.exists()
         assert not (Path(runtime_dir) / "t3-pod" / space.state.name).exists()
+
+
+def test_attached_terminal_survives_inspect_timeouts():
+    space = MagicMock()
+    space.session.return_value = contextlib.nullcontext((CID, None, None))
+    space.terminals.return_value = 1
+    prepared = cli.Prepared(settings.LaunchOptions(), None, (), None, None, (), [], [])
+    with (
+        patch.object(
+            Endpoint, "state", side_effect=[b"started", *([None] * 6), b""]
+        ) as inspect,
+        patch.object(cli, "open_window", return_value=0),
+        patch.object(cli.time, "sleep"),
+    ):
+        assert cli.supervise(space, prepared, None, lambda: None) == 0
+        assert inspect.call_count == 8

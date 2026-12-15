@@ -37,7 +37,9 @@ are the file names in `~/.claude/projects/-workspaces-<name>/` in the pod.
 Plain `t3-pod` starts a desktop session and returns your host prompt once
 the window is running. You can close the launching terminal. From the same
 project, `shell`, `claude`, `codex` and `exec` attach without another launch
-prompt. Each runs in the foreground.
+prompt. Each runs in the foreground. If the window closes unexpectedly,
+check `~/.local/share/t3-pod/<key>/desktop.log` for launcher errors. The
+next successful desktop launch replaces this log.
 
 A desktop session stops when the window and the last attached host command
 have both exited. While a command remains attached, `t3-pod window` reopens
