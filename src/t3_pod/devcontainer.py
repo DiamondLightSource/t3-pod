@@ -418,8 +418,11 @@ class Plan:
         if not self.replaced:
             return []
         login = profile_path(None)
-        folder = self.state / "history"
-        folder.mkdir(mode=0o700, exist_ok=True)
+        # Beside the shell settings, not in the state directory: Podman's
+        # runtime cannot reach a keep-id bind source under an NFS home's
+        # private folders, as on DLS workstations.
+        folder = login / "t3-pod-history" / self.state.name
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         files = [(login / name, False) for name in SHELL_FILES]
         files += [(folder / name, True) for name in HISTORIES]
         binds: list[Mount] = []

@@ -549,7 +549,7 @@ def test_terminal_config_mount_is_replaced(
     assert plan.replaced == "/user-terminal-config"
     assert all(target != "/user-terminal-config" for _, target, _ in plan.binds)
     binds = plan.terminal_binds()
-    history = plan.state / "history"
+    history = login / "t3-pod-history" / plan.state.name
     assert binds == [
         (login / "bashrc", "/user-terminal-config/bashrc", False),
         (login / "inputrc", "/user-terminal-config/inputrc", False),

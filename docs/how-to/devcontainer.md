@@ -126,8 +126,8 @@ These are replaced:
   - its `bashrc`, `zshrc` and `inputrc`, read-only, so your prompt and
     settings load;
   - a per-project shell history (`.bash_eternal_history` and
-    `.zsh_eternal_history`, kept in the t3-pod state directory) instead of
-    the shared one;
+    `.zsh_eternal_history`, kept in `t3-pod-history/<key>` in your
+    terminal-config folder) instead of the shared one;
   - t3-pod's provider profile mounts, as in the dedicated image: `.codex`,
     `.claude` and `.claude.json` in the home, and the profile's `.env`
     read-only at `/user-terminal-config/.env`.
