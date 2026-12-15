@@ -420,10 +420,14 @@ class Control(socketserver.UnixStreamServer):
         self.commit(grants)
         try:
             configure(self.pid, self.relay.server_address[1], list(grants.values()))
-        except BaseException:
+        except (OSError, subprocess.SubprocessError) as error:
             if grants.keys() - previous.keys():
                 self.commit(previous)
-            raise
+                raise
+            raise ValueError(
+                "Revoked on the host, which refuses its connections, but the "
+                f"workspace's redirect rules may be stale: {error}"
+            ) from error
         try:
             write_hosts(self.hosts, list(grants.values()))
         except (OSError, subprocess.SubprocessError) as error:

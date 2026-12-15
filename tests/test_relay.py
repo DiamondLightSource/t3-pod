@@ -453,13 +453,21 @@ def test_connection_limit():
         relay.request(folder, "grant 192.0.2.1")
         control.grants["fixture"] = grant(target)
         held = [stack.enter_context(dial(control, targets, target)) for _ in range(2)]
-        peers = [stack.enter_context(fixture.accept()[0]) for _ in held]
+        # Handlers connect upstream in either order: match peers by a byte.
+        peers: dict[bytes, socket.socket] = {}
+        for n, client in enumerate(held):
+            client.sendall(bytes([n]))
+        for _ in held:
+            peer = stack.enter_context(fixture.accept()[0])
+            peer.settimeout(3)
+            peers[peer.recv(1)] = peer
+        assert set(peers) == {b"\0", b"\1"}
         # Refused at once, before any handler thread or upstream connection.
         with dial(control, targets, target) as client:
             assert client.recv(1) == b""
         held[0].close()
-        assert peers[0].recv(1) == b""
-        peers[0].close()
+        assert peers[b"\0"].recv(1) == b""
+        peers[b"\0"].close()
         # The handler releases its slot as it ends.
         for _ in range(50):
             with dial(control, targets, target) as client:
@@ -492,6 +500,15 @@ def test_own_address_in_range_refused_per_connection():
                 assert client.recv(1) == b""
             with pytest.raises(TimeoutError):
                 fixture.accept()
+
+
+def test_failed_revoke_still_applies_on_host():
+    with namespace() as (_, _, configure, _), session() as (folder, control):
+        relay.request(folder, "grant 192.0.2.1")
+        configure.side_effect = subprocess.CalledProcessError(1, "nft")
+        with pytest.raises(ValueError, match="Revoked on the host"):
+            relay.request(folder, "revoke 192.0.2.1")
+        assert control.grants == {}
 
 
 def test_hosts_failure_still_revokes():
