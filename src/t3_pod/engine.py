@@ -62,9 +62,20 @@ def check(info: dict[str, Any], expected: dict[str, Any]) -> None:
         and "devcontainer.metadata" in labels
     ):
         raise ValueError("Unsafe devcontainer configuration")
+    # After a first start Podman 4.9 also lists an image mount's overlay in
+    # the container's own storage as a bind mount at the same destination.
+    images = {m["Destination"] for m in info["Mounts"] if m["Type"] == "image"}
+    own = f"/overlay-containers/{info['Id']}/userdata/overlay/"
+    mounts = [
+        m
+        for m in info["Mounts"]
+        if not (
+            m["Type"] == "bind" and m["Destination"] in images and own in m["Source"]
+        )
+    ]
     allowed = {tuple(m) for m in expected["mounts"]}
-    actual = {mount_key(m) for m in info["Mounts"]}
-    if len(info["Mounts"]) != len(allowed) or actual != allowed:
+    actual = {mount_key(m) for m in mounts}
+    if len(mounts) != len(allowed) or actual != allowed:
         unexpected = sorted(m[0] for m in actual - allowed)
         missing = sorted(m[0] for m in allowed - actual)
         raise ValueError(

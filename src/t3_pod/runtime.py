@@ -306,10 +306,12 @@ class Workspace:
 
     def reuse(self, launch: dict[str, Any]) -> bool:
         """Keep the saved container if this launch matches it, else remove it."""
-        launch |= {"t3-pod version": __version__, "git identity": self.git}
-        launch = json.loads(json.dumps(launch))
+        extra = {"t3-pod version": __version__, "git identity": self.git}
+        launch = json.loads(json.dumps(launch | extra))
         record = self.state / "launch.json"
-        saved = json.loads(record.read_text()) if record.exists() else {}
+        saved: dict[str, Any] = (
+            json.loads(record.read_text()) if record.exists() else {}
+        )
         exists = subprocess.run(["podman", "container", "exists", self.name])
         if exists.returncode == 0:
             changed = [key for key in launch if saved.get(key) != launch[key]]
@@ -412,9 +414,9 @@ class Workspace:
                     f"type=bind,src={source},dst={dest},{mode},bind-nonrecursive",
                 ]
             )
+        mounted = [[str(s), d, w] for s, d, w in binds]
         launch = {"workspace": "dedicated", "image": image, "profile": self.strict}
-        launch["mounts"] = [[str(s), d, w] for s, d, w in binds]
-        if self.reuse(launch):
+        if self.reuse(launch | {"mounts": mounted}):
             cid = podman("container", "inspect", "-f", "{{.Id}}", self.name)
         else:
             cid = podman(

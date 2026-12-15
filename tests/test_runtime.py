@@ -322,10 +322,14 @@ def test_container_reused_until_launch_changes(
     from t3_pod import runtime
 
     launch = {"workspace": "dedicated", "mounts": [["/a", "/mnt/a", False]]}
-    calls: list[tuple[str, ...]] = []
-    exists = subprocess.CompletedProcess([], 0)
+    calls: list[tuple[object, ...]] = []
+
+    def record(*args: object) -> None:
+        calls.append(args)
+
+    exists = subprocess.CompletedProcess[str]([], 0)
     with (
-        patch.object(runtime, "podman", side_effect=lambda *a: calls.append(a)),
+        patch.object(runtime, "podman", side_effect=record),
         patch.object(subprocess, "run", return_value=exists),
     ):
         assert not workspace.reuse(launch)

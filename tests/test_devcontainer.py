@@ -2,6 +2,7 @@ import hashlib
 import io
 import json
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, call, patch
@@ -178,6 +179,19 @@ def test_check_rejects_unexpected_mounts():
     info["Mounts"][1]["RW"] = True
     with pytest.raises(ValueError, match="mounts"):
         engine.check(info, expected())
+
+
+def test_check_ignores_own_image_overlay_after_first_start():
+    info = inspection(root=True)
+    overlay = {"Destination": "/t3pod", "Type": "bind", "RW": True}
+    storage = f"/s/overlay-containers/{info['Id']}/userdata/overlay/1/merge"
+    info["Mounts"].append(overlay | {"Source": storage})
+    engine.check(info, expected(root=True))
+    info["Mounts"][-1] = overlay | {
+        "Source": "/s/overlay-containers/x/userdata/overlay/1"
+    }
+    with pytest.raises(ValueError, match="mounts"):
+        engine.check(info, expected(root=True))
 
 
 @pytest.fixture
@@ -720,6 +734,13 @@ def test_up_requires_the_validated_container(project: Path):
         plan.up()
 
 
+def note(events: list[str]) -> Callable[..., None]:
+    def append(*_: object) -> None:
+        events.append("rm")
+
+    return append
+
+
 @pytest.mark.parametrize("error", [ValueError("boom"), KeyboardInterrupt()])
 def test_container_removed_on_failure(project: Path, error: BaseException):
     workspace, plan = make_plan(project)
@@ -727,8 +748,8 @@ def test_container_removed_on_failure(project: Path, error: BaseException):
     removed: list[str] = []
     with (
         patch.object(devcontainer, "workspace_image", return_value="imageid"),
-        patch.object(workspace, "reuse", side_effect=lambda _: removed.append("rm")),
-        patch.object(workspace, "finish", side_effect=lambda: removed.append("rm")),
+        patch.object(workspace, "reuse", side_effect=note(removed)),
+        patch.object(workspace, "finish", side_effect=note(removed)),
         patch.object(plan, "up", side_effect=error),
         pytest.raises(type(error)),
     ):
@@ -747,8 +768,8 @@ def test_container_lifecycle(project: Path):
     t3 = MagicMock(pid=12345)
     with (
         patch.object(devcontainer, "workspace_image", return_value="imageid"),
-        patch.object(workspace, "reuse", side_effect=lambda _: events.append("rm")),
-        patch.object(workspace, "finish", side_effect=lambda: events.append("rm")),
+        patch.object(workspace, "reuse", side_effect=note(events)),
+        patch.object(workspace, "finish", side_effect=note(events)),
         patch.object(plan, "up", side_effect=lambda: events.append("up") or cid),
         patch.object(subprocess, "Popen", return_value=t3) as popen,
         patch.object(
