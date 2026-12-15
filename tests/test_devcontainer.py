@@ -833,6 +833,26 @@ def test_t3_failure_points_at_log(project: Path):
             pass
 
 
+def test_t3_log_kept_for_one_relaunch(project: Path):
+    workspace, plan = make_plan(project)
+    bridge = project.parent / "bridge"
+    bridge.mkdir()
+    (workspace.state / "t3.log").write_text("previous session")
+    with (
+        patch.object(devcontainer, "workspace_image", return_value="imageid"),
+        patch.object(workspace, "reuse"),
+        patch.object(workspace, "finish"),
+        patch.object(plan, "up", return_value="c" * 64),
+        patch.object(subprocess, "Popen", return_value=MagicMock(pid=1)),
+        patch.object(devcontainer.hardening, "ready", return_value=True),
+        patch.object(devcontainer.os, "killpg"),
+    ):
+        with plan.container(workspace, bridge, None, None, ()):
+            pass
+    assert (workspace.state / "t3.log.1").read_text() == "previous session"
+    assert (workspace.state / "t3.log").read_text() == ""
+
+
 def test_rc_bridge_hooks(tmp_path: Path):
     """The bridge script gives the user root's terminal-config and rc hooks."""
     import tarfile

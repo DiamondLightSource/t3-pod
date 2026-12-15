@@ -601,7 +601,11 @@ class Plan:
             start += (
                 "exec t3 --no-browser --port 3773 --auto-bootstrap-project-from-cwd"
             )
-            with (workspace.state / "t3.log").open("wb") as log:
+            # Keep the last session's log: the window reads this one's pairing link.
+            log_path = workspace.state / "t3.log"
+            with contextlib.suppress(FileNotFoundError):
+                log_path.replace(log_path.with_suffix(".log.1"))
+            with log_path.open("wb") as log:
                 t3 = subprocess.Popen(
                     self.exec("sh", "-c", start),
                     stdin=subprocess.DEVNULL,
@@ -612,9 +616,7 @@ class Plan:
             try:
                 ready = hardening.ready(cid)
                 if not ready:
-                    raise ValueError(
-                        f"T3 did not start. See {workspace.state / 't3.log'}"
-                    )
+                    raise ValueError(f"T3 did not start. See {log_path}")
                 yield cid
             finally:
                 with contextlib.suppress(ProcessLookupError):
