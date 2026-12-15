@@ -26,9 +26,9 @@ The read-only runtime does not support interactive system package installs.
 - The project path selects the T3 volume and private browser profile.
   Moving a project changes its identity. Reusing a path reuses its state.
   T3 worktrees live in the volume. Avoid pruning them from the host.
-- The root filesystem is read-only. The launcher defaults to the dedicated
-  image. Use `--devcontainer` to select a previously built, trusted developer
-  image. The launcher skips editor hooks and imports no SSH agent.
+- The root filesystem is read-only. In a project with a devcontainer the
+  launcher offers it (see [below](#project-devcontainers)); otherwise it uses
+  the dedicated image. It imports no SSH agent.
 - Provider files are shared through a profile. See
   [](../how-to/provider-profiles.md) for what is mounted and who must be
   trusted.
@@ -62,3 +62,54 @@ outstanding. See [](../how-to/deployment.md).
 
 The optional [TCP device relay](../how-to/tcp-relay.md) is a separate,
 host-granted path that applies independently of the HTTPS allowlist.
+
+## Project devcontainers
+
+A [project devcontainer](../how-to/devcontainer.md) gets the same network
+boundary, read-only root, dropped capabilities and keep-id user as the
+dedicated image. Before the container starts, the launcher inspects it and
+refuses to start it unless all of these hold:
+
+- no network, and a read-only root filesystem;
+- private PID and IPC namespaces;
+- no privileges, devices or added capabilities;
+- security options exactly `no-new-privileges` and `label=disable`;
+- user 1000:1000 with the keep-id mapping;
+- only the expected tmpfs mounts, and the t3-pod label;
+- exactly the approved mounts.
+
+The same checks apply when the devcontainer CLI restarts an existing
+container. The CLI's own Podman calls are limited to a short allowlist,
+and it can exec only into the validated container, never as root.
+
+Risks to accept before using it:
+
+- **Host-side code.** `initializeCommand` and the image build run on the
+  host, unsandboxed and with network access, as in VS Code. Approval covers
+  `devcontainer.json`, the rest of `.devcontainer/` and the Dockerfile.
+  It does **not** cover:
+  - a script that `initializeCommand` runs from the workspace, which the
+    agent can edit between launches (python-copier-template's
+    `initializeCommand` is only a `mkdir`);
+  - other files in the build context.
+
+  Review those yourself, and approve only trusted projects.
+- **Parent workspace mounts.** A `workspaceMount` of the parent folder, as in
+  ibek, makes every sibling folder writable by the agent. That includes
+  other projects' `.git/hooks`, `.devcontainer` and `.claude` settings,
+  which run on the host outside t3-pod. The launcher refuses only when the
+  parent contains t3-pod itself, its configuration, state or the
+  terminal-config folder.
+- **Dropped `runArgs`.** Host networking and devices are not available, so
+  X11 and EPICS Channel Access workflows do not work.
+
+Known limitations:
+
+- Only images with a uid-1000 `ubuntu` user work
+  ([#31](https://github.com/DiamondLightSource/t3-pod/issues/31)), and only
+  on x86-64.
+- The `gh` and `gh-auth` clients need `/usr/bin/python3` in the project image.
+- TCP grants need the workspace image's `socat`, run through its loader.
+- `t3-pod verify` checks only the dedicated image.
+- The T3 log in the state directory is rewritten at each launch, but grows
+  without limit during a session.

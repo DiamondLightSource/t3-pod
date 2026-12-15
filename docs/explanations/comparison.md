@@ -17,7 +17,7 @@ which processes share the network restrictions.
 | Agents | Claude Code, Codex and Pi | Claude Code and Codex |
 | T3 Code | Included in published image, optional in devcontainers | Included, new threads default to Auto |
 | First browser pairing | Enter the terminal code | Automatic via one-time URL |
-| Project devcontainer | Install inside a compatible devcontainer | Reviewed offline stage from the dedicated image or a trusted local derivative |
+| Project devcontainer | Install inside a compatible devcontainer | python-copier-template devcontainers launched with the same hardening, tools from the image |
 | Extra host paths | `--mount` and `--mount-rw` | Inspected `--mount` and `--mount-rw` paths under `/mnt` |
 | System packages | Install in the outer container shell | Read-only system, optional host-installed session tools on dedicated amd64 images |
 | Container lifetime | Reused until recreated | Removed when the launch shell exits |
