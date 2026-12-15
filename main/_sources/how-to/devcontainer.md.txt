@@ -73,7 +73,8 @@ exactly as before. To decide without the question:
 6. T3 starts with the environment the hooks saw: `remoteEnv`, the virtual
    environment's `PATH`, `VIRTUAL_ENV` and `UV_*`. The image's tools come first
    on `PATH`. `t3-pod` opens the T3 window, and `t3-pod shell` opens a shell
-   in the devcontainer with the same environment. Exiting stops the container,
+   in the devcontainer with the same environment, as do `t3-pod claude`,
+   `t3-pod codex` and `t3-pod exec` (see [](terminal.md)). Exiting stops the container,
    or removes it with `--strict`. T3's output is written to
    `~/.local/share/t3-pod/<key>/t3.log`, and the previous session's to
    `t3.log.1`.
