@@ -1,5 +1,9 @@
 #!/bin/bash
 set -eu
+# The template's container CI checks the image with --version.
+if [[ ${1-} == --version ]]; then
+    exec t3 --version
+fi
 mkdir -p /root/.agents/skills
 if [[ ${T3_POD_ENV:-0} == 1 ]]; then
     ln -s /user-terminal-config/.env /root/.env

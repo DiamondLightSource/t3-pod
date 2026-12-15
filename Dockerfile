@@ -7,37 +7,28 @@ RUN apt-get update -y && apt-get install -y --no-install-recommends \
     graphviz \
     && apt-get dist-clean
 
-# The build stage installs the context into the venv
-FROM developer AS build
-
-# Change the working directory to the `app` directory
-# and copy in the project
-WORKDIR /app
-COPY . /app
-RUN chmod o+wrX .
-
-# Tell uv sync to install python in a known location so we can copy it out later
-ENV UV_PYTHON_INSTALL_DIR=/python
-
-# Sync the project without its dev dependencies
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-editable --no-dev --managed-python
-
-# The runtime stage copies the built venv into a runtime container
-FROM ubuntu:resolute AS runtime
-
-# Add apt-get system dependecies for runtime here if needed
-# RUN apt-get update -y && apt-get install -y --no-install-recommends \
-#     some-library \
-#     && apt-get dist-clean
-
-# Copy the python installation from the build stage
-COPY --from=build /python /python
-
-# Copy the environment, but not the source code
-COPY --from=build /app/.venv /app/.venv
-ENV PATH=/app/.venv/bin:$PATH
-
-# change this entrypoint if it is not the same as the repo
-ENTRYPOINT ["t3-pod"]
-CMD ["--version"]
+# The runtime stage is the t3-pod workspace image that CI publishes to GHCR.
+# src/t3_pod/image/Containerfile links to this file so that t3-pod build uses
+# the same recipe, with IMAGE_DIR=. and the image folder as the build context.
+FROM docker.io/library/ubuntu:26.04 AS runtime
+ARG IMAGE_DIR=src/t3_pod/image
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates curl git python3 python3-venv ripgrep socat tini zstd \
+    && rm -rf /var/lib/apt/lists/*
+COPY ${IMAGE_DIR}/install-tools /tmp/install-tools
+RUN sh /tmp/install-tools && rm /tmp/install-tools
+ENV PATH=/opt/t3:/opt/codex/bin:/usr/local/bin:/usr/bin:/bin
+RUN t3 --version && codex --version && claude --version
+COPY --chmod=0755 ${IMAGE_DIR}/gh-auth /usr/local/bin/gh-auth
+RUN ln -s gh-auth /usr/local/bin/gh
+COPY ${IMAGE_DIR}/policy.json /etc/t3code/policy.json
+COPY --chmod=0755 ${IMAGE_DIR}/verify-sandbox ${IMAGE_DIR}/start /usr/local/bin/
+COPY ${IMAGE_DIR}/SKILL.md /etc/codex/skills/verify-sandbox/SKILL.md
+COPY ${IMAGE_DIR}/gh-auth.md /etc/codex/skills/gh-auth/SKILL.md
+RUN mkdir -p /user-terminal-config /etc/claude-code/.claude && ln -s /etc/codex/skills /etc/claude-code/.claude/skills && ln -s /root/.claude /root/.codex /root/.claude.json /user-terminal-config/
+RUN /usr/sbin/usermod -G "" -d /root ubuntu
+ENV HOME=/root
+USER 1000:1000
+WORKDIR /workspace
+ENTRYPOINT ["/usr/bin/tini","-g","--","/usr/local/bin/start"]
+LABEL org.opencontainers.image.source="https://github.com/DiamondLightSource/t3-pod"

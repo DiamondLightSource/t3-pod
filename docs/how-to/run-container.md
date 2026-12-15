@@ -1,14 +1,34 @@
-# Run in a container
+# Use the published workspace image
 
-Pre-built containers with t3-pod and its dependencies already
-installed are available on [Github Container Registry](https://ghcr.io/DiamondLightSource/t3-pod).
+For each release tag, CI publishes the t3-pod workspace image to
+[GitHub Container Registry](https://ghcr.io/diamondlightsource/t3-pod)
+as `ghcr.io/diamondlightsource/t3-pod:VERSION` and `latest`. Images
+are built for x86-64 only.
 
-## Starting the container
+The image is not meant to be started with `docker run` or `podman run`
+directly. The launcher supplies the mounts, user namespace, network
+isolation and brokers that make up the workspace. Fetch the image that
+matches the installed launcher with
 
-To pull the container from github container registry and run:
-
+```bash
+t3-pod pull
 ```
-$ docker run ghcr.io/diamondlightsource/t3-pod:latest --version
-```
 
-To get a released version, use a numbered release instead of `latest`.
+This pulls the version tag, checks that its `org.opencontainers.image.version`
+label equals the launcher version and tags it as `localhost/t3-pod:VERSION`,
+the same name `t3-pod build` produces. Only use it if you trust the
+publisher; see [](../tutorials/installation.md) for the trust caveats and
+for building the image locally instead.
+
+## How the image is built
+
+The root `Dockerfile` has two stages. `developer` is the repository's own
+devcontainer. `runtime` is the workspace image, built from the files in
+`src/t3_pod/image`. The `Containerfile` in that folder is a symbolic link
+to the root `Dockerfile`, so the wheel bundles the same recipe and
+`t3-pod build` builds its `runtime` stage with that folder as the context.
+
+The container CI job builds the `runtime` stage on every push and pull
+request and checks `--version`. Only tag pushes publish, after the tests
+pass. The registry image takes its OCI labels, including the version
+and source, from the tag and repository.
