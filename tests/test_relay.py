@@ -574,6 +574,7 @@ def test_invalid_grant_reply_stops_verify(tmp_path: Path, reply: bytes):
         patch.object(relay.socket, "socket") as client,
     ):
         workspace.return_value.state = tmp_path
+        workspace.return_value.devcontainer = None
         workspace.return_value.current.return_value = "session"
         (tmp_path / "session").mkdir()
         stream = client.return_value.__enter__.return_value.makefile.return_value
@@ -588,11 +589,13 @@ def test_launch_summary(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
     with (
         patch.object(Path, "home", return_value=tmp_path),
         patch.object(cli, "podman", return_value="true"),
-        patch.object(cli, "Workspace"),
+        patch.object(cli, "Workspace") as workspace,
         patch.object(cli, "workspace_image"),
         patch.object(cli, "launch", return_value=0) as launch,
         patch.object(relay.socket, "getaddrinfo", return_value=answers("10.1.2.3")),
     ):
+        workspace.return_value.state = tmp_path
+        workspace.return_value.devcontainer = None
         args = ["shell", "--project", str(project), "-y", "--dedicated"]
         assert (
             cli.main(
@@ -600,7 +603,7 @@ def test_launch_summary(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
             )
             == 0
         )
-        assert launch.call_args.kwargs["tcp"] == (
+        assert launch.call_args.args[1].tcp == (
             relay.parse("pmac-01:22,23"),
             relay.parse("10.2.0.0/16"),
         )
@@ -610,7 +613,7 @@ def test_launch_summary(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
         assert cli.main([*args, "--allow-ip", "127.0.0.1"]) == 1
         assert "private addresses" in capsys.readouterr().err
         assert cli.main(args) == 0
-        assert launch.call_args.kwargs["tcp"] == ()
+        assert launch.call_args.args[1].tcp == ()
 
 
 def test_window_outlasts_a_podman_hiccup():

@@ -30,8 +30,8 @@ def check(first: Workspace, second: Workspace, profile: Path):
     env = profile / ".env"
     env.write_text("FIXTURE=visible\n")
     with (
-        first.session(set(), profile, env) as (a, _),
-        second.session(set(), profile) as (b, _),
+        first.session(set(), profile, env) as (a, _, _),
+        second.session(set(), profile) as (b, _, _),
     ):
         podman(
             "exec",
@@ -78,12 +78,12 @@ else:
                 json.loads(podman("exec", cid, "cat", "/root/.claude.json"))["fixture"]
                 == "shared"
             )
-    with first.session(set(), profile) as (cid, _):
+    with first.session(set(), profile) as (cid, _, _):
         assert (
             json.loads(podman("exec", cid, "cat", "/root/.claude.json"))["fixture"]
             == "new"
         )
-    with second.session(set()) as (cid, _):
+    with second.session(set()) as (cid, _, _):
         podman("exec", cid, "test", "!", "-e", "/root/.codex/history-test")
     print("PASS concurrent Claude writes, atomic replacement, recreation and isolation")
 

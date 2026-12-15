@@ -190,10 +190,12 @@ def test_profile_selection(tmp_path: Path):
     with (
         patch.object(Path, "home", return_value=tmp_path),
         patch.object(cli, "podman", return_value="true"),
-        patch.object(cli, "Workspace"),
+        patch.object(cli, "Workspace") as workspace,
         patch.object(cli, "workspace_image"),
         patch.object(cli, "launch", return_value=0) as launch,
     ):
+        workspace.return_value.state = tmp_path
+        workspace.return_value.devcontainer = None
 
         def run(*args: str):
             assert (
@@ -202,7 +204,8 @@ def test_profile_selection(tmp_path: Path):
                 )
                 == 0
             )
-            return launch.call_args.args[-2:]
+            prepared = launch.call_args.args[1]
+            return prepared.profile, prepared.env_file
 
         default = tmp_path / ".config/terminal-config"
         assert run() == (default, None)

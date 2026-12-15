@@ -69,13 +69,13 @@ def migrate(previous: str, home: Path) -> None:
         legacy_id = podman("image", "inspect", "-f", "{{.Id}}", previous)
         with (
             patch.object(runtime, "workspace_image", return_value=legacy_id),
-            original.session(set()) as (cid, _),
+            original.session(set()) as (cid, _, _),
         ):
             codex_turn(cid)
             (old_thread,) = threads(cid)
             assert history(cid)
 
-        with original.session(set(), shared) as (cid, _):
+        with original.session(set(), shared) as (cid, _, _):
             check_worktree(cid, old_thread)
             assert not history(cid)
             podman("exec", cid, "sh", "-ec", "test ! -e /root/.env")
@@ -83,7 +83,7 @@ def migrate(previous: str, home: Path) -> None:
 
         env = shared / ".env"
         env.write_text("FIXTURE=shared\n")
-        with other.session(set(), shared, env) as (cid, _):
+        with other.session(set(), shared, env) as (cid, _, _):
             assert not threads(cid)
             podman(
                 "exec",
@@ -104,20 +104,20 @@ def migrate(previous: str, home: Path) -> None:
             for provider in (".codex", ".claude"):
                 assert any(path.startswith(provider + "/") for path in files)
 
-        with original.session(set(), shared) as (cid, _):
+        with original.session(set(), shared) as (cid, _, _):
             check_worktree(cid, old_thread)
             assert history(cid) == files
             # Simulate --no-env-file. Unit tests cover CLI discovery.
             podman("exec", cid, "sh", "-ec", "test ! -e /root/.env")
 
-        with other.session(set(), named) as (cid, _):
+        with other.session(set(), named) as (cid, _, _):
             check_worktree(cid, new_thread)
             assert not history(cid)
             claude_turn(cid)
             separate = history(cid)
             assert separate and separate.isdisjoint(files)
 
-        with other.session(set(), None, env) as (cid, _):
+        with other.session(set(), None, env) as (cid, _, _):
             check_worktree(cid, new_thread)
             assert not history(cid)
             podman(
@@ -131,7 +131,7 @@ def migrate(previous: str, home: Path) -> None:
             """,
             )
 
-        with other.session(set(), named) as (cid, _):
+        with other.session(set(), named) as (cid, _, _):
             assert history(cid) == separate
         print("PASS profile migration, provider history and T3 worktree recreation")
 

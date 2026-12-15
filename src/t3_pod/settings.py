@@ -1,0 +1,238 @@
+"""Launch options remembered per project, and host-wide defaults.
+
+A project's last launch options live in its host state folder, out of the
+agent's reach. A launch without launch options reuses them; any launch
+option replaces them all. ``~/.config/t3-pod/config.toml`` adds list options
+to every launch.
+"""
+
+import dataclasses
+import json
+import sys
+import tomllib
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Optional, cast
+
+from . import relay
+from .proxy import parse_allowed
+
+if TYPE_CHECKING:
+    from .runtime import Workspace
+
+# Host-wide defaults are lists, added to each launch's own.
+DEFAULTS = ("allow", "allow_ip", "mount", "mount_rw", "gh_auth")
+# What a session can change.
+GRANTS = {"allow": "HTTPS host", "allow_ip": "TCP grant", "gh_auth": "GitHub grant"}
+RECORD = "options.json"
+
+
+@dataclasses.dataclass
+class LaunchOptions:
+    allow: list[str] | None = None
+    allow_ip: list[str] = dataclasses.field(default_factory=list[str])
+    mount: list[str] = dataclasses.field(default_factory=list[str])
+    mount_rw: list[str] = dataclasses.field(default_factory=list[str])
+    gh_auth: list[str] = dataclasses.field(default_factory=list[str])
+    devcontainer: bool | None = None  # None asks when there is a config
+    strict: bool = False
+    writable_parent: bool = False
+    isolated: bool = False
+    config_profile: str | None = None
+    env_file: str | None = None
+    no_env_file: bool = False
+    no_gh_auth: bool = False
+    # Whether these came from the saved options, and the project's own
+    # options without the host-wide defaults: what a launch saves.
+    saved: bool = dataclasses.field(default=False, compare=False)
+    own: Optional["LaunchOptions"] = dataclasses.field(default=None, compare=False)
+
+
+NAMES = [f.name for f in dataclasses.fields(LaunchOptions) if f.compare]
+
+
+def config_path() -> Path:
+    return Path.home() / ".config/t3-pod/config.toml"
+
+
+def from_flags(opts: object) -> LaunchOptions:
+    values: dict[str, Any] = {}
+    for name in NAMES:
+        value: Any = getattr(opts, name, None)
+        if isinstance(value, list):
+            value = [str(v) for v in cast(list[object], value)]
+        if value not in (None, False, []):
+            values[name] = str(value) if isinstance(value, Path) else value
+    if getattr(opts, "dedicated", False):
+        values["devcontainer"] = False
+    return LaunchOptions(**values)
+
+
+def normalize(options: LaunchOptions) -> LaunchOptions:
+    def paths(values: list[str]) -> list[str]:
+        return list(dict.fromkeys(str(Path(v).expanduser().absolute()) for v in values))
+
+    allow = parse_allowed(options.allow)
+    env = options.env_file
+    return dataclasses.replace(
+        options,
+        allow=None if allow is None else sorted(allow),
+        allow_ip=list(dict.fromkeys(map(relay.key, options.allow_ip))),
+        mount=paths(options.mount),
+        mount_rw=paths(options.mount_rw),
+        gh_auth=list(dict.fromkeys(options.gh_auth)),
+        env_file=None if env is None else paths([env])[0],
+    )
+
+
+def defaults() -> LaunchOptions:
+    """The host-wide defaults, as options to merge into each launch."""
+    path = config_path()
+    if not path.exists():
+        return LaunchOptions()
+    values: dict[str, Any] = {}
+    for key, value in tomllib.loads(path.read_text()).items():
+        name = key.replace("-", "_")
+        if (
+            name not in DEFAULTS
+            or not isinstance(value, list)
+            or not all(isinstance(v, str) for v in cast(list[object], value))
+        ):
+            keys = ", ".join(k.replace("_", "-") for k in DEFAULTS)
+            raise ValueError(f"{path}: expected string lists for {keys}, not {key!r}")
+        values[name] = cast(list[str], value)
+    return normalize(LaunchOptions(**values))
+
+
+def merge(own: LaunchOptions, base: LaunchOptions) -> LaunchOptions:
+    merged = dataclasses.replace(own)
+    for name in DEFAULTS:
+        if extra := getattr(base, name):
+            setattr(merged, name, [*extra, *(getattr(own, name) or [])])
+    return normalize(merged)
+
+
+def load(workspace: "Workspace") -> dict[str, Any] | None:
+    """The saved record, or None. A damaged one is ignored with a warning."""
+    path = workspace.state / RECORD
+    if not path.exists():
+        return None
+    try:
+        record = json.loads(path.read_text())
+        options = LaunchOptions(**record["options"])
+        normalize(options)
+        if not isinstance(record["approved"], list):
+            raise TypeError
+        return record
+    except (ValueError, TypeError, KeyError, AttributeError):
+        print(f"t3-pod: ignoring unreadable {path}", file=sys.stderr)
+        return None
+
+
+def save(workspace: "Workspace", own: LaunchOptions, approved: list[str]) -> None:
+    options = {name: getattr(own, name) for name in NAMES}
+    record = {"options": options, "approved": approved}
+    (workspace.state / RECORD).write_text(json.dumps(record))
+
+
+def resolve_launch(opts: object, workspace: "Workspace") -> LaunchOptions:
+    """The launch options in ``opts``, or without any the project's saved
+    options, plus the host-wide defaults.
+
+    ``opts`` is any object with the launch option attributes, named as the
+    argparse destinations (``allow``, ``allow_ip``, ``mount``, ``dedicated``
+    and so on); missing ones count as not given.
+    """
+    given = from_flags(opts)
+    record = load(workspace)
+    saved = given == LaunchOptions() and record is not None
+    if saved and record:
+        given = LaunchOptions(**record["options"])
+        print(
+            "Using this project's saved launch options. Any launch option "
+            "replaces them; t3-pod reset forgets them."
+        )
+    elif record:
+        print("Replacing this project's saved launch options")
+    own = normalize(given)
+    options = merge(own, defaults())
+    options.saved = saved
+    options.own = own
+    return options
+
+
+def hosts(allow: list[str] | None) -> str:
+    return "public IPv4 hosts" if allow is None else ", ".join(allow) or "none"
+
+
+def access(options: LaunchOptions, context: list[str]) -> list[str]:
+    """What exposes data or widens access, approved once per change.
+
+    ``context`` has the lines the launch derived from the options, such as
+    the provider profile and the devcontainer's workspace mount.
+    """
+    lines = [
+        f"HTTPS destinations: {hosts(options.allow)}",
+        "Strict" if options.strict else "Root with a kept writable system",
+        *context,
+    ]
+    lines += [f"TCP to {value}" for value in options.allow_ip]
+    lines += [f"Read-only mount {value!r}" for value in options.mount]
+    lines += [f"Writable mount {value!r}" for value in options.mount_rw]
+    lines += [f"GitHub grant {value}" for value in options.gh_auth]
+    return lines
+
+
+def confirm(
+    workspace: "Workspace", options: LaunchOptions, summary: list[str], yes: bool
+) -> bool:
+    """Ask unless approved, or the access is as last approved, then save
+    the options and record them, with the devcontainer answer, as
+    ``options.own``."""
+    record = load(workspace) or {}
+    if yes or record.get("approved") == summary:
+        if not yes:
+            print("Access as last approved for this project.")
+    else:
+        if record:
+            print("Access changed since the last approved launch.")
+        if input("Start with agent write access? [y/N] ").lower() not in ("y", "yes"):
+            return False
+    # Remember the devcontainer answer too.
+    own = dataclasses.replace(options.own or options, devcontainer=options.devcontainer)
+    options.own = own
+    save(workspace, own, summary)
+    return True
+
+
+def keep(
+    workspace: "Workspace",
+    options: LaunchOptions,
+    live: dict[str, list[str] | None],
+    context: list[str],
+) -> None:
+    """Offer to save grants changed during the session for the next launch.
+
+    ``live`` has the session's ``allow``, ``allow_ip`` and ``gh_auth``.
+    """
+    changes: list[str] = []
+    for name, label in GRANTS.items():
+        before, after = getattr(options, name), live[name]
+        if before is None or after is None:
+            if before != after:
+                changes.append(f"HTTPS destinations: {hosts(before)} -> {hosts(after)}")
+            continue
+        changes += [f"Added {label} {v}" for v in sorted(set(after) - set(before))]
+        changes += [f"Removed {label} {v}" for v in sorted(set(before) - set(after))]
+    if not changes or not sys.stdin.isatty():
+        return
+    base = defaults()
+    own = dataclasses.replace(options.own or options)
+    for name in GRANTS:
+        value = live[name]
+        extra: list[str] = getattr(base, name) or []
+        # The host-wide defaults are added again at each launch.
+        setattr(own, name, value and [v for v in value if v not in extra])
+    own = normalize(own)
+    print("Grants changed during this session:", *changes, sep="\n  ")
+    if input("Keep these for next time? [y/N] ").lower() in ("y", "yes"):
+        save(workspace, own, access(merge(own, base), context))

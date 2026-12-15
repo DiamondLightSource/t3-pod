@@ -360,6 +360,7 @@ class Workspace:
                 raise ValueError("Session running. Exit it first.") from None
             podman("rm", "--ignore", "-f", "-t", "5", self.name)
             (self.state / "launch.json").unlink(missing_ok=True)
+            (self.state / "options.json").unlink(missing_ok=True)
 
     @contextlib.contextmanager
     def session(
@@ -404,7 +405,7 @@ class Workspace:
             ):
                 if self.devcontainer:
                     (folder / "devcontainer").touch()
-                yield cid, broker
+                yield cid, broker, grants
 
     @contextlib.contextmanager
     def container(

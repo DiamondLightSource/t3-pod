@@ -1,0 +1,247 @@
+import argparse
+from collections.abc import Generator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from t3_pod import cli, settings
+from t3_pod.runtime import Workspace
+from t3_pod.settings import LaunchOptions, access, confirm, keep, resolve_launch
+
+from .test_extra_mounts import storage  # noqa: F401  # pyright: ignore
+
+
+@pytest.fixture
+def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    return tmp_path / "home"
+
+
+def flags(**values: object) -> argparse.Namespace:
+    return argparse.Namespace(**values)
+
+
+def workspace(tmp_path: Path) -> Workspace:
+    space = Workspace.__new__(Workspace)
+    space.state = tmp_path / "state"
+    space.state.mkdir(exist_ok=True)
+    return space
+
+
+def approve(space: Workspace, options: LaunchOptions, yes: bool = False) -> bool:
+    return confirm(space, options, access(options, ["Dedicated image"]), yes)
+
+
+def test_flags_replace_saved_options(
+    tmp_path: Path, home: Path, capsys: pytest.CaptureFixture[str]
+):
+    space = workspace(tmp_path)
+    given = resolve_launch(flags(mount=[Path("~/data")], strict=True), space)
+    assert given == LaunchOptions(mount=[str(home / "data")], strict=True)
+    assert not given.saved
+    assert approve(space, given, yes=True)
+    again = resolve_launch(flags(mount=[], yes=True), space)
+    assert again == given and again.saved
+    assert "Using this project's saved" in capsys.readouterr().out
+    # Any launch option replaces all the saved ones.
+    other = resolve_launch(flags(allow=["PyPI.org"]), space)
+    assert other == LaunchOptions(allow=["pypi.org"])
+    assert "Replacing this project's saved" in capsys.readouterr().out
+
+
+def test_damaged_record_is_ignored(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    space = workspace(tmp_path)
+    for text in ("{", "[]", '{"options": {"bad": 1}, "approved": []}'):
+        (space.state / settings.RECORD).write_text(text)
+        assert not resolve_launch(flags(), space).saved
+        assert "ignoring unreadable" in capsys.readouterr().err
+
+
+def test_host_defaults(tmp_path: Path, host_config: Path):
+    space = workspace(tmp_path)
+    host_config.write_text('allow = ["github.com"]\nallow-ip = ["10.0.0.1:22"]\n')
+    options = resolve_launch(flags(allow=["pypi.org"], dedicated=True), space)
+    assert options.allow == ["github.com", "pypi.org"]
+    assert options.allow_ip == ["10.0.0.1:22"]
+    assert options.devcontainer is False
+    # Saved without the defaults, so a config change applies to every project.
+    assert options.own == LaunchOptions(allow=["pypi.org"], devcontainer=False)
+    host_config.write_text("strict = true\n")
+    with pytest.raises(ValueError, match="'strict'"):
+        resolve_launch(flags(), space)
+
+
+def test_confirm_only_when_access_changes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
+    space = workspace(tmp_path)
+    with patch("builtins.input", return_value="n") as ask:
+        assert not approve(space, resolve_launch(flags(), space))
+        assert not (space.state / settings.RECORD).exists()
+        ask.return_value = "y"
+        assert approve(space, resolve_launch(flags(), space))
+        assert approve(space, resolve_launch(flags(), space))
+        assert ask.call_count == 2
+        assert "Access as last approved" in capsys.readouterr().out
+        # Dropping a protective option asks too.
+        for change in ({"mount": ["/x"]}, {"strict": True}, {"mount_rw": ["/x"]}):
+            assert approve(space, resolve_launch(flags(**change), space))
+            assert "Access changed" in capsys.readouterr().out
+        # A plain launch reuses the saved, approved options.
+        assert approve(space, resolve_launch(flags(), space))
+        assert ask.call_count == 5
+    record = settings.load(space) or {}
+    assert record["options"]["mount_rw"] == ["/x"]
+    assert record["approved"] == [
+        "HTTPS destinations: public IPv4 hosts",
+        "Root with a kept writable system",
+        "Dedicated image",
+        "Writable mount '/x'",
+    ]
+
+
+def test_keep_live_grants(
+    tmp_path: Path, host_config: Path, capsys: pytest.CaptureFixture[str]
+):
+    space = workspace(tmp_path)
+    host_config.write_text('allow = ["github.com"]\n')
+    options = resolve_launch(flags(allow=["pypi.org"]), space)
+    assert approve(space, options, yes=True)
+    unchanged: dict[str, list[str] | None] = {
+        "allow": options.allow,
+        "allow_ip": [],
+        "gh_auth": [],
+    }
+    live: dict[str, list[str] | None] = {
+        "allow": ["github.com", "pypi.org", "example.org"],
+        "allow_ip": ["10.0.0.1:22"],
+        "gh_auth": ["edit"],
+    }
+    with (
+        patch("sys.stdin.isatty", return_value=True),
+        patch("builtins.input", return_value="y") as ask,
+    ):
+        keep(space, options, unchanged, ["Dedicated image"])
+        ask.assert_not_called()
+        keep(space, options, live, ["Dedicated image"])
+        ask.assert_called_once_with("Keep these for next time? [y/N] ")
+    out = capsys.readouterr().out
+    assert "Added HTTPS host example.org" in out and "github.com" not in out
+    # The host defaults are not copied into the project's options.
+    record = settings.load(space) or {}
+    assert record["options"]["allow"] == ["example.org", "pypi.org"]
+    kept = resolve_launch(flags(), space)
+    assert kept.allow == ["example.org", "github.com", "pypi.org"]
+    assert (kept.allow_ip, kept.gh_auth) == (["10.0.0.1:22"], ["edit"])
+    # Approved when kept, so the next launch does not ask again.
+    with patch("builtins.input") as ask:
+        assert approve(space, kept)
+        ask.assert_not_called()
+    with (
+        patch("sys.stdin.isatty", return_value=False),
+        patch("builtins.input") as ask,
+    ):
+        keep(space, kept, unchanged, ["Dedicated image"])
+        ask.assert_not_called()
+
+
+def test_plain_launch_reuses_saved_options(
+    tmp_path: Path,
+    storage: None,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+):
+    monkeypatch.chdir(tmp_path)
+    for name in ("repo", "data"):
+        Path(name).mkdir()
+    with (
+        patch.object(cli, "podman", return_value="true"),
+        patch("builtins.input", return_value="y") as ask,
+        patch.object(cli, "workspace_image"),
+        patch.object(cli, "launch", return_value=0) as launch,
+    ):
+
+        def mounts():
+            return launch.call_args.args[1].mounts
+
+        args = ["shell", "--project", "repo", "--isolated", "--no-gh-auth"]
+        assert cli.main([*args, "--mount", "data"]) == 0
+        assert ask.call_count == 1
+        assert mounts() == ((tmp_path / "data", False),)
+        space = Workspace(Path("repo"))
+        record = settings.load(space) or {}
+        # No devcontainer: asked once there is one.
+        assert record["options"]["devcontainer"] is None
+        assert cli.main(["shell", "--project", "repo"]) == 0
+        assert ask.call_count == 1
+        assert mounts() == ((tmp_path / "data", False),)
+        assert "saved launch options" in capsys.readouterr().out
+        # A saved devcontainer whose config was removed: asked again later.
+        record["options"]["devcontainer"] = True
+        settings.save(space, LaunchOptions(**record["options"]), record["approved"])
+        assert cli.main(["shell", "--project", "repo"]) == 0
+        assert (settings.load(space) or {})["options"]["devcontainer"] is None
+        # Dropping --no-gh-auth adds the automatic readonly grant: asked.
+        assert cli.main(["shell", "--project", "repo", "--isolated"]) == 0
+        assert ask.call_count == 2
+        assert "Automatic readonly GitHub grant" in str(settings.load(space))
+        assert cli.main(["reset", "--project", "repo"]) == 0
+        assert cli.main(["shell", "--project", "repo", "--isolated"]) == 0
+        assert ask.call_count == 3
+        assert mounts() == ()
+
+
+def test_missing_gh_grant_not_offered_as_removed(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
+    cid = "c" * 64
+    (tmp_path / cid).mkdir()
+    space = MagicMock(state=tmp_path, devcontainer=None)
+    broker = MagicMock()
+    broker.policy.rules = None
+
+    @contextmanager
+    def session(*args: Any) -> Generator[tuple[str, Any, Any]]:
+        yield cid, broker, MagicMock(grants={})
+
+    space.session = session
+    options = LaunchOptions(gh_auth=["edit"])
+    prepared = cli.Prepared(options, None, (), None, None, (), False, [])
+    with (
+        patch.object(cli, "grant_profiles", side_effect=ValueError("No token")),
+        patch.object(cli.subprocess, "call", return_value=0),
+        patch.object(cli, "keep") as offer,
+    ):
+        assert cli.launch(space, prepared, False) == 0
+    assert offer.call_args.args[2]["gh_auth"] == ["edit"]
+    assert "edit not applied (No token)" in capsys.readouterr().err
+
+
+def test_switching_to_devcontainer_asks(
+    tmp_path: Path,
+    storage: None,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.chdir(tmp_path)
+    Path("repo").mkdir()
+    plan = MagicMock(workspace=(tmp_path, "/workspaces", False), binds=[])
+    plan.file = tmp_path / "repo/.devcontainer/devcontainer.json"
+    with (
+        patch.object(cli, "podman", return_value="true"),
+        patch("builtins.input", return_value="y") as ask,
+        patch.object(cli, "workspace_image"),
+        patch.object(cli, "launch", return_value=0),
+        patch.object(cli.devcontainer, "config_file", return_value=plan.file),
+        patch.object(cli.devcontainer, "plan", return_value=plan),
+    ):
+        args = ["shell", "--project", "repo", "--isolated", "--no-gh-auth"]
+        assert cli.main([*args, "--dedicated"]) == 0
+        assert cli.main([*args, "--dedicated"]) == 0
+        assert ask.call_count == 1
+        assert cli.main([*args, "--devcontainer"]) == 0
+        assert ask.call_count == 2
+    approved = (settings.load(Workspace(Path("repo"))) or {})["approved"]
+    assert f"Devcontainer {plan.file}: workspace {tmp_path} read-only" in approved
