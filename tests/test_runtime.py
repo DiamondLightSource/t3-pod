@@ -20,6 +20,7 @@ from t3_pod.runtime import (
 
 def config() -> dict[str, Any]:
     return {
+        "Id": "c" * 64,
         "Image": "pinned",
         "Config": {"User": "1000:1000"},
         "EffectiveCaps": None,
@@ -56,6 +57,7 @@ def config() -> dict[str, Any]:
                 "Name": "threads",
                 "RW": True,
             },
+            {"Destination": "/t3pod", "Type": "image", "Source": "pinned", "RW": False},
         ],
     }
 
@@ -241,7 +243,7 @@ def test_provider_mounts(tmp_path: Path):
             {"Destination": dest, "Source": str(src), "Type": "bind", "RW": rw}
         )
     validate(info, Path("/repo"), Path("/bridge"), "threads", "pinned", mounts)
-    info["Mounts"][3]["RW"] = True
+    info["Mounts"][4]["RW"] = True
     with pytest.raises(ValueError):
         validate(info, Path("/repo"), Path("/bridge"), "threads", "pinned", mounts)
     with pytest.raises(ValueError):
@@ -397,3 +399,26 @@ def test_git_identity_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         "GIT_AUTHOR_NAME": "Ada Lovelace",
         "GIT_COMMITTER_NAME": "Ada Lovelace",
     }
+
+
+def test_kept_container(workspace: Any):
+    from t3_pod import runtime
+
+    record = workspace.state / "launch.json"
+    exists = subprocess.CompletedProcess[str]([], 0)
+    with patch.object(runtime.subprocess, "run", return_value=exists):
+        assert not workspace.kept()
+        record.write_text(json.dumps({"profile": True}))
+        assert not workspace.kept()
+        record.write_text(json.dumps({"profile": False}))
+        assert workspace.kept()
+
+
+def test_signals_exit_like_the_shell(monkeypatch: pytest.MonkeyPatch):
+    import signal
+
+    from t3_pod import cli
+
+    monkeypatch.setattr(signal, "signal", lambda *_: None)
+    with pytest.raises(SystemExit):
+        cli.stop(signal.SIGHUP, None)

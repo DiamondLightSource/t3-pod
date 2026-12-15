@@ -225,8 +225,11 @@ def validate(
         (f"/workspaces/{project.name}", "bind", str(project), True),
         ("/egress", "bind", str(bridge), False),
         ("/root/.t3", "volume", volume, True),
+        # The image again, read-only: t3-pod verify runs its checker from here.
+        ("/t3pod", "image", image, False),
     }
     expected.update((dest, "bind", str(src), rw) for src, dest, rw in binds or [])
+    mounts = hardening.mounts(info)
     actual = {
         (
             m["Destination"],
@@ -234,9 +237,9 @@ def validate(
             m["Name"] if m["Type"] == "volume" else m["Source"],
             m["RW"],
         )
-        for m in info["Mounts"]
+        for m in mounts
     }
-    if len(info["Mounts"]) != len(expected) or actual != expected:
+    if len(mounts) != len(expected) or actual != expected:
         raise ValueError("Unexpected container mounts")
 
 
@@ -303,6 +306,16 @@ class Workspace:
                 env[f"GIT_AUTHOR_{key.upper()}"] = value
                 env[f"GIT_COMMITTER_{key.upper()}"] = value
         return env
+
+    def kept(self) -> bool:
+        """Whether a default-profile container is kept for this project."""
+        record = self.state / "launch.json"
+        return (
+            record.exists()
+            and json.loads(record.read_text()).get("profile") is False
+            and subprocess.run(["podman", "container", "exists", self.name]).returncode
+            == 0
+        )
 
     def reuse(self, launch: dict[str, Any]) -> bool:
         """Keep the saved container if this launch matches it, else remove it."""
@@ -429,6 +442,7 @@ class Workspace:
                 "--mount",
                 f"type=bind,src={self.project},dst={self.folder},bind-nonrecursive",
                 f"--workdir={self.folder}",
+                f"--mount=type=image,src={image},dst=/t3pod",
                 "--mount",
                 f"type=bind,src={bridge},dst=/egress,ro,bind-nonrecursive",
                 "-v",

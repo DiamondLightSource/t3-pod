@@ -93,6 +93,12 @@ def launch(
                 proc.wait()
 
 
+def stop(_signum: int, _frame: object) -> None:
+    for number in (signal.SIGHUP, signal.SIGTERM, signal.SIGINT):
+        signal.signal(number, signal.SIG_IGN)
+    raise SystemExit(129)
+
+
 def choose_devcontainer(project: Path, opts: argparse.Namespace) -> bool:
     """Offer the project's devcontainer unless a flag or --yes decides."""
     if opts.dedicated:
@@ -363,7 +369,7 @@ def main(args: Sequence[str] | None = None) -> int:
                     "--env",
                     f"T3_POD_PYPI={pypi}",
                     cid,
-                    "/usr/local/bin/verify-sandbox",
+                    *engine.VERIFY,
                 ]
             )
         allowed = parse_allowed(opts.allow)
@@ -377,6 +383,11 @@ def main(args: Sequence[str] | None = None) -> int:
             )
         if opts.strict:
             print("Strict: uid 1000, read-only system, no capabilities or apt")
+            if workspace.kept():
+                print(
+                    "WARNING: --strict removes this project's kept container and "
+                    "everything installed in it"
+                )
         else:
             print(
                 "Root in the container (your account) with six capabilities and a "
@@ -424,6 +435,9 @@ def main(args: Sequence[str] | None = None) -> int:
             "Start with agent write access? [y/N] "
         ).lower() not in ("y", "yes"):
             return 1
+        # A closed terminal or kill stops or removes the container as an exit.
+        for number in (signal.SIGHUP, signal.SIGTERM):
+            signal.signal(number, stop)
         return launch(
             workspace,
             allowed,

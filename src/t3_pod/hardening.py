@@ -85,6 +85,21 @@ def check(info: dict[str, Any], strict: bool, tmpfs: set[str]) -> bool:
     )
 
 
+def mounts(info: dict[str, Any]) -> list[dict[str, Any]]:
+    """The container's mounts. After a first start Podman 4.9 also lists an
+    image mount's overlay, in the container's own storage, as a bind mount at
+    the same destination: leave out exactly that."""
+    images = {m["Destination"] for m in info["Mounts"] if m["Type"] == "image"}
+    own = f"/overlay-containers/{info['Id']}/userdata/overlay/"
+    return [
+        m
+        for m in info["Mounts"]
+        if not (
+            m["Type"] == "bind" and m["Destination"] in images and own in m["Source"]
+        )
+    ]
+
+
 # Default profile, at each start: apt reaches the archives over HTTPS through
 # the CONNECT broker. Installed packages last as long as the container.
 APT_SETUP = r"""set -eu

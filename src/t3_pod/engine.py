@@ -7,6 +7,7 @@ relays to the host brokers, so every lifecycle hook already sees the proxy.
 
 import json
 import os
+import platform
 import shlex
 import subprocess
 import sys
@@ -20,10 +21,19 @@ RUN = ["run", "--sig-proxy=false", "-a", "STDOUT", "-a", "STDERR"]
 # Read-only queries, plus the host-side build and pull the user approved.
 PASSTHROUGH = ("-v", "version", "ps", "inspect", "events", "info", "build", "pull")
 # The t3-pod image's own loader runs its socat and curl in any glibc image.
+ARM = platform.machine() == "aarch64"
 LOADER = (
-    "/t3pod/lib64/ld-linux-x86-64.so.2",
+    "/t3pod/lib/ld-linux-aarch64.so.1" if ARM else "/t3pod/lib64/ld-linux-x86-64.so.2",
     "--library-path",
-    "/t3pod/usr/lib/x86_64-linux-gnu",
+    f"/t3pod/usr/lib/{'aarch64' if ARM else 'x86_64'}-linux-gnu",
+)
+# The image's checker and interpreter, read-only where the agent cannot
+# change them.
+VERIFY = (
+    *LOADER,
+    "/t3pod/usr/bin/python3",
+    "-I",
+    "/t3pod/usr/local/bin/verify-sandbox",
 )
 SOCAT = (*LOADER, "/t3pod/usr/bin/socat")
 RELAYS = ((8181, "/egress/proxy"), (8182, "/egress/github"))
@@ -62,17 +72,7 @@ def check(info: dict[str, Any], expected: dict[str, Any]) -> None:
         and "devcontainer.metadata" in labels
     ):
         raise ValueError("Unsafe devcontainer configuration")
-    # After a first start Podman 4.9 also lists an image mount's overlay in
-    # the container's own storage as a bind mount at the same destination.
-    images = {m["Destination"] for m in info["Mounts"] if m["Type"] == "image"}
-    own = f"/overlay-containers/{info['Id']}/userdata/overlay/"
-    mounts = [
-        m
-        for m in info["Mounts"]
-        if not (
-            m["Type"] == "bind" and m["Destination"] in images and own in m["Source"]
-        )
-    ]
+    mounts = hardening.mounts(info)
     allowed = {tuple(m) for m in expected["mounts"]}
     actual = {mount_key(m) for m in mounts}
     if len(mounts) != len(allowed) or actual != allowed:
