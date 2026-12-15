@@ -149,7 +149,12 @@ def test_profile_selection(tmp_path: Path):
     ):
 
         def run(*args: str):
-            assert cli.main(["shell", "--project", str(project), "-y", *args]) == 0
+            assert (
+                cli.main(
+                    ["shell", "--project", str(project), "-y", "--dedicated", *args]
+                )
+                == 0
+            )
             return launch.call_args.args[-2:]
 
         default = tmp_path / ".config/terminal-config"

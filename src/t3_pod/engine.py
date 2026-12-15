@@ -100,6 +100,23 @@ def bootstrap(cid: str) -> None:
     podman("exec", cid, "touch", *MARKERS)
 
 
+def exec_target(args: list[str]) -> str:
+    """Return the container of an exec using only the flags CLI 0.92 emits."""
+    i = 1
+    while i < len(args) and args[i] in ("-i", "-t", "-u", "-e", "-w"):
+        if args[i] in ("-u", "-e", "-w"):
+            i += 1
+            if i == len(args):
+                break
+            # keep-id root is a capability-free subuid, but never needed here.
+            if args[i - 1] == "-u" and args[i].split(":")[0] in ("root", "0"):
+                raise ValueError("Exec as root refused")
+        i += 1
+    if i >= len(args):
+        raise ValueError("Exec without a container")
+    return args[i]
+
+
 def guarded(folder: Path, args: list[str]) -> list[str]:
     """Return the Podman arguments to run, or raise to refuse the call."""
     if args[: len(RUN)] == RUN:
@@ -114,7 +131,7 @@ def guarded(folder: Path, args: list[str]) -> list[str]:
         return args
     if command == "exec":
         checked = folder / "checked"
-        if not checked.exists() or checked.read_text() not in args:
+        if not checked.exists() or exec_target(args) != checked.read_text():
             raise ValueError("Exec into an unvalidated container")
         started = folder / "relays"
         if not started.exists():

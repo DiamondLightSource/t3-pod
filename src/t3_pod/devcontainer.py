@@ -19,6 +19,7 @@ import ssl
 import subprocess
 import sys
 import tarfile
+import tempfile
 import urllib.request
 from collections.abc import Generator
 from dataclasses import dataclass, field
@@ -29,11 +30,13 @@ from typing import TYPE_CHECKING, Any, cast
 
 from . import engine
 from .runtime import (
+    HARDENING,
     IMAGE,
     STATE,
     Mount,
     extra_mounts,
     podman,
+    profile_path,
     provider_mounts,
     workspace_image,
 )
@@ -54,7 +57,9 @@ HOOKS = (
     "postCreateCommand",
     "postStartCommand",
 )
-SKILLS = "/t3pod/etc/codex/skills/verify-sandbox /t3pod/etc/codex/skills/gh-auth"
+# verify-sandbox checks the dedicated image only.
+SKILLS = "/t3pod/etc/codex/skills/gh-auth"
+LOGIN = "/user-terminal-config"
 
 
 def config_file(project: Path) -> Path | None:
@@ -87,10 +92,13 @@ def archive() -> bytes:
     if hashlib.sha256(data).hexdigest() != SHA256:
         raise ValueError(f"Invalid devcontainer CLI checksum. Remove {path}")
     if not cached:
-        CACHE.mkdir(mode=0o700, parents=True, exist_ok=True)
-        temp = path.with_suffix(".part")
-        temp.write_bytes(data)
-        temp.replace(path)
+        try:
+            CACHE.mkdir(mode=0o700, parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(dir=CACHE, delete=False) as temp:
+                temp.write(data)
+            Path(temp.name).replace(path)
+        except OSError as error:
+            raise ValueError(f"Cannot cache the devcontainer CLI: {error}") from None
     return data
 
 
@@ -156,6 +164,7 @@ def protected() -> list[Path]:
         Path(sys.executable),
         STATE,
         Path.home() / ".config/t3-pod",
+        profile_path(None),
     ]
     return [p.resolve() for p in paths]
 
@@ -175,6 +184,7 @@ class Plan:
         default_factory=list[tuple[str, str, str]]
     )
     dropped: list[str] = field(default_factory=list[str])
+    replaced: str | None = None
     folder: Path = Path()
     command: list[str] = field(default_factory=list[str])
 
@@ -221,8 +231,8 @@ class Plan:
         return (self.file.parent / str(name)).resolve() if name else None
 
     def fingerprint(self) -> str:
-        """Cover the resolved configuration and the files the host build reads."""
-        digest = hashlib.sha256(json.dumps(self.config, sort_keys=True).encode())
+        """Cover the input files, not host values such as ${localEnv:DISPLAY}."""
+        digest = hashlib.sha256()
         files = sorted(p for p in self.file.parent.rglob("*") if p.is_file())
         if dockerfile := self.dockerfile():
             files.append(dockerfile)
@@ -235,6 +245,11 @@ class Plan:
         print(f"Project devcontainer: {str(self.file)!r}")
         note = "" if source == self.project else " (includes every sibling folder)"
         print(f"Writable workspace {str(source)!r} -> {target!r}{note}")
+        if self.replaced:
+            print(
+                f"The project's {self.replaced} mount of your terminal-config is "
+                "replaced by t3-pod's provider profile mounts."
+            )
         for source, target, writable in self.binds:
             access = "read/write" if writable else "read-only"
             print(f"Project mount {str(source)!r} -> {target!r} ({access})")
@@ -257,6 +272,11 @@ class Plan:
         previous = record.read_text() if record.exists() else ""
         if previous == digest:
             return
+        if previous and yes:
+            raise ValueError(
+                f"{self.file} or its build inputs changed since you approved them. "
+                "Launch without --yes to review the changes."
+            )
         status = "Changed" if previous else "New"
         print(f"{status} devcontainer. These run ON THIS HOST with network access:")
         if "initializeCommand" in self.config:
@@ -267,11 +287,31 @@ class Plan:
         features: dict[str, Any] = self.config.get("features") or {}
         for feature in features:
             print(f"  Feature {feature}")
+        if self.workspace[0] != self.project:
+            print(
+                f"The agent can write every folder in {str(self.workspace[0])!r}, "
+                "including other projects' .git/hooks, .devcontainer and .claude "
+                "settings, which run on this host outside t3-pod."
+            )
         if not yes and input(
             "Approve this devcontainer's host commands and build? [y/N] "
         ).lower() not in ("y", "yes"):
             raise ValueError("Devcontainer not approved")
         record.write_text(digest)
+
+    def provider_binds(
+        self, profile: Path | None, env_file: Path | None
+    ) -> list[Mount]:
+        """In the home, and where the project expected its terminal-config."""
+        binds: list[Mount] = []
+        for source, target, writable in provider_mounts(
+            profile, self.workspace[0], env_file
+        ):
+            name = target.rsplit("/", 1)[1]
+            binds.append((source, f"{HOME}/{name}", writable))
+            if self.replaced:
+                binds.append((source, f"{self.replaced}/{name}", writable))
+        return binds
 
     def override(self, run: list[str]) -> dict[str, Any]:
         config = dict(self.config)
@@ -338,11 +378,7 @@ class Plan:
     ) -> Generator[str]:
         image = workspace_image(IMAGE)
         binds = extra_mounts(mounts, self.workspace[0], profile, env_file)
-        for source, target, writable in provider_mounts(
-            profile, self.workspace[0], env_file
-        ):
-            name = target.rsplit("/", 1)[1]
-            binds.append((source, f"{HOME}/{name}", writable))
+        binds.extend(self.provider_binds(profile, env_file))
         # Rootless crun cannot stat files below the 0700 state directory on NFS.
         policy = bridge / "policy.json"
         settings = json.loads((Path(__file__).parent / "image/policy.json").read_text())
@@ -353,26 +389,13 @@ class Plan:
         volume = workspace.name + "-devcontainer-threads"
         run = [
             f"--name={self.name}",
-            "--network=none",
-            "--cap-drop=all",
-            "--security-opt=no-new-privileges",
-            "--security-opt=label=disable",
-            "--ipc=private",
-            "--http-proxy=false",
-            "--pull=never",
-            "--userns=keep-id:uid=1000,gid=1000",
-            "--user=1000:1000",
-            "--read-only",
+            *HARDENING,
             f"--tmpfs={HOME}:rw,mode=700,U",
             "--tmpfs=/var/devcontainer:rw,mode=755,U",
             f"--mount=type=image,src={image},dst=/t3pod",
             f"--mount=type=bind,src={bridge},dst=/egress,ro,bind-nonrecursive",
             f"--mount=type=bind,src={policy},dst=/etc/t3code/policy.json,ro",
             f"--mount=type=volume,src={volume},dst={HOME}/.t3",
-            "-e",
-            "HTTPS_PROXY=http://127.0.0.1:8181",
-            "-e",
-            "https_proxy=http://127.0.0.1:8181",
         ]
         for source, target, writable in binds:
             mode = "rw" if writable else "ro"
@@ -416,23 +439,31 @@ class Plan:
                     start_new_session=True,
                 )
             try:
-                podman(
-                    "exec",
-                    cid,
-                    *engine.LOADER,
-                    "/t3pod/usr/bin/curl",
-                    "-fs",
-                    "--retry",
-                    "30",
-                    "--retry-connrefused",
-                    "--retry-delay",
-                    "1",
-                    "--max-time",
-                    "4",
-                    "-o",
-                    "/dev/null",
-                    "http://127.0.0.1:3773/",
+                ready = subprocess.run(
+                    [
+                        "podman",
+                        "exec",
+                        cid,
+                        *engine.LOADER,
+                        "/t3pod/usr/bin/curl",
+                        "-fs",
+                        "--retry",
+                        "30",
+                        "--retry-connrefused",
+                        "--retry-delay",
+                        "1",
+                        "--max-time",
+                        "4",
+                        "-o",
+                        "/dev/null",
+                        "http://127.0.0.1:3773/",
+                    ],
+                    stdin=subprocess.DEVNULL,
                 )
+                if ready.returncode:
+                    raise ValueError(
+                        f"T3 did not start. See {workspace.state / 't3.log'}"
+                    )
                 yield cid
             finally:
                 with contextlib.suppress(ProcessLookupError):
@@ -445,17 +476,17 @@ class Plan:
 
 def plan(workspace: "Workspace") -> Plan:
     """Resolve the project's configuration through the pinned CLI."""
+    folder = workspace.state / "devcontainer"
     with (workspace.state / "lock").open("w") as lock:
-        # The wrapper folder below belongs to a running session.
+        # The wrapper folder belongs to a running session.
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise ValueError("Session running. Use window, verify or stop.") from None
-    folder = workspace.state / "devcontainer"
-    shutil.rmtree(folder, ignore_errors=True)
-    folder.mkdir(mode=0o700)
-    command = cli(folder)
-    engine.script(folder)
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir(mode=0o700)
+        command = cli(folder)
+        engine.script(folder)
     project = workspace.project
     result = subprocess.run(
         [
@@ -502,9 +533,14 @@ def plan(workspace: "Workspace") -> Plan:
         command=command,
     )
     declared: list[Any] = config.get("mounts") or []
+    login = profile_path(None)
     for value in declared:
         source, target, writable = parse_mount(value)
-        if source.is_absolute():
+        if source == login:
+            # The whole folder would expose host Claude Code settings and
+            # defeat --isolated and --config-profile.
+            result_plan.replaced = target
+        elif source.is_absolute():
             result_plan.binds.append((source, target, writable))
         else:
             # Shared caches also serve unsandboxed VS Code containers.

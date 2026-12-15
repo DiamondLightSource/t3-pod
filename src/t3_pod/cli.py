@@ -106,15 +106,12 @@ def choose_devcontainer(project: Path, opts: argparse.Namespace) -> bool:
         if opts.devcontainer:
             raise ValueError(f"Missing {project / devcontainer.CONFIG}")
         return False
-    if opts.devcontainer:
+    if opts.devcontainer or opts.yes:
         return True
-    if opts.yes:
-        print("Using the dedicated image. Add --devcontainer to use the project's.")
-        return False
     return input(
         "\n\nThis project has a devcontainer. Launch it with t3-pod hardening "
-        "instead of the dedicated image? [y/N] "
-    ).lower() in ("y", "yes")
+        "instead of the dedicated image? [Y/n] "
+    ).lower() in ("", "y", "yes")
 
 
 def mount_path(value: str) -> Path:
@@ -203,7 +200,7 @@ def main(args: Sequence[str] | None = None) -> int:
             "-y",
             "--yes",
             action="store_true",
-            help="approve prompts; alone it keeps the dedicated image",
+            help="approve prompts, including a devcontainer's unchanged host code",
         )
         parser.add_argument(
             "--no-gh-auth",
@@ -372,7 +369,6 @@ def main(args: Sequence[str] | None = None) -> int:
         if choose_devcontainer(workspace.project, opts):
             workspace.devcontainer = devcontainer.plan(workspace)
             workspace.devcontainer.summary()
-            workspace.devcontainer.approve(opts.yes)
         else:
             print(
                 f"Writable project including Git metadata: {str(workspace.project)!r}"
@@ -399,7 +395,9 @@ def main(args: Sequence[str] | None = None) -> int:
             for paths, writable in ((opts.mount, False), (opts.mount_rw, True))
             for path in paths
         )
-        binds = extra_mounts(requests, workspace.project, profile, env_file)
+        dev = workspace.devcontainer
+        writable = dev.workspace[0] if dev else workspace.project
+        binds = extra_mounts(requests, writable, profile, env_file)
         for source, target, writable in binds:
             access = "read/write" if writable else "read-only"
             print(f"Mount {str(source)!r} -> {target!r} ({access})")
@@ -409,6 +407,8 @@ def main(args: Sequence[str] | None = None) -> int:
         )
         if auto_auth:
             print("GitHub reads will use the readonly profile if available.")
+        if dev:
+            dev.approve(opts.yes)
         if not opts.yes and input(
             "Start with agent write access? [y/N] "
         ).lower() not in ("y", "yes"):

@@ -431,20 +431,19 @@ def options(**values: Any) -> Any:
     return type("Options", (), {**defaults, **values})()
 
 
-def test_offer_devcontainer(project: Path, capsys: pytest.CaptureFixture[str]):
-    with patch("builtins.input", return_value="y") as ask:
+def test_offer_devcontainer(project: Path):
+    with patch("builtins.input", return_value="") as ask:
         assert cli.choose_devcontainer(project, options())
     prompt = ask.call_args.args[0]
-    assert prompt.startswith("\n\n") and prompt.endswith("[y/N] ")
+    assert prompt.startswith("\n\n") and prompt.endswith("[Y/n] ")
     with patch("builtins.input", return_value="n"):
         assert not cli.choose_devcontainer(project, options())
     with patch("builtins.input") as ask:
         assert cli.choose_devcontainer(project, options(devcontainer=True))
-        assert not cli.choose_devcontainer(project, options(dedicated=True))
-        assert not cli.choose_devcontainer(project, options(yes=True))
+        assert cli.choose_devcontainer(project, options(yes=True))
+        assert not cli.choose_devcontainer(project, options(dedicated=True, yes=True))
         assert not cli.choose_devcontainer(project.parent, options())
     ask.assert_not_called()
-    assert "--devcontainer" in capsys.readouterr().out
     with pytest.raises(ValueError, match="Missing"):
         cli.choose_devcontainer(project.parent, options(devcontainer=True))
 
@@ -487,3 +486,198 @@ def test_plan_refuses_while_session_runs(project: Path):
         fcntl.flock(lock, fcntl.LOCK_EX)
         with pytest.raises(ValueError, match="Session running"):
             devcontainer.plan(workspace)
+
+
+def test_terminal_config_mount_is_replaced(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+):
+    login = project.parent.parent / "config"
+    monkeypatch.setattr(devcontainer, "profile_path", MagicMock(return_value=login))
+    data = configuration(project)
+    data["configuration"]["mounts"][0]["source"] = str(login)
+    _, plan = make_plan(project, data)
+    assert plan.replaced == "/user-terminal-config"
+    assert all(target != "/user-terminal-config" for _, target, _ in plan.binds)
+    login.mkdir()
+    env = login / ".env"
+    env.write_text("A=1")
+    binds = plan.provider_binds(login, env)
+    assert (env, f"{HOME}/.env", False) in binds
+    assert (env, "/user-terminal-config/.env", False) in binds
+    assert (login / ".claude", f"{HOME}/.claude", True) in binds
+    assert (login / ".claude", "/user-terminal-config/.claude", True) in binds
+    assert plan.provider_binds(None, None) == []
+    assert login.resolve() in devcontainer.protected()
+
+
+def test_fingerprint_ignores_resolved_host_values(project: Path):
+    _, plan = make_plan(project)
+    before = plan.fingerprint()
+    plan.config["remoteEnv"] = {"DISPLAY": ":99"}
+    assert plan.fingerprint() == before
+    (project / ".devcontainer/devcontainer.json").write_text('{"x": 1}')
+    assert plan.fingerprint() != before
+
+
+def test_yes_refuses_changed_inputs(project: Path):
+    _, plan = make_plan(project)
+    plan.approve(True)
+    record = plan.state / "devcontainer-approval"
+    approved = record.read_text()
+    (project / "Dockerfile").write_text("FROM other\n")
+    with pytest.raises(ValueError, match="without --yes"):
+        plan.approve(True)
+    assert record.read_text() == approved
+
+
+def test_parent_mount_warning(project: Path, capsys: pytest.CaptureFixture[str]):
+    _, plan = make_plan(project)
+    plan.approve(True)
+    assert ".git/hooks" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [
+        ["--privileged"],
+        ["--cap-add", "ALL"],
+        ["--security-opt", "label=type:spc_t"],
+        ["--device", "/dev/fuse"],
+        ["-u", "root"],
+        ["-u", "0:0"],
+        ["--user", "ubuntu"],
+    ],
+)
+def test_exec_flags_refused(folder: Path, flags: list[str]):
+    cid = "c" * 64
+    (folder / "checked").write_text(cid)
+    (folder / "relays").touch()
+    with pytest.raises(ValueError):
+        engine.guarded(folder, ["exec", "-i", *flags, cid, "/bin/sh"])
+
+
+def test_exec_flags_from_cli_allowed(folder: Path):
+    cid = "c" * 64
+    (folder / "checked").write_text(cid)
+    (folder / "relays").touch()
+    args = ["exec", "-i", "-t", "-u", "ubuntu", "-e", "A=b c", "-w", "/w", cid, "sh"]
+    assert engine.guarded(folder, args) == args
+
+
+def test_extra_mount_inside_parent_refused_before_approval(
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+):
+    sibling = project.parent / "sibling"
+    sibling.mkdir()
+    workspace, plan = make_plan(project)
+    monkeypatch.setattr(cli, "Workspace", MagicMock(return_value=workspace))
+    monkeypatch.setattr(devcontainer, "plan", MagicMock(return_value=plan))
+    store = {k: str(project.parent.parent / k) for k in ("graphRoot", "runRoot")}
+    store["volumePath"] = str(project.parent.parent / "volumes")
+    monkeypatch.setattr(runtime, "podman", MagicMock(return_value=json.dumps(store)))
+    with (
+        patch.object(cli, "podman", return_value="true"),
+        patch.object(plan, "approve") as approve,
+    ):
+        status = cli.main(
+            ["shell", "--devcontainer", "--isolated", "--mount", str(sibling)]
+        )
+    assert status == 1
+    approve.assert_not_called()
+    assert "overlapping mount" in capsys.readouterr().err
+
+
+def outcome(cid: str) -> str:
+    return "log line\n" + json.dumps({"outcome": "success", "containerId": cid})
+
+
+def test_up_requires_the_validated_container(project: Path):
+    _, plan = make_plan(project)
+    cid = "c" * 64
+    (plan.folder / "checked").write_text(cid)
+    ok = subprocess.CompletedProcess([], 0, outcome(cid))
+    with patch.object(subprocess, "run", return_value=ok) as run:
+        assert plan.up() == cid
+    assert run.call_args.kwargs["stdout"] == subprocess.PIPE
+    assert "stderr" not in run.call_args.kwargs
+    other = subprocess.CompletedProcess([], 0, outcome("d" * 64))
+    with (
+        patch.object(subprocess, "run", return_value=other),
+        pytest.raises(ValueError, match="failed"),
+    ):
+        plan.up()
+    (plan.folder / "refusal").write_text("Unsafe devcontainer configuration")
+    with (
+        patch.object(subprocess, "run", return_value=ok),
+        pytest.raises(ValueError, match="Unsafe"),
+    ):
+        plan.up()
+
+
+@pytest.mark.parametrize("error", [ValueError("boom"), KeyboardInterrupt()])
+def test_container_removed_on_failure(project: Path, error: BaseException):
+    workspace, plan = make_plan(project)
+    (project.parent / "bridge").mkdir()
+    removed: list[str] = []
+    with (
+        patch.object(devcontainer, "workspace_image", return_value="imageid"),
+        patch.object(plan, "remove", side_effect=lambda: removed.append("rm")),
+        patch.object(plan, "up", side_effect=error),
+        pytest.raises(type(error)),
+    ):
+        with plan.container(workspace, project.parent / "bridge", None, None, ()):
+            pass
+    assert removed == ["rm", "rm"]
+    assert not workspace.record.exists()
+
+
+def test_container_lifecycle(project: Path):
+    workspace, plan = make_plan(project)
+    bridge = project.parent / "bridge"
+    bridge.mkdir()
+    cid = "c" * 64
+    events: list[str] = []
+    t3 = MagicMock(pid=12345)
+    with (
+        patch.object(devcontainer, "workspace_image", return_value="imageid"),
+        patch.object(plan, "remove", side_effect=lambda: events.append("rm")),
+        patch.object(plan, "up", side_effect=lambda: events.append("up") or cid),
+        patch.object(subprocess, "Popen", return_value=t3) as popen,
+        patch.object(
+            subprocess, "run", return_value=subprocess.CompletedProcess([], 0)
+        ),
+        patch.object(devcontainer.os, "killpg") as kill,
+    ):
+        with plan.container(workspace, bridge, None, None, ()) as running:
+            assert running == cid
+            assert workspace.record.read_text() == cid
+            events.append("session")
+    assert events == ["rm", "up", "session", "rm"]
+    kill.assert_called_once()
+    start = popen.call_args.args[0][-1]
+    assert "gh-auth" in start and "verify-sandbox" not in start
+    override = json.loads((plan.folder / "override.json").read_text())
+    assert set(runtime.HARDENING) <= set(override["runArgs"])
+    expected = json.loads((plan.folder / "expected.json").read_text())
+    assert ["/t3pod", "image", "imageid", False] in expected["mounts"]
+
+
+def test_t3_failure_points_at_log(project: Path):
+    workspace, plan = make_plan(project)
+    bridge = project.parent / "bridge"
+    bridge.mkdir()
+    with (
+        patch.object(devcontainer, "workspace_image", return_value="imageid"),
+        patch.object(plan, "remove"),
+        patch.object(plan, "up", return_value="c" * 64),
+        patch.object(subprocess, "Popen", return_value=MagicMock(pid=1)),
+        patch.object(
+            subprocess, "run", return_value=subprocess.CompletedProcess([], 7)
+        ),
+        patch.object(devcontainer.os, "killpg"),
+        pytest.raises(ValueError, match="t3.log"),
+    ):
+        with plan.container(workspace, bridge, None, None, ()):
+            pass

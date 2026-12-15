@@ -30,6 +30,25 @@ REGISTRY = "ghcr.io/diamondlightsource/t3-pod"
 VERSION_LABEL = "org.opencontainers.image.version"
 ARCHIVES = frozenset({"archive.ubuntu.com", "security.ubuntu.com"})
 STATE = Path.home() / ".local/share/t3-pod"
+# Shared by the dedicated image and devcontainers. validate() and
+# engine.check() expect exactly this.
+HARDENING = (
+    "--pull=never",
+    "--network=none",
+    "--userns=keep-id:uid=1000,gid=1000",
+    "--user=1000:1000",
+    "--ipc=private",
+    "--cap-drop=all",
+    "--security-opt=no-new-privileges",
+    # SELinux denies container_t connecting to the host broker sockets.
+    "--security-opt=label=disable",
+    "--read-only",
+    "--http-proxy=false",
+    "-e",
+    "HTTPS_PROXY=http://127.0.0.1:8181",
+    "-e",
+    "https_proxy=http://127.0.0.1:8181",
+)
 
 
 def podman(*args: str) -> str:
@@ -404,21 +423,11 @@ class Workspace:
             )
         cid = podman(
             "create",
-            "--pull=never",
             "--name",
             self.name,
-            "--network=none",
-            "--userns=keep-id:uid=1000,gid=1000",
-            "--user=1000:1000",
+            *HARDENING,
             "-e",
             "HOME=/root",
-            "--ipc=private",
-            "--cap-drop=all",
-            "--security-opt=no-new-privileges",
-            # SELinux denies container_t connecting to the host broker sockets.
-            "--security-opt=label=disable",
-            "--read-only",
-            "--http-proxy=false",
             "--tmpfs",
             "/root:rw,mode=700,U,notmpcopyup",
             "--log-driver=k8s-file",
@@ -428,10 +437,6 @@ class Workspace:
             f"type=bind,src={bridge},dst=/egress,ro,bind-nonrecursive",
             "-v",
             f"{self.volume}:/root/.t3",
-            "-e",
-            "HTTPS_PROXY=http://127.0.0.1:8181",
-            "-e",
-            "https_proxy=http://127.0.0.1:8181",
             "-e",
             f"T3_POD_SENTINEL={sentinel}",
             "-e",
