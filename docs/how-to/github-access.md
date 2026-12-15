@@ -38,6 +38,14 @@ you choose sharing again. To disable sharing, add it again and press Enter
 at the prompt. `--saved` lists names. `t3-pod gh-auth --delete NAME` deletes
 a local entry. Revoke the PAT separately on GitHub to invalidate copies.
 
+The shared `gh-auth` keyring entry remains a bare PAT. Older launchers
+may only accept fine-grained PATs. t3-pod stores consent separately as a
+secret digest tied to that exact PAT. Replacing it externally with a different
+PAT disables sharing. Restoring the original PAT externally can restore
+sharing too. Use the current launcher to rotate or delete it so consent is
+cleared first. If the keyring refuses to clear consent, the change stops
+and the previous grant may still work.
+
 ## Startup grants
 
 When HTTPS allows GitHub and the host has `readonly`, each new session
@@ -199,6 +207,9 @@ To use this fallback, clear any saved GitHub token in T3 Settings under
 Source control & issues and remove both environment overrides from the
 pod's environment file. Start a fresh session with the updated image.
 Try opening issues and PRs in an isolated project with the grant active.
+T3 Settings may still report GitHub CLI unavailable. Its `gh --version`
+and `gh auth status --json hosts` probes are unsupported and independent
+of the token lookup for issues and PRs.
 
 On the host, `t3-pod gh-auth --remove readonly` stops future lookups for
 that session. Use `t3-pod gh-auth readonly` to grant it again. T3 may cache

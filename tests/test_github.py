@@ -1,6 +1,7 @@
 """Exercise the real Unix listener without credentials or GitHub writes."""
 
 import argparse
+import hashlib
 import http.client
 import io
 import json
@@ -825,7 +826,7 @@ def test_share_prompt(
         github.add_profile("readonly")
         assert conn.return_value.request.call_args.args == ("GET", "/user")
         response.getheader.assert_called_once_with("X-OAuth-Scopes")
-        store.assert_called_once_with("put", "readonly", github.SHARED + token)
+        store.assert_called_once_with("put-shared", "readonly", token)
         github.add_profile("readonly")
         store.assert_called_with("put", "readonly", token)
         response.status = 401
@@ -868,11 +869,12 @@ def test_shared_lookup(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
     ):
         github.grant(folder, ["edit", "readonly"])
         capsys.readouterr()
-        lookup()  # Legacy broker-only PAT.
-        store.return_value = github.SHARED + token
+        store.side_effect = ValueError("Token sharing disabled")
+        lookup()
+        store.side_effect = None
         assert server.authorization("readonly", False) == "Bearer " + token
         cached = lookup(True)
-        store.assert_called_with("get", "readonly")
+        store.assert_called_with("get-shared", "readonly")
         with patch.object(sys, "argv", ["gh", "auth", "token", "--hostname", "other"]):
             lookup()
         with patch.object(sys, "argv", ["gh-auth", "edit", "gh", *sys.argv[1:]]):
@@ -886,12 +888,15 @@ def test_shared_lookup(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
         policy.update("remove", ["api.github.com"])
         lookup()
         policy.update("reset", [])
-        store.return_value = "ghp_replacement"
+
+        def block_api(*args: str):
+            policy.update("remove", ["api.github.com"])
+            return token
+
+        store.side_effect = block_api
         lookup()
-        store.side_effect = ValueError("deleted")
-        lookup()
+        policy.update("reset", [])
         store.side_effect = None
-        store.return_value = github.SHARED + token
         lookup(True)
         grant = folder / "readonly.grant"
         grant.unlink()
@@ -901,7 +906,95 @@ def test_shared_lookup(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
 
         def withdraw(*args: str):
             grant.unlink()
-            return github.SHARED + token
+            return token
 
         store.side_effect = withdraw
         lookup()
+
+
+def test_sharing_consent(capsys: pytest.CaptureFixture[str]):
+    from t3_pod import _keyring
+
+    token = "github_pat_fixture"
+    digest = hashlib.sha256(token.encode()).hexdigest()
+    secret = MagicMock()
+    pat, consent = "local.gh-auth.Token", "local.t3-pod.ReadonlySharing"
+    entries: dict[str, str] = {pat: token}
+
+    def store(
+        schema: str,
+        attrs: dict[str, str],
+        _: object,
+        label: str,
+        value: str,
+        cancel: object,
+    ):
+        assert digest not in str(attrs) + label
+        entries[schema] = value
+        return True
+
+    def schema_name(name: str, *_: object):
+        return name
+
+    def lookup(schema: str, *_: object):
+        return entries.get(schema)
+
+    def clear(schema: str, *_: object):
+        return bool(entries.pop(schema, None))
+
+    def search(schema: str, *_: object) -> list[str]:
+        return [schema] if schema in entries else []
+
+    secret.Schema.new.side_effect = schema_name
+    secret.password_store_sync.side_effect = store
+    secret.password_lookup_sync.side_effect = lookup
+    secret.password_clear_sync.side_effect = clear
+    secret.password_search_sync.side_effect = search
+
+    def run(action: str, value: str = "", profile: str = "readonly"):
+        with (
+            patch.object(_keyring, "import_module", return_value=secret),
+            patch.object(sys, "argv", ["bridge", action, profile]),
+            patch.object(sys, "stdin", io.StringIO(value)),
+        ):
+            _keyring.main()
+
+    run("get")
+    secret.Schema.new.assert_called_once()
+    assert capsys.readouterr().out == token
+    with pytest.raises(SystemExit, match="disabled"):
+        run("get-shared")
+    with pytest.raises(SystemExit, match="Only readonly"):
+        run("get-shared", profile="edit")
+    run("put-shared", token)
+    assert entries == {pat: token, consent: digest}
+    assert capsys.readouterr().out == ""
+    run("get-shared")
+    assert capsys.readouterr().out == token
+    entries[pat] = "ghp_external"
+    with pytest.raises(SystemExit, match="disabled"):
+        run("get-shared")
+    run("put-shared", token)
+    run("put", token)
+    assert entries == {pat: token}
+    run("put-shared", token)
+    run("delete")
+    assert not entries
+    run("put", token)
+    with pytest.raises(SystemExit, match="disabled"):
+        run("get-shared")
+    run("put-shared", token)
+    with patch.object(secret, "password_clear_sync", return_value=False):
+        with pytest.raises(SystemExit, match="clear previous"):
+            run("put", "ghp_replacement")
+        assert entries[pat] == token
+    with patch.object(secret, "password_store_sync", return_value=False):
+        with pytest.raises(SystemExit, match="save GitHub"):
+            run("put-shared", "ghp_replacement")
+        assert entries == {pat: token}
+    with patch.object(secret, "password_store_sync", side_effect=[True, False]):
+        with pytest.raises(SystemExit, match="enable sharing"):
+            run("put-shared", token)
+        with pytest.raises(SystemExit, match="disabled"):
+            run("get-shared")
+    assert capsys.readouterr() == ("", "")

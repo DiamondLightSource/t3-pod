@@ -55,9 +55,6 @@ def keyring(action: str, profile: str = "", token: str = "") -> str:
     return result.stdout
 
 
-# Keep consent and secret in one atomic keyring value. Legacy bare PATs
-# and replacements from other tools are always broker-only.
-SHARED = "t3-pod:shared:"
 FINE_GRAINED = r"github_pat_[a-zA-Z0-9_]+"
 
 
@@ -69,11 +66,7 @@ def valid_pat(profile: str, token: str) -> bool:
 
 
 def credential(profile: str, *, shared: bool = False) -> str:
-    value = keyring("get", profile)
-    if profile == "readonly" and value.startswith(SHARED):
-        value = value.removeprefix(SHARED)
-    elif shared:
-        raise ValueError("Token sharing disabled")
+    value = keyring("get-shared" if shared else "get", profile)
     if not valid_pat(profile, value):
         raise ValueError("No valid GitHub PAT available")
     return value
@@ -132,9 +125,8 @@ def add_profile(profile: str):
         if response.status != 200:
             raise ValueError(f"GitHub returned HTTP {response.status}. Nothing saved.")
         scopes = response.getheader("X-OAuth-Scopes")
-    if profile == "readonly" and confirm_sharing(token, scopes):
-        token = SHARED + token
-    keyring("put", profile, token)
+    share = profile == "readonly" and confirm_sharing(token, scopes)
+    keyring("put-shared" if share else "put", profile, token)
     print(f"Saved {profile} in the desktop keyring.")
 
 

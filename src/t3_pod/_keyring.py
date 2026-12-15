@@ -1,5 +1,6 @@
 """Host-only Secret Service bridge run under the distro's isolated Python."""
 
+import hashlib
 import sys
 from importlib import import_module
 from typing import Any
@@ -20,27 +21,63 @@ def main() -> None:
     )
     action, profile = sys.argv[1:]
     attrs = {"host": "github.com", "profile": profile}
+    if action in ("get-shared", "put-shared") and profile != "readonly":
+        sys.exit("Only readonly can be shared")
+    if action in ("put", "put-shared") and sys.stdin.isatty():
+        sys.exit("Invalid keyring request")
+
+    def consent_schema() -> Any:
+        return secret.Schema.new(
+            "local.t3-pod.ReadonlySharing",
+            secret.SchemaFlags.NONE,
+            {"destination": secret.SchemaAttributeType.STRING},
+        )
+
+    destination = {"destination": "github.com"}
+    if profile == "readonly" and action in ("put", "put-shared", "delete"):
+        # Clear first, even for same-token opt-out. A false return can
+        # mean absent or locked. Refuse to proceed if any entry remains.
+        consent = consent_schema()
+        secret.password_clear_sync(consent, destination, None)
+        if secret.password_search_sync(
+            consent, destination, secret.SearchFlags.ALL, None
+        ):
+            sys.exit("Could not clear previous sharing consent")
     if action == "status":
         items = secret.password_search_sync(
             schema, {"host": "github.com"}, secret.SearchFlags.ALL, None
         )
         for name in sorted({item.get_attributes()["profile"] for item in items}):
             print(name)
-    elif action == "get" and not sys.stdout.isatty():
+    elif action in ("get", "get-shared") and not sys.stdout.isatty():
         token = secret.password_lookup_sync(schema, attrs, None)
         if not token:
             sys.exit("No accessible GitHub profile")
+        if action == "get-shared":
+            saved = secret.password_lookup_sync(consent_schema(), destination, None)
+            if saved != hashlib.sha256(token.encode()).hexdigest():
+                sys.exit("Token sharing disabled")
         sys.stdout.write(token)
-    elif action == "put" and not sys.stdin.isatty():
+    elif action in ("put", "put-shared"):
+        token = sys.stdin.read()
         if not secret.password_store_sync(
             schema,
             attrs,
             secret.COLLECTION_DEFAULT,
             "gh-auth: " + profile,
-            sys.stdin.read(),
+            token,
             None,
         ):
             sys.exit("Could not save GitHub profile")
+        if action == "put-shared" and not secret.password_store_sync(
+            consent_schema(),
+            destination,
+            secret.COLLECTION_DEFAULT,
+            "t3-pod: share readonly with workspaces",
+            hashlib.sha256(token.encode()).hexdigest(),
+            None,
+        ):
+            sys.exit("Saved GitHub profile but could not enable sharing")
     elif action == "delete":
         if not secret.password_clear_sync(schema, attrs, None):
             sys.exit("No unlocked GitHub profile with that name")
