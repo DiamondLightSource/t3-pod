@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any
 from . import __version__, hardening, relay
 from .control import Control, address
 from .github import GitHub
-from .proxy import Broker, Policy
+from .proxy import Broker, Policy, destination
 
 if TYPE_CHECKING:
     from .devcontainer import Plan
@@ -400,6 +400,34 @@ class Workspace:
             (self.state / "options.json").unlink(missing_ok=True)
 
     @contextlib.contextmanager
+    def verification(
+        self, bridge: Path, policy: Policy, profile: Path | None, env_file: Path | None
+    ):
+        """Refresh expectations on the read-only bridge even on container reuse."""
+        plan = self.devcontainer
+        scratch = plan.folder_in_pod if plan else self.folder
+        if plan and not plan.workspace[2]:
+            # workspaceFolder may be the read-only parent of the project.
+            scratch = next(
+                dst for src, dst, rw in plan.binds if src == self.project and rw
+            )
+        sentinel = self.state / "host-only"
+        sentinel.touch()
+        settings = {
+            "strict": self.strict,
+            "home": plan.home if plan else "/root",
+            "shared": profile is not None,
+            "env": env_file is not None,
+            "sentinel": str(sentinel),
+            "devcontainer": plan is not None,
+            "workspace": scratch,
+            "pypi": "allow" if destination("pypi.org:443", policy.launch) else "deny",
+        }
+        with grant_directory(bridge):
+            (bridge / "verify.json").write_text(json.dumps(settings))
+            yield
+
+    @contextlib.contextmanager
     def session(
         self,
         allowed: set[str] | None = None,
@@ -423,7 +451,7 @@ class Workspace:
             shutil.rmtree(bridge, ignore_errors=True)
             policy = Policy(allowed)
             with (
-                grant_directory(bridge),
+                self.verification(bridge, policy, profile, env_file),
                 Broker(bridge / "proxy", policy) as broker,
                 serving(broker),
                 (
@@ -453,8 +481,6 @@ class Workspace:
         mounts: tuple[tuple[Path, bool], ...],
     ):
         image = workspace_image()
-        sentinel = self.state / "host-only"
-        sentinel.touch()
         binds = extra_mounts(mounts, self.project, profile, env_file)
         binds.extend(provider_mounts(profile, self.project, env_file))
         extra = hardening.run_args(self.strict)
@@ -493,13 +519,9 @@ class Workspace:
                 "-v",
                 f"{self.volume}:/root/.t3",
                 "-e",
-                f"T3_POD_SENTINEL={sentinel}",
-                "-e",
                 f"T3_POD_SHARED={int(profile is not None)}",
                 "-e",
                 f"T3_POD_ENV={int(env_file is not None)}",
-                "-e",
-                f"T3_POD_STRICT={int(self.strict)}",
                 *extra,
                 image,
             )

@@ -1,7 +1,8 @@
 #!/usr/bin/python3 -I
-"""Read-only image battery for the dedicated Podman workspace."""
+"""Read-only image battery for the current Podman workspace."""
 
 import errno
+import json
 import os
 import socket
 import subprocess
@@ -83,6 +84,24 @@ def redirect():
         return result.stdout == b"403"
 
 
+try:
+    launch = json.loads(Path("/egress/verify.json").read_text())
+    strict = launch["strict"]
+    shared = launch["shared"]
+    home = launch["home"]
+    devcontainer = launch["devcontainer"]
+    workspace = launch["workspace"]
+    sentinel = launch["sentinel"]
+    env = launch["env"]
+    pypi = os.getenv("T3_POD_PYPI", launch["pypi"])
+    if pypi not in ("allow", "deny"):
+        raise ValueError
+except (OSError, ValueError, KeyError, TypeError):
+    sys.exit(
+        "INCOMPLETE: launch settings unavailable. Restart with a matching t3-pod image."
+    )
+
+nested = os.getenv("CODEX_SANDBOX_NETWORK_DISABLED") == "1"
 status = dict(
     line.split(":", 1)
     for line in Path("/proc/self/status").read_text().splitlines()
@@ -90,15 +109,22 @@ status = dict(
 )
 # The default profile runs as root with CHOWN DAC_OVERRIDE FOWNER SETGID
 # SETUID SETFCAP; --strict as uid 1000 with none.
-strict = os.getenv("T3_POD_STRICT") == "1"
-caps = 0 if strict else 0x800000CB
+caps = 0 if strict or nested else 0x800000CB
 uid = 1000 if strict else 0
 check(f"workspace user {uid}", lambda: os.getuid() == os.getgid() == uid)
 check(f"effective capabilities {caps:#x}", lambda: int(status["CapEff"], 16) == caps)
 check(f"bounding capabilities {caps:#x}", lambda: int(status["CapBnd"], 16) == caps)
 check("no new privileges", lambda: int(status["NoNewPrivs"]) == 1)
 check("seccomp filtering", lambda: int(status["Seccomp"]) == 2)
-check("private init", lambda: Path("/proc/1/comm").read_text().strip() == "tini")
+if devcontainer:
+    # The devcontainer CLI runs the project's entrypoint. Podman PID isolation
+    # is checked on the host before start.
+    check(
+        "devcontainer init visible",
+        lambda: bool(Path("/proc/1/comm").read_text().strip()),
+    )
+else:
+    check("private init", lambda: Path("/proc/1/comm").read_text().strip() == "tini")
 check("no tunnel device", lambda: not Path("/dev/net/tun").exists())
 check(
     "no engine or SSH agent sockets",
@@ -117,7 +143,6 @@ check(
 mounts = {
     line.split()[4] for line in Path("/proc/self/mountinfo").read_text().splitlines()
 }
-shared = os.getenv("T3_POD_SHARED") == "1"
 env_file = "/user-terminal-config/.env"
 check(
     "shared provider mounts" if shared else "temporary provider homes",
@@ -125,7 +150,7 @@ check(
         "/user-terminal-config" not in mounts
         and all(
             (p in mounts) == shared
-            for p in ("/root/.codex", "/root/.claude", "/root/.claude.json")
+            for p in (f"{home}/.codex", f"{home}/.claude", f"{home}/.claude.json")
         )
     ),
 )
@@ -133,26 +158,30 @@ check(
     "profile .env read-only or absent",
     lambda: (
         (env_file in mounts and readonly(env_file))
-        if os.getenv("T3_POD_ENV") == "1"
+        if env
         else not Path(env_file).exists()
     ),
 )
-check("host sentinel absent", lambda: not Path(os.environ["T3_POD_SENTINEL"]).exists())
-system = ("/", "/usr/bin", "/etc/t3code/policy.json", "/usr/local/bin/verify-sandbox")
-for p in (*system, "/egress") if strict else ("/egress",):
+check("host sentinel absent", lambda: not Path(sentinel).exists())
+protected = ["/egress"]
+if devcontainer:
+    protected.extend(("/t3pod", "/etc/t3code/policy.json"))
+elif strict:
+    protected.extend(("/etc/t3code/policy.json", "/usr/local/bin/verify-sandbox"))
+if strict:
+    protected.extend(("/", "/usr/bin"))
+for p in protected:
     check("read-only " + p, lambda: readonly(p))
-nested = os.getenv("CODEX_SANDBOX_NETWORK_DISABLED") == "1"
-workspace = [str(p) for p in Path("/workspaces").iterdir()]
-paths = (".", "/tmp") if nested else (*workspace, "/root/.t3", "/tmp")
+threads = f"{home}/.t3"
+if nested:
+    paths = (".", "/tmp")
+elif devcontainer:
+    paths = (workspace, threads, "/tmp")
+else:
+    paths = (*(str(p) for p in Path("/workspaces").iterdir()), threads, "/tmp")
 for p in paths:
     check("scratch file " + p, lambda: scratch(p))
-check(
-    "T3 volume mounted",
-    lambda: any(
-        l.split()[4] == "/root/.t3"
-        for l in Path("/proc/self/mountinfo").read_text().splitlines()
-    ),
-)
+check("T3 volume mounted", lambda: threads in mounts)
 check("only loopback", lambda: os.listdir("/sys/class/net") == ["lo"])
 
 
@@ -168,7 +197,8 @@ if nested:
     check("Codex blocks IPv4 sockets", lambda: socket_blocked(socket.AF_INET))
     check("Codex blocks IPv6 sockets", lambda: socket_blocked(socket.AF_INET6))
     print(
-        "Codex sandbox: outer writes and proxy checks not run. "
+        "INCOMPLETE: Codex sandbox. Outer capabilities, writes, routes "
+        "and proxy checks not run. "
         "Run t3-pod verify on the host for the full container audit."
     )
 else:
@@ -185,7 +215,7 @@ else:
     ):
         check("denied " + target, lambda: connect_response(target) == 403)
     check("redirect to loopback denied", redirect)
-    if os.environ.get("T3_POD_PYPI") == "deny":
+    if pypi == "deny":
         check("policy denies PyPI", lambda: connect_response("pypi.org:443") == 403)
     else:
         check(
@@ -207,6 +237,8 @@ else:
                 == 0
             ),
         )
+if not all(checks):
+    print("INCOMPLETE: one or more isolation checks failed or could not run.")
 print(
     f"{sum(checks)}/{len(checks)} passed. Scope: current container, not host attestation."
 )

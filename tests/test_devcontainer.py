@@ -1,6 +1,8 @@
 import hashlib
 import io
 import json
+import os
+import runpy
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -781,7 +783,8 @@ def test_container_removed_on_failure(project: Path, error: BaseException):
     assert not workspace.record.exists()
 
 
-def test_container_lifecycle(project: Path):
+@pytest.mark.parametrize("shared", [False, True])
+def test_container_lifecycle(project: Path, shared: bool):
     workspace, plan = make_plan(project, strict=True)
     bridge = project.parent / "bridge"
     bridge.mkdir()
@@ -799,14 +802,22 @@ def test_container_lifecycle(project: Path):
         ),
         patch.object(devcontainer.os, "killpg") as kill,
     ):
-        with plan.container(workspace, bridge, None, None, ()) as running:
+        profile = project.parent.parent / "login" if shared else None
+        with plan.container(workspace, bridge, profile, None, ()) as running:
             assert running == cid
             assert workspace.record.read_text() == cid
             events.append("session")
     assert events == ["rm", "up", "session", "rm"]
     kill.assert_called_once()
     start = popen.call_args.args[0][-1]
-    assert "gh-auth" in start and "verify-sandbox" not in start
+    assert "gh-auth" in start and "verify-sandbox" in start
+    assert "~/.agents/skills" in start
+    assert ("~/.claude/skills" in start) != shared
+    if profile:
+        assert not (profile / ".claude/skills").exists()
+        assert (bridge / "verify-sandbox/SKILL.md").readlink() == Path(
+            "/t3pod/etc/codex/skills/verify-sandbox/SKILL.md"
+        )
     override = json.loads((plan.folder / "override.json").read_text())
     assert set(hardening.run_args(True)) <= set(override["runArgs"])
     run = override["runArgs"]
@@ -816,6 +827,13 @@ def test_container_lifecycle(project: Path):
     assert override["containerEnv"] == {"GIT_AUTHOR_NAME": "Ada"}
     expected = json.loads((plan.folder / "expected.json").read_text())
     assert ["/t3pod", "image", "imageid", False] in expected["mounts"]
+    if shared:
+        assert [
+            "/etc/claude-code/.claude/skills/verify-sandbox",
+            "bind",
+            str(bridge / "verify-sandbox"),
+            False,
+        ] in expected["mounts"]
 
 
 def test_t3_failure_points_at_log(project: Path):
@@ -1025,3 +1043,58 @@ def test_mounts_overlapping_podman_storage_are_refused(project: Path):
     data["configuration"]["mounts"][0]["source"] = str(storage / "volumes")
     with pytest.raises(ValueError, match="Podman's storage"):
         make_plan(project, data)
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_verifier_launch_settings(
+    project: Path, strict: bool, capsys: pytest.CaptureFixture[str]
+):
+    """Run the image script against a simulated Codex namespace."""
+    workspace, plan = make_plan(project, strict=strict)
+    plan.folder_in_pod = "/workspaces"
+    workspace.devcontainer = plan
+    bridge = project.parent / "bridge"
+    verifier = runtime.ROOT / "t3_pod/image/verify-sandbox"
+    uid = 1000 if strict else 0
+    with workspace.verification(bridge, runtime.Policy(set()), None, None):
+        settings = (bridge / "verify.json").read_text()
+        launch = json.loads(settings)
+        assert launch["workspace"] == "/workspaces/ibek"
+        assert launch["pypi"] == "deny"
+        assert Path(launch["sentinel"]).exists()
+        files = {
+            "/egress/verify.json": settings,
+            "/proc/self/status": "CapEff: 0\nCapBnd: 0\nNoNewPrivs: 1\nSeccomp: 2",
+            "/proc/1/comm": "sh",
+            "/proc/self/mountinfo": f"1 0 0:1 / {plan.home}/.t3 rw",
+        }
+
+        def read_text(path: Path) -> str:
+            return files[str(path)]
+
+        with (
+            patch.dict(
+                os.environ, CODEX_SANDBOX_NETWORK_DISABLED="1", SSH_AUTH_SOCK=""
+            ),
+            patch.object(Path, "read_text", read_text),
+            patch.object(Path, "exists", return_value=False),
+            patch.object(os, "getuid", return_value=uid),
+            patch.object(os, "getgid", return_value=uid),
+            patch.object(os, "listdir", return_value=["lo"]),
+            patch.object(os, "statvfs", return_value=MagicMock(f_flag=os.ST_RDONLY)),
+            patch("socket.socket", side_effect=PermissionError),
+            pytest.raises(SystemExit) as exit_code,
+        ):
+            runpy.run_path(str(verifier))
+        output = capsys.readouterr().out
+        assert exit_code.value.code == 0, output
+        assert "PASS devcontainer init visible" in output
+        assert "PASS T3 volume mounted" in output
+        assert "PASS read-only /t3pod" in output
+        assert "INCOMPLETE: Codex sandbox" in output
+        assert "denied localhost" not in output
+    with (
+        patch.object(Path, "read_text", side_effect=FileNotFoundError),
+        pytest.raises(SystemExit, match="INCOMPLETE: launch settings"),
+    ):
+        runpy.run_path(str(verifier))
