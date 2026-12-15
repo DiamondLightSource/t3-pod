@@ -13,7 +13,7 @@ import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from . import __version__, control, devcontainer, engine, links, relay, window
+from . import __version__, control, devcontainer, engine, gitlab, links, relay, window
 from .endpoint import Endpoint
 from .github import grant as grant_profiles
 from .github import grant_options, manage, manage_profiles, proposed
@@ -476,6 +476,13 @@ def main(args: Sequence[str] | None = None) -> int:
         actions.add_argument("--grant", metavar="HOST[:PORTS]")
         actions.add_argument("--revoke", metavar="HOST[:PORTS]")
         opts = parser.parse_args(args[1:])
+    elif args[:1] == ["glab-auth"]:
+        parser.prog += " glab-auth"
+        gitlab.options(parser)
+        opts = parser.parse_args(args[1:])
+        opts.command = "glab-auth"
+        if opts.internal_ip is not None and not opts.grant:
+            parser.error("--internal-ip requires --grant")
     elif auth:
         parser.prog += " gh-auth"
         parser.set_defaults(command="gh-auth", allow=None)
@@ -509,6 +516,7 @@ def main(args: Sequence[str] | None = None) -> int:
                 "stop",
                 "https",
                 "gh-auth",
+                "glab-auth",
                 "tcp",
                 "forward",
             ],
@@ -604,7 +612,7 @@ def main(args: Sequence[str] | None = None) -> int:
             rest = rest[1:] if rest[:1] == ["--"] else rest
             if not rest:
                 parser.error("usage: t3-pod exec -- COMMAND [ARGS...]")
-        if opts.command in ("gh-auth", "https", "tcp", "forward"):
+        if opts.command in ("gh-auth", "glab-auth", "https", "tcp", "forward"):
             parser.error(f"put {opts.command} before --project")
         if extra:
             parser.error("unrecognized arguments: " + " ".join(extra))
@@ -636,6 +644,8 @@ def main(args: Sequence[str] | None = None) -> int:
         ):
             manage_profiles(opts)
             return 0
+        if opts.command == "glab-auth" and gitlab.manage_profiles(opts):
+            return 0
         if os.environ.get("CONTAINER_HOST") or os.environ.get("CONTAINER_CONNECTION"):
             parser.error("Use local Podman")
         if podman("info", "--format", "{{.Host.Security.Rootless}}") != "true":
@@ -663,6 +673,9 @@ def main(args: Sequence[str] | None = None) -> int:
             workspace_image()
             return 0
         workspace = Workspace(opts.project)
+        if opts.command == "glab-auth":
+            gitlab.manage(workspace.state / workspace.current(), opts)
+            return 0
         if opts.command == "https":
             folder = workspace.state / workspace.current()
             if opts.set or opts.deny_all:

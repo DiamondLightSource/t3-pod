@@ -136,11 +136,15 @@ class Policy:
                     del self.active[handle]
 
 
+def ipv4_answers(host: str, port: int) -> list[str]:
+    answers = socket.getaddrinfo(host + ".", port, socket.AF_INET, socket.SOCK_STREAM)
+    return [str(a[4][0]) for a in answers]
+
+
 def resolve(host: str, port: int = 443) -> tuple[str, int] | None:
     # Recheck all answers and host routes for each tunnel, including redirects.
-    answers = socket.getaddrinfo(host + ".", port, socket.AF_INET, socket.SOCK_STREAM)
+    ips = ipv4_answers(host, port)
     excluded = routes()
-    ips = [str(a[4][0]) for a in answers]
     if ips and all(permitted(ip, excluded) for ip in ips):
         return ips[0], port
     return None

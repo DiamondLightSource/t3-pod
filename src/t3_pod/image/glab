@@ -1,0 +1,46 @@
+#!/usr/bin/python3 -I
+"""GitLab client for the t3-pod broker."""
+
+import argparse
+import http.client
+import json
+import os
+import re
+import sys
+
+parser = argparse.ArgumentParser(prog="glab", allow_abbrev=False)
+parser.add_argument("--hostname", default="gitlab.com", type=str.lower)
+parser.add_argument("--profile", default="readonly")
+commands = parser.add_subparsers(dest="command", required=True)
+commands.add_parser("list")
+commands.add_parser("api").add_argument("endpoint")
+commands.add_parser("git").add_argument("args", nargs=argparse.REMAINDER)
+opts = parser.parse_args()
+host = opts.hostname
+if not re.fullmatch(r"[a-z0-9.-]+", host) or not re.fullmatch(
+    r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}", opts.profile
+):
+    parser.error("Invalid host or profile")
+base = f"/{opts.profile}/{host}/"
+if opts.command == "git":
+    rewrite = f"url.http://127.0.0.1:8183{base}git/.insteadOf=https://{host}/"
+    os.execvp(
+        "git", ["git", "-c", "http.postBuffer=33554432", "-c", rewrite, *opts.args]
+    )
+
+path = (
+    "/profiles" if opts.command == "list" else base + "api/" + opts.endpoint.lstrip("/")
+)
+try:
+    conn = http.client.HTTPConnection("127.0.0.1", 8183, timeout=60)
+    conn.request("GET", path)
+    response = conn.getresponse()
+    if response.status != 200:
+        sys.exit(f"GitLab broker returned HTTP {response.status} {response.reason}")
+    result = json.load(response)
+    if opts.command == "list":
+        print("\n".join(result) or "No active GitLab grants.")
+    else:
+        print(json.dumps(result, indent=2))
+except (OSError, ValueError, http.client.HTTPException):
+    sys.exit("GitLab broker unavailable or invalid response")

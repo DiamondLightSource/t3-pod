@@ -12,12 +12,13 @@ with loopback-only networking and the project mounted at
 `/workspaces/<folder name>`. Agents can `apt install` in a container that is
 kept per project, or `--strict` gives a read-only system that is removed at
 exit. Outbound HTTPS goes through a host broker with a live
-hostname policy, and the host keyring holds GitHub tokens. Each
+hostname policy, and the host keyring holds GitHub and GitLab tokens. Each
 project's launch options are remembered. Plain `t3-pod` opens a confined
 Chromium window without a published host port and returns the host prompt.
 When GitHub is allowed, a saved `readonly` profile is granted automatically.
 Sharing its raw PAT with workspace processes requires a separate host opt-in.
-Interactive sessions ask about additional grants.
+Interactive sessions ask about additional GitHub grants.
+Use `t3-pod glab-auth --grant NAME` for session-only GitLab access.
 In a project with a
 python-copier-template devcontainer, t3-pod can launch that devcontainer
 with the same hardening.

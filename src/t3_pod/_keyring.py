@@ -12,17 +12,20 @@ def main() -> None:
         gi.require_version("Secret", "1")
         secret: Any = import_module("gi.repository.Secret")
     except (ImportError, ValueError):
-        sys.exit("Install python3-gi and gir1.2-secret-1 for GitHub keyring access")
+        sys.exit("Install python3-gi and gir1.2-secret-1 for forge keyring access")
 
+    action, profile, *gitlab = sys.argv[1:]
+    host = gitlab[0] if gitlab else "github.com"
+    client = "glab" if gitlab else "gh"
     schema = secret.Schema.new(
-        "local.gh-auth.Token",
+        f"local.{client}-auth.Token",
         secret.SchemaFlags.NONE,
         dict.fromkeys(("host", "profile"), secret.SchemaAttributeType.STRING),
     )
-    action, profile = sys.argv[1:]
-    attrs = {"host": "github.com", "profile": profile}
-    if action in ("get-shared", "put-shared") and profile != "readonly":
-        sys.exit("Only readonly can be shared")
+    attrs = {"host": host, "profile": profile}
+    github_readonly = not gitlab and profile == "readonly"
+    if action in ("get-shared", "put-shared") and not github_readonly:
+        sys.exit("Only readonly on GitHub can be shared")
     if action in ("put", "put-shared") and sys.stdin.isatty():
         sys.exit("Invalid keyring request")
 
@@ -34,7 +37,7 @@ def main() -> None:
         )
 
     destination = {"destination": "github.com"}
-    if profile == "readonly" and action in ("put", "put-shared", "delete"):
+    if github_readonly and action in ("put", "put-shared", "delete"):
         # Clear first, even for same-token opt-out. A false return can
         # mean absent or locked. Refuse to proceed if any entry remains.
         consent = consent_schema()
@@ -45,14 +48,14 @@ def main() -> None:
             sys.exit("Could not clear previous sharing consent")
     if action == "status":
         items = secret.password_search_sync(
-            schema, {"host": "github.com"}, secret.SearchFlags.ALL, None
+            schema, {"host": host}, secret.SearchFlags.ALL, None
         )
         for name in sorted({item.get_attributes()["profile"] for item in items}):
             print(name)
     elif action in ("get", "get-shared") and not sys.stdout.isatty():
         token = secret.password_lookup_sync(schema, attrs, None)
         if not token:
-            sys.exit("No accessible GitHub profile")
+            sys.exit("No accessible forge profile")
         if action == "get-shared":
             saved = secret.password_lookup_sync(consent_schema(), destination, None)
             if saved != hashlib.sha256(token.encode()).hexdigest():
@@ -64,11 +67,15 @@ def main() -> None:
             schema,
             attrs,
             secret.COLLECTION_DEFAULT,
-            "gh-auth: " + profile,
+            f"glab-auth: {host} {profile}" if gitlab else "gh-auth: " + profile,
             token,
             None,
         ):
-            sys.exit("Could not save GitHub profile")
+            sys.exit(
+                "Could not save GitLab profile"
+                if gitlab
+                else "Could not save GitHub profile"
+            )
         if action == "put-shared" and not secret.password_store_sync(
             consent_schema(),
             destination,
@@ -80,7 +87,7 @@ def main() -> None:
             sys.exit("Saved GitHub profile but could not enable sharing")
     elif action == "delete":
         if not secret.password_clear_sync(schema, attrs, None):
-            sys.exit("No unlocked GitHub profile with that name")
+            sys.exit("No unlocked forge profile with that name")
     else:
         sys.exit("Invalid keyring request")
 

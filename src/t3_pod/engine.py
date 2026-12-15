@@ -30,7 +30,7 @@ VERIFY = (
     "/t3pod/usr/local/bin/verify-sandbox",
 )
 SOCAT = (*LOADER, "/t3pod/usr/bin/socat")
-RELAYS = ((8181, "/egress/proxy"), (8182, "/egress/github"))
+RELAYS = ((8181, "/egress/proxy"), (8182, "/egress/github"), (8183, "/egress/gitlab"))
 # --strict: with these the CLI skips patching /etc/environment and
 # /etc/profile, which a read-only root filesystem refuses.
 MARKERS = (

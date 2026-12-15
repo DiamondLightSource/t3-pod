@@ -1,6 +1,7 @@
 """Shared Git and API transport for host-authorized forge requests."""
 
 import contextlib
+import getpass
 import http.client
 import json
 import re
@@ -8,7 +9,9 @@ import socket
 import socketserver
 import ssl
 import subprocess
+import sys
 import threading
+import warnings
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import NamedTuple, cast
@@ -18,6 +21,51 @@ from .tls import tls_context
 
 NAME = r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}"
 LIMIT = 32 * 1024 * 1024
+
+
+def keyring(
+    action: str, profile: str = "", token: str = "", *, gitlab: str | None = None
+) -> str:
+    # Use the host GI bindings even when the launcher runs from a uv tool venv.
+    if action != "status" and not re.fullmatch(NAME, profile):
+        raise ValueError("invalid profile")
+    result = subprocess.run(
+        [
+            "/usr/bin/python3",
+            "-I",
+            Path(__file__).with_name("_keyring.py"),
+            action,
+            profile,
+            *([gitlab] if gitlab is not None else []),
+        ],
+        input=token,
+        cwd="/",
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    if result.returncode:
+        raise ValueError(result.stderr.strip() or "Keyring unavailable")
+    return result.stdout
+
+
+def prompt_token(profile: str, label: str) -> str:
+    if not re.fullmatch(NAME, profile):
+        raise ValueError("invalid profile")
+    if not sys.stdin.isatty():
+        raise ValueError("Run --add in an interactive terminal")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", getpass.GetPassWarning)
+        try:
+            return getpass.getpass(f"{label} for {profile}: ").strip()
+        except getpass.GetPassWarning:
+            raise ValueError("Could not disable terminal echo") from None
+
+
+class Grant(NamedTuple):
+    name: str
+    host: str = ""
+    pin: str = ""
 
 
 class InvalidBodyError(ValueError):
@@ -63,13 +111,31 @@ class Broker(socketserver.ThreadingUnixStreamServer):
         self.policy = policy
         super().__init__(str(path), Request)
 
-    def prepare(self, method: str, target: str, write: bool, body: bytes) -> Upstream:
+    def profiles(self) -> list[str]:
+        return active_profiles(self.folder)
+
+    def grant(self, alias: str, target: str) -> Grant:
+        if not (self.folder / (alias + ".grant")).is_file():
+            raise ValueError("Inactive profile")
+        return Grant(alias)
+
+    @contextlib.contextmanager
+    def track(self, grant: Grant, raw: socket.socket):
+        yield
+
+    def address(self, host: str, grant: Grant) -> tuple[str, int] | None:
+        return resolve(host)
+
+    def check_grant(self, grant: Grant):
+        """Recheck session-specific restrictions before dialing."""
+
+    def prepare(self, method: str, target: str, grant: Grant, body: bytes) -> Upstream:
         raise NotImplementedError
 
     def shared_readonly(self) -> str:
         raise ValueError
 
-    def authorization(self, alias: str, git: bool) -> str:
+    def authorization(self, grant: Grant, git: bool) -> str:
         raise NotImplementedError
 
 
@@ -132,15 +198,12 @@ class Request(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
-            self.wfile.write(json.dumps(active_profiles(server.folder)).encode())
+            self.wfile.write(json.dumps(server.profiles()).encode())
             return
-        grant = server.folder / (alias + ".grant")
-        if not grant.is_file():
-            raise ValueError("Inactive profile")
+        grant = server.grant(alias, target)
         if self.path == "/readonly/token" and self.command == "GET":
             token = server.shared_readonly()
-            if not grant.is_file():
-                raise ValueError("Inactive profile")
+            server.grant(alias, target)  # Recheck after the keyring lookup.
             self.send_response(200)
             self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Type", "text/plain")
@@ -148,14 +211,14 @@ class Request(BaseHTTPRequestHandler):
             self.wfile.write(token.encode())
             return
         try:
-            upstream = server.prepare(self.command, target, alias != "readonly", body)
+            upstream = server.prepare(self.command, target, grant, body)
         except (InvalidBodyError, RecursionError):
             self.send_error(400)
             return
         host, service = upstream.host, upstream.service
         if not server.policy.check(host + ":443"):
             raise ValueError
-        address = resolve(host)
+        address = server.address(host, grant)
         if not address or not server.policy.check(host + ":443"):
             raise ValueError
         headers = {"User-Agent": "t3-pod"}
@@ -169,17 +232,19 @@ class Request(BaseHTTPRequestHandler):
         else:
             headers["Content-Type"] = "application/json"
         try:
-            headers["Authorization"] = server.authorization(alias, bool(service))
+            headers["Authorization"] = server.authorization(grant, bool(service))
         except (ValueError, OSError, subprocess.SubprocessError):
             self.diagnostic(503, "Check the host keyring and saved profile.")
             return
         if not server.policy.check(host + ":443"):
             raise ValueError
+        server.check_grant(grant)
         # Pin the checked IP, verify the original DNS name. No redirects or
         # caller-controlled upstream headers, even on errors.
         with (
             socket.create_connection(address, timeout=30) as raw,
             server.policy.track(host, raw),
+            server.track(grant, raw),
             contextlib.closing(http.client.HTTPSConnection(host, timeout=30)) as conn,
         ):
             conn.sock = tls_context().wrap_socket(raw, server_hostname=host)

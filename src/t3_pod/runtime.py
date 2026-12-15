@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any
 from . import __version__, hardening, relay
 from .control import Control, address
 from .github import GitHub
+from .gitlab import GitLab
 from .proxy import Broker, Policy, destination
 
 if TYPE_CHECKING:
@@ -252,7 +253,7 @@ def validate(
 
 
 @contextlib.contextmanager
-def serving(server: Broker | GitHub | Control | relay.Control):
+def serving(server: Broker | GitHub | GitLab | Control | relay.Control):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         yield
@@ -467,8 +468,10 @@ class Workspace:
                 grant_directory(self.state / cid) as folder,
                 GitHub(bridge / "github", folder, policy) as gh,
                 serving(gh),
+                GitLab(bridge / "gitlab", folder, policy) as gl,
+                serving(gl),
                 address(folder) as path,
-                Control(path, policy) as control,
+                Control(path, policy, gl.update) as control,
                 serving(control),
                 relay.control(folder, tcp, forwards) as grants,
                 serving(grants),

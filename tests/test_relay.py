@@ -708,7 +708,7 @@ def test_invalid_mapping(value: str):
         relay.mapping(value)
 
 
-@pytest.mark.parametrize("port", [2375, 2376, 3773, 8181, 8182])
+@pytest.mark.parametrize("port", [2375, 2376, 3773, 8181, 8182, 8183])
 def test_reserved_loopback(port: int):
     with pytest.raises(ValueError):
         relay.parse(f"127.0.0.1:{port}")
