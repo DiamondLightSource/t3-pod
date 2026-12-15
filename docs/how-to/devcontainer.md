@@ -5,8 +5,9 @@ workspace image, so agents work in the same environment as VS Code, with
 the same hardening. This version supports devcontainers made from the
 [python-copier-template](https://github.com/DiamondLightSource/python-copier-template):
 images based on `ghcr.io/diamondlightsource/ubuntu-devcontainer`, on x86-64.
-As in VS Code, the devcontainer runs as root in rootless Podman, where root
-is your own account.
+The devcontainer runs as the image's uid-1000 user (`ubuntu`), mapped to your
+own account, as the dedicated image does. An experimental root mode is
+described [below](#experimental-root-mode).
 
 Install t3-pod as a package and provide the workspace image for its version
 first (see [](../tutorials/installation.md)).
@@ -25,6 +26,8 @@ exactly as before. To decide without the question:
 
 - `--devcontainer` launches the devcontainer, and fails if the project has none.
 - `--dedicated` launches the dedicated image.
+- `--devcontainer-root` launches the devcontainer as root
+  ([experimental](#experimental-root-mode)).
 - `-y`/`--yes` answers every prompt with yes, so it also picks the devcontainer
   and approves its host-side code. Once you have approved a configuration,
   `-y` refuses to launch if any of its input files have changed. Launch
@@ -86,15 +89,22 @@ These are replaced:
 - **`runArgs`** are replaced by the dedicated image's hardening:
   - no network: HTTPS goes through the host broker via `HTTPS_PROXY`;
   - all capabilities dropped, with `no-new-privileges` and private IPC;
-  - a read-only root filesystem with a tmpfs `/root` that keeps the image's
-    shell setup;
-  - root in the default rootless mapping, which is your account;
-  - `IS_SANDBOX=1`, so Claude Code allows full-access threads as root.
+  - a read-only root filesystem with a tmpfs home (`/home/ubuntu`) that keeps
+    the image's dotfiles;
+  - user `ubuntu` as uid and gid 1000, mapped to your account.
 
   The summary lists the project's own `runArgs` as dropped. So `--net=host`
   (X11 `DISPLAY`, EPICS Channel Access) and `--device` options do not work.
-- **User:** `containerUser` and `remoteUser` are `root`, and
+- **User:** `containerUser` and `remoteUser` are `ubuntu`, and
   `updateRemoteUserUID` is off.
+- **Shell setup:** python-copier-template images wire their prompt,
+  completion, inputrc and history for root only. Before the first command,
+  t3-pod copies the image's `/root/terminal-config` into
+  `/home/ubuntu/terminal-config` and adds the same two lines root's `.bashrc`
+  and `.zshrc` have: run `ensure-user-terminal-config.sh`, then source
+  `$USER_TERMINAL_CONFIG/bashrc` (or `zshrc`). T3 terminals and the launch
+  shell both load it. Images without
+  `/root/terminal-config/ensure-user-terminal-config.sh` are left unchanged.
 - **Terminal config:** python-copier-template projects mount your whole
   `~/.config/terminal-config` at `/user-terminal-config`. t3-pod replaces that
   mount with:
@@ -104,7 +114,7 @@ These are replaced:
     `.zsh_eternal_history`, kept in the t3-pod state directory) instead of
     the shared one;
   - t3-pod's provider profile mounts, as in the dedicated image: `.codex`,
-    `.claude` and `.claude.json` in `/root`, and the profile's `.env`
+    `.claude` and `.claude.json` in the home, and the profile's `.env`
     read-only at `/user-terminal-config/.env`.
 
   Nothing else from that folder is visible. `--isolated` mounts no provider
@@ -147,6 +157,20 @@ installed next to the project. Install it with `uv tool install`.
       /t3pod/usr/bin/socat TCP-LISTEN:9500,bind=127.0.0.1,reuseaddr,fork \
       UNIX-CONNECT:/egress/tcp-192.0.2.1-5000
   ```
+
+## Experimental root mode
+
+`--devcontainer-root` launches the devcontainer as root in the default
+rootless mapping, where root is your own account, as rootless devcontainers
+run in VS Code. The image's shell setup in `/root` works without the bridge,
+and `IS_SANDBOX=1` is set so Claude Code allows full-access threads as root.
+Everything else is the same.
+
+It is experimental because Codex's command sandbox fails there: every
+sandboxed Codex command stops with
+`bwrap: setting up uid map: Operation not permitted`. Codex's sandbox is
+what lets Claude Auto threads work with Codex threads in T3, so use the
+default mode for that.
 
 See [](../explanations/security-model.md) for the risks and known
 limitations of this mode.
