@@ -574,6 +574,7 @@ def test_invalid_grant_reply_stops_verify(tmp_path: Path, reply: bytes):
         patch.object(relay.socket, "socket") as client,
     ):
         workspace.return_value.state = tmp_path
+        workspace.return_value.devcontainer = None
         workspace.return_value.current.return_value = "session"
         (tmp_path / "session").mkdir()
         stream = client.return_value.__enter__.return_value.makefile.return_value
@@ -594,6 +595,7 @@ def test_launch_summary(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
         patch.object(relay.socket, "getaddrinfo", return_value=answers("10.1.2.3")),
     ):
         workspace.return_value.state = tmp_path
+        workspace.return_value.devcontainer = None
         args = ["shell", "--project", str(project), "-y", "--dedicated"]
         assert (
             cli.main(

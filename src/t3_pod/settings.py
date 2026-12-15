@@ -164,30 +164,30 @@ def hosts(allow: list[str] | None) -> str:
     return "public IPv4 hosts" if allow is None else ", ".join(allow) or "none"
 
 
-def access(
-    options: LaunchOptions, profile: Path | None, env_file: Path | None
-) -> list[str]:
-    """What exposes data or widens access, approved once per change."""
+def access(options: LaunchOptions, context: list[str]) -> list[str]:
+    """What exposes data or widens access, approved once per change.
+
+    ``context`` has the lines the launch derived from the options, such as
+    the provider profile and the devcontainer's workspace mount.
+    """
     lines = [
         f"HTTPS destinations: {hosts(options.allow)}",
         "Strict" if options.strict else "Root with a kept writable system",
-        f"Provider profile {profile}" if profile else "Temporary provider homes",
+        *context,
     ]
-    if env_file:
-        lines.append(f"Environment file {env_file}")
     lines += [f"TCP to {value}" for value in options.allow_ip]
     lines += [f"Read-only mount {value!r}" for value in options.mount]
     lines += [f"Writable mount {value!r}" for value in options.mount_rw]
     lines += [f"GitHub grant {value}" for value in options.gh_auth]
-    if options.writable_parent:
-        lines.append("Writable devcontainer parent workspace")
     return lines
 
 
 def confirm(
     workspace: "Workspace", options: LaunchOptions, summary: list[str], yes: bool
 ) -> bool:
-    """Ask unless approved, or the access is as last approved, then save."""
+    """Ask unless approved, or the access is as last approved, then save
+    the options and record them, with the devcontainer answer, as
+    ``options.own``."""
     record = load(workspace) or {}
     if yes or record.get("approved") == summary:
         if not yes:
@@ -208,8 +208,7 @@ def keep(
     workspace: "Workspace",
     options: LaunchOptions,
     live: dict[str, list[str] | None],
-    profile: Path | None,
-    env_file: Path | None,
+    context: list[str],
 ) -> None:
     """Offer to save grants changed during the session for the next launch.
 
@@ -236,4 +235,4 @@ def keep(
     own = normalize(own)
     print("Grants changed during this session:", *changes, sep="\n  ")
     if input("Keep these for next time? [y/N] ").lower() in ("y", "yes"):
-        save(workspace, own, access(merge(own, base), profile, env_file))
+        save(workspace, own, access(merge(own, base), context))

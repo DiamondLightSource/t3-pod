@@ -90,6 +90,7 @@ class Prepared:
     env_file: Path | None
     mounts: tuple[tuple[Path, bool], ...]
     auto_auth: bool
+    context: list[str]  # Approved summary lines derived at launch.
 
 
 def prepare(workspace: Workspace, opts: object, yes: bool) -> Prepared | None:
@@ -167,14 +168,32 @@ def prepare(workspace: Workspace, opts: object, yes: bool) -> Prepared | None:
         print(f"GitHub grant {name}, which may write")
     if dev:
         dev.approve(yes)
-    summary = access_summary(options, profile, env_file)
-    if not confirm(workspace, options, summary, yes):
+    context = [f"Provider profile {profile}" if profile else "Temporary provider homes"]
+    if env_file:
+        context.append(f"Environment file {env_file}")
+    if dev:
+        source, _, rw = dev.workspace
+        mode = "read/write" if rw else "read-only"
+        context.append(f"Devcontainer {dev.file}: workspace {source} {mode}")
+        context += [
+            f"Devcontainer mount {src} ({'read/write' if w else 'read-only'})"
+            for src, _, w in dev.binds
+        ]
+    else:
+        context.append("Dedicated image")
+    if auto_auth:
+        context.append("Automatic readonly GitHub grant")
+    if not confirm(workspace, options, access_summary(options, context), yes):
         return None
     mounts = tuple((src, rw) for src, _, rw in binds)
-    return Prepared(options, allowed, tcp, profile, env_file, mounts, auto_auth)
+    return Prepared(
+        options, allowed, tcp, profile, env_file, mounts, auto_auth, context
+    )
 
 
 def launch(workspace: Workspace, prepared: Prepared, desktop: bool) -> int:
+    """Run the session until its shell exits, then offer to keep changed
+    grants. Install the SIGHUP and SIGTERM handlers (stop) first."""
     p = prepared
     with workspace.session(p.allowed, p.profile, p.env_file, p.mounts, p.tcp) as (
         cid,
@@ -184,11 +203,18 @@ def launch(workspace: Workspace, prepared: Prepared, desktop: bool) -> int:
         folder = workspace.state / cid
         if p.auto_auth:
             grant_readonly(workspace.state, cid)
+        granted = True
         if p.options.gh_auth:
             try:
                 grant_profiles(folder, p.options.gh_auth)
             except (OSError, ValueError, subprocess.SubprocessError) as error:
-                print(f"t3-pod: no GitHub grants: {error}", file=sys.stderr)
+                granted = False
+                names = ", ".join(p.options.gh_auth)
+                print(
+                    f"t3-pod: GitHub grants {names} not applied ({error}). Add a "
+                    "missing profile with t3-pod gh-auth --add NAME.",
+                    file=sys.stderr,
+                )
         proc = None
         if desktop:
             proc = subprocess.Popen(
@@ -218,9 +244,10 @@ def launch(workspace: Workspace, prepared: Prepared, desktop: bool) -> int:
             live: dict[str, list[str] | None] = {
                 "allow": None if rules is None else sorted(rules),
                 "allow_ip": list(tcp.grants),
-                "gh_auth": sorted(profiles),
+                # Not offered as removed when the launch could not grant them.
+                "gh_auth": sorted(profiles) if granted else p.options.gh_auth,
             }
-            keep(workspace, p.options, live, p.profile, p.env_file)
+            keep(workspace, p.options, live, p.context)
             return status
         finally:
             if proc is not None and proc.poll() is None:

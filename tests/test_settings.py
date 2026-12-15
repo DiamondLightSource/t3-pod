@@ -1,6 +1,9 @@
 import argparse
+from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path
-from unittest.mock import patch
+from typing import Any
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -29,7 +32,7 @@ def workspace(tmp_path: Path) -> Workspace:
 
 
 def approve(space: Workspace, options: LaunchOptions, yes: bool = False) -> bool:
-    return confirm(space, options, access(options, None, None), yes)
+    return confirm(space, options, access(options, ["Dedicated image"]), yes)
 
 
 def test_flags_replace_saved_options(
@@ -95,7 +98,7 @@ def test_confirm_only_when_access_changes(
     assert record["approved"] == [
         "HTTPS destinations: public IPv4 hosts",
         "Root with a kept writable system",
-        "Temporary provider homes",
+        "Dedicated image",
         "Writable mount '/x'",
     ]
 
@@ -121,9 +124,9 @@ def test_keep_live_grants(
         patch("sys.stdin.isatty", return_value=True),
         patch("builtins.input", return_value="y") as ask,
     ):
-        keep(space, options, unchanged, None, None)
+        keep(space, options, unchanged, ["Dedicated image"])
         ask.assert_not_called()
-        keep(space, options, live, None, None)
+        keep(space, options, live, ["Dedicated image"])
         ask.assert_called_once_with("Keep these for next time? [y/N] ")
     out = capsys.readouterr().out
     assert "Added HTTPS host example.org" in out and "github.com" not in out
@@ -141,7 +144,7 @@ def test_keep_live_grants(
         patch("sys.stdin.isatty", return_value=False),
         patch("builtins.input") as ask,
     ):
-        keep(space, kept, unchanged, None, None)
+        keep(space, kept, unchanged, ["Dedicated image"])
         ask.assert_not_called()
 
 
@@ -181,7 +184,64 @@ def test_plain_launch_reuses_saved_options(
         settings.save(space, LaunchOptions(**record["options"]), record["approved"])
         assert cli.main(["shell", "--project", "repo"]) == 0
         assert (settings.load(space) or {})["options"]["devcontainer"] is None
-        assert cli.main(["reset", "--project", "repo"]) == 0
+        # Dropping --no-gh-auth adds the automatic readonly grant: asked.
         assert cli.main(["shell", "--project", "repo", "--isolated"]) == 0
         assert ask.call_count == 2
+        assert "Automatic readonly GitHub grant" in str(settings.load(space))
+        assert cli.main(["reset", "--project", "repo"]) == 0
+        assert cli.main(["shell", "--project", "repo", "--isolated"]) == 0
+        assert ask.call_count == 3
         assert mounts() == ()
+
+
+def test_missing_gh_grant_not_offered_as_removed(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
+    cid = "c" * 64
+    (tmp_path / cid).mkdir()
+    space = MagicMock(state=tmp_path, devcontainer=None)
+    broker = MagicMock()
+    broker.policy.rules = None
+
+    @contextmanager
+    def session(*args: Any) -> Generator[tuple[str, Any, Any]]:
+        yield cid, broker, MagicMock(grants={})
+
+    space.session = session
+    options = LaunchOptions(gh_auth=["edit"])
+    prepared = cli.Prepared(options, None, (), None, None, (), False, [])
+    with (
+        patch.object(cli, "grant_profiles", side_effect=ValueError("No token")),
+        patch.object(cli.subprocess, "call", return_value=0),
+        patch.object(cli, "keep") as offer,
+    ):
+        assert cli.launch(space, prepared, False) == 0
+    assert offer.call_args.args[2]["gh_auth"] == ["edit"]
+    assert "edit not applied (No token)" in capsys.readouterr().err
+
+
+def test_switching_to_devcontainer_asks(
+    tmp_path: Path,
+    storage: None,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.chdir(tmp_path)
+    Path("repo").mkdir()
+    plan = MagicMock(workspace=(tmp_path, "/workspaces", False), binds=[])
+    plan.file = tmp_path / "repo/.devcontainer/devcontainer.json"
+    with (
+        patch.object(cli, "podman", return_value="true"),
+        patch("builtins.input", return_value="y") as ask,
+        patch.object(cli, "workspace_image"),
+        patch.object(cli, "launch", return_value=0),
+        patch.object(cli.devcontainer, "config_file", return_value=plan.file),
+        patch.object(cli.devcontainer, "plan", return_value=plan),
+    ):
+        args = ["shell", "--project", "repo", "--isolated", "--no-gh-auth"]
+        assert cli.main([*args, "--dedicated"]) == 0
+        assert cli.main([*args, "--dedicated"]) == 0
+        assert ask.call_count == 1
+        assert cli.main([*args, "--devcontainer"]) == 0
+        assert ask.call_count == 2
+    approved = (settings.load(Workspace(Path("repo"))) or {})["approved"]
+    assert f"Devcontainer {plan.file}: workspace {tmp_path} read-only" in approved

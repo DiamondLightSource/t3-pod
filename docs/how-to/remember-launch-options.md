@@ -51,9 +51,11 @@ The launch summary lists everything. The question `Start with agent write
 access? [y/N]` is asked only when what the agent can reach differs from the
 last launch you approved for this project: the allowed HTTPS hosts, TCP
 grants, read-only and writable mounts, GitHub grants from saved options or
-defaults, `--writable-parent`, `--strict`, the provider profile and the
-environment file. So dropping a protective option such as `--isolated` or
-`--strict` asks too. `--yes` approves without asking. A devcontainer's
+defaults and the automatic `readonly` grant, `--strict`, the provider
+profile, the environment file, and the dedicated image or the devcontainer
+with its workspace mount (`--writable-parent`) and mounts. So dropping a
+protective option such as `--isolated`, `--strict` or `--no-gh-auth`, or
+switching between the dedicated image and the devcontainer, asks too. `--yes` approves without asking. A devcontainer's
 host commands are approved separately, as before.
 
 ## Keep live grants
@@ -64,4 +66,6 @@ session, t3-pod lists what was added and removed and asks `Keep these for
 next time? [y/N]`. Yes saves them as the project's options (without the
 host-wide defaults) and approves them, so the next launch has them without
 asking. It asks only on an interactive
-terminal, and not when the session ends by a signal or Ctrl-C.
+terminal, and not when the session ends by a closed terminal or kill. A saved
+GitHub grant whose profile is missing from the keyring is reported at
+launch and is not offered as removed.

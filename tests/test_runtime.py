@@ -195,6 +195,7 @@ def test_profile_selection(tmp_path: Path):
         patch.object(cli, "launch", return_value=0) as launch,
     ):
         workspace.return_value.state = tmp_path
+        workspace.return_value.devcontainer = None
 
         def run(*args: str):
             assert (
