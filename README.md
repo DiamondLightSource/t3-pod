@@ -362,8 +362,11 @@ traffic to an approved endpoint. DNS queries can disclose data. Shared
 hosting, public relays, route changes and globally addressed internal
 services behind a default route need additional site policy. Browser
 network confinement does not protect a desktop against another process
-running as the same user. RHEL, SELinux and production networks have
-not been validated.
+running as the same user. SELinux does not confine the containers:
+labelling is disabled so they can reach the host broker sockets. Launch
+has been checked on a DLS RHEL 8 workstation with enforcing SELinux, but
+full deployment validation there and on production networks is still
+outstanding.
 
 ### Optional TCP device relay (prototype)
 

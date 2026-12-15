@@ -220,7 +220,7 @@ def validate(
         and not host["CapAdd"]
         and not info["EffectiveCaps"]
         and not info["BoundingCaps"]
-        and host["SecurityOpt"] == ["no-new-privileges"]
+        and host["SecurityOpt"] == ["no-new-privileges", "label=disable"]
     ):
         raise ValueError("Unsafe container configuration")
     expected = {
@@ -408,6 +408,8 @@ class Workspace:
             "--ipc=private",
             "--cap-drop=all",
             "--security-opt=no-new-privileges",
+            # SELinux denies container_t connecting to the host broker sockets.
+            "--security-opt=label=disable",
             "--read-only",
             "--http-proxy=false",
             "--tmpfs",

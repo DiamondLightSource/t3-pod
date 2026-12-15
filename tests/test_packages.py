@@ -53,6 +53,7 @@ def test_download_helper(tmp_path: Path):
             "--user=1000:1000",
             "--cap-drop=all",
             "--security-opt=no-new-privileges",
+            "--security-opt=label=disable",
             "--read-only",
             "--http-proxy=false",
         }.issubset(args)

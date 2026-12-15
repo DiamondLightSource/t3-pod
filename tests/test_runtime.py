@@ -31,7 +31,7 @@ def config() -> dict[str, Any]:
             "Privileged": False,
             "Devices": [],
             "CapAdd": [],
-            "SecurityOpt": ["no-new-privileges"],
+            "SecurityOpt": ["no-new-privileges", "label=disable"],
         },
         "Mounts": [
             {
