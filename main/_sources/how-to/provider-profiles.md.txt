@@ -46,3 +46,34 @@ sharing sessions after a host-side file replacement.
 `--isolated` affects provider files only. It does not erase the project,
 T3 volume or browser profile. Data already copied into those locations
 may still be visible. Use a fresh project path for a clean test.
+
+## Sign in from the confined window
+
+Use an image built with the provider sign-in change. Existing logins need
+no migration. In **Settings → Providers**, start sign-in and use your
+normal browser. If the button does nothing, use **Copy sign-in link**
+where available. Buttons without a copy option still depend on
+[external link support](https://github.com/DiamondLightSource/t3-pod/issues/65).
+
+- **Claude Code** — Paste the code Claude shows into the same T3 window.
+- **Codex** — Choose ChatGPT and enter T3's device code on the provider's
+  verification page. Device authorization must be enabled for your account
+  and permitted by your workspace. If unavailable, cancel and check with
+  your administrator or use an existing signed-in profile.
+- **Direct ChatGPT**, where offered — Copy the complete final localhost URL
+  from the browser address bar into T3's redirect field and choose
+  **Connect**. The localhost page can fail to load. No port forwarding
+  is needed. Skip **Use T3 desktop for automatic return** in the pod.
+
+Treat links, codes and redirects as secrets. Keep them out of chat,
+terminal commands, screenshots and logs. Check the account in the host
+browser before approving. Use separate browser profiles for different
+accounts. Cancel in T3 to abandon an attempt. After cancellation, expiry
+or failure, start again with the new link and code.
+
+To check concurrent sign-ins, use two fresh project directories with
+different `--config-profile` names. Start both before finishing either.
+Cancel one and check the other can finish. Let a retry expire, then start
+again. Verify the expected account in each window, start a provider
+thread in each and check both after reopening. Projects sharing a provider
+profile still share CLI logins.
