@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Security model and limits &#8212; t3-pod 0.1.0b2.dev4+gbce1ae0cd documentation</title>
+    <title>Security model and limits &#8212; t3-pod 0.1.0b2 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=1b85bd2d"></script>
+    <script src="../_static/documentation_options.js?v=d31d1d1e"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -50,7 +50,7 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://DiamondLightSource.github.io/t3-pod/switcher.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'main';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.1.0b2';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             false;
         </script>
@@ -63,7 +63,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="main" />
+  <meta name="docsearch:version" content="0.1.0b2" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -499,26 +499,125 @@ sensitive workstation.</p>
 <section id="agent-permissions">
 <h2>Agent permissions<a class="headerlink" href="#agent-permissions" title="Link to this heading">#</a></h2>
 <p>New threads default to <strong>Auto</strong>. Existing threads may retain their original
-mode. T3, Claude and Codex run as UID and GID 1000 mapped to your host
-account. The home path remains <code class="docutils literal notranslate"><span class="pre">/root</span></code> for existing thread and worktree
-paths. The name of the directory does not grant root privileges.</p>
+mode. T3, Claude and Codex run as root by default and as UID and GID 1000
+with <code class="docutils literal notranslate"><span class="pre">--strict</span></code>. Both are your host account: root in the default rootless
+mapping, and uid 1000 through keep-id. See <a class="reference internal" href="#profiles"><span class="xref myst">Profiles</span></a>.</p>
 <p>Codex Auto applies its own workspace sandbox to shell commands. It can
 block sockets before they reach the proxy. In that context the verifier
 checks the inner sandbox and reports which outer tests were omitted.
-Use <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">verify</span></code> on the host to run the full container checks.
-The read-only runtime does not support interactive system package installs.</p>
+Use <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">verify</span></code> on the host to run the full container checks.</p>
+</section>
+<section id="profiles">
+<h2>Profiles<a class="headerlink" href="#profiles" title="Link to this heading">#</a></h2>
+<p>The dedicated image and devcontainers share two profiles. Both keep the
+network boundary below, <code class="docutils literal notranslate"><span class="pre">no-new-privileges</span></code>, seccomp, private IPC and PID
+namespaces, no devices and no <code class="docutils literal notranslate"><span class="pre">SYS_ADMIN</span></code>, so neither can mount, use the
+network directly or trace host processes. Escaping either container lands
+as your unprivileged host user.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p></p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">--strict</span></code></p></th>
+<th class="head"><p>claude-sandbox outer container</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>User</p></td>
+<td><p>root = your account</p></td>
+<td><p>uid 1000 = your account</p></td>
+<td><p>root = your account</p></td>
+</tr>
+<tr class="row-odd"><td><p>Capabilities</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">CHOWN</span> <span class="pre">DAC_OVERRIDE</span> <span class="pre">FOWNER</span> <span class="pre">SETUID</span> <span class="pre">SETGID</span> <span class="pre">SETFCAP</span></code></p></td>
+<td><p>none</p></td>
+<td><p>Podman defaults</p></td>
+</tr>
+<tr class="row-even"><td><p>Root filesystem</p></td>
+<td><p>writable</p></td>
+<td><p>read-only</p></td>
+<td><p>writable</p></td>
+</tr>
+<tr class="row-odd"><td><p>Container</p></td>
+<td><p>kept between launches</p></td>
+<td><p>removed at exit</p></td>
+<td><p>kept until recreated</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">apt</span> <span class="pre">install</span></code></p></td>
+<td><p>yes, through the broker</p></td>
+<td><p>no</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-odd"><td><p>Codex sandbox</p></td>
+<td><p>works (needs <code class="docutils literal notranslate"><span class="pre">SETFCAP</span></code>)</p></td>
+<td><p>works</p></td>
+<td><p>n/a</p></td>
+</tr>
+<tr class="row-even"><td><p>Tunnel device, unmasked <code class="docutils literal notranslate"><span class="pre">/proc</span></code></p></td>
+<td><p>no</p></td>
+<td><p>no</p></td>
+<td><p>yes</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>What the default profile gives up compared with <code class="docutils literal notranslate"><span class="pre">--strict</span></code>:</p>
+<ul class="simple">
+<li><p><strong>A read-only system.</strong> A compromised turn can replace binaries and
+configuration in the container, and the change lasts until the container
+is recreated or reset, not only for the session.</p></li>
+<li><p><strong>No capabilities.</strong> Inside the container the agent holds root-equivalent
+file access (it can read, write and change the owner of any file there).
+It gains no mount, network, ptrace or device access.</p></li>
+<li><p><strong>A trustworthy verification.</strong> The agent can change the system that
+<code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">verify</span></code> runs in (for example <code class="docutils literal notranslate"><span class="pre">/etc/ld.so.preload</span></code>), so in the
+default profile verification checks the configuration, not an adversary.
+Only a <code class="docutils literal notranslate"><span class="pre">--strict</span></code> verification can be trusted against a malicious agent.</p></li>
+</ul>
+<p><code class="docutils literal notranslate"><span class="pre">SETFCAP</span></code> lets root write file capabilities. With <code class="docutils literal notranslate"><span class="pre">no-new-privileges</span></code> they
+cannot raise privileges in the pod, and the host ignores them. Another of
+your rootless containers that mounts the same folder without
+<code class="docutils literal notranslate"><span class="pre">no-new-privileges</span></code> could honour them, but a setuid file in a writable mount
+already reaches that far in either profile.</p>
+</section>
+<section id="agent-writes-now-something-trusted-runs-later">
+<h2>Agent writes now, something trusted runs later<a class="headerlink" href="#agent-writes-now-something-trusted-runs-later" title="Link to this heading">#</a></h2>
+<p>The class of risk that no profile closes: the agent writes a file now, and
+something you trust runs it later. Some of these run on the host:</p>
+<ul class="simple">
+<li><p>Git hooks and configuration in the project’s <code class="docutils literal notranslate"><span class="pre">.git</span></code>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">.pre-commit-config.yaml</span></code>, <code class="docutils literal notranslate"><span class="pre">tox.ini</span></code>, <code class="docutils literal notranslate"><span class="pre">noxfile.py</span></code>, <code class="docutils literal notranslate"><span class="pre">Makefile</span></code> and
+<code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code> build hooks;</p></li>
+<li><p>the virtual environment and its entry points (<code class="docutils literal notranslate"><span class="pre">.venv</span></code>);</p></li>
+<li><p>CI workflow files, once pushed;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">.vscode</span></code> tasks, launch configurations and settings, and <code class="docutils literal notranslate"><span class="pre">.devcontainer</span></code>
+files, which VS Code runs on the host.</p></li>
+</ul>
+<p>Review changes to these before running anything from the project outside
+t3-pod. The kept container is a contained instance of the same pattern: a
+change the agent makes to the system runs again in the next session, but
+only inside the same sandbox. <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">reset</span></code>, the automatic recreation
+when the t3-pod version, image or launch options change, and <code class="docutils literal notranslate"><span class="pre">--strict</span></code>
+limit how long such a change lasts.</p>
 </section>
 <section id="access-and-persistence">
 <h2>Access and persistence<a class="headerlink" href="#access-and-persistence" title="Link to this heading">#</a></h2>
 <ul class="simple">
-<li><p>The agent can write the project at <code class="docutils literal notranslate"><span class="pre">/workspace</span></code>. Review scripts, Git
-hooks and configuration before running anything from it on the host.</p></li>
+<li><p>The agent can write the project at <code class="docutils literal notranslate"><span class="pre">/workspaces/&lt;folder</span> <span class="pre">name&gt;</span></code>. Review
+scripts, Git hooks and configuration before running anything from it on
+the host (see <a class="reference internal" href="#agent-writes-now-something-trusted-runs-later"><span class="xref myst">above</span></a>).</p></li>
+<li><p>As in VS Code, projects in folders of the same name share T3 thread and
+provider history paths, so the agent may resume history from a same-named
+clone of another repository.</p></li>
+<li><p>Only your global Git <code class="docutils literal notranslate"><span class="pre">user.name</span></code> and <code class="docutils literal notranslate"><span class="pre">user.email</span></code> are passed in; the
+host Git configuration is not mounted.</p></li>
 <li><p>The project path selects the T3 volume and private browser profile.
 Moving a project changes its identity. Reusing a path reuses its state.
 T3 worktrees live in the volume. Avoid pruning them from the host.</p></li>
-<li><p>The root filesystem is read-only. The launcher defaults to the dedicated
-image. Use <code class="docutils literal notranslate"><span class="pre">--devcontainer</span></code> to select a previously built, trusted developer
-image. The launcher skips editor hooks and imports no SSH agent.</p></li>
+<li><p>The root filesystem is writable by default and read-only with
+<code class="docutils literal notranslate"><span class="pre">--strict</span></code>. In a project with a devcontainer the launcher offers it (see
+<a class="reference internal" href="#project-devcontainers"><span class="xref myst">below</span></a>); otherwise it uses the dedicated image. It
+imports no SSH agent.</p></li>
 <li><p>Provider files are shared through a profile. See
 <a class="reference internal" href="../how-to/provider-profiles.html"><span class="std std-doc">Share provider profiles</span></a> for what is mounted and who must be
 trusted.</p></li>
@@ -550,6 +649,77 @@ full deployment validation there and on production networks is still
 outstanding. See <a class="reference internal" href="../how-to/deployment.html"><span class="std std-doc">Check a prospective deployment</span></a>.</p>
 <p>The optional <a class="reference internal" href="../how-to/tcp-relay.html"><span class="std std-doc">TCP device relay</span></a> is a separate,
 host-granted path that applies independently of the HTTPS allowlist.</p>
+</section>
+<section id="project-devcontainers">
+<h2>Project devcontainers<a class="headerlink" href="#project-devcontainers" title="Link to this heading">#</a></h2>
+<p>A <a class="reference internal" href="../how-to/devcontainer.html"><span class="std std-doc">project devcontainer</span></a> gets the same
+<a class="reference internal" href="#profiles"><span class="xref myst">profiles</span></a> and network boundary as the dedicated image. By default
+it runs as root, as rootless devcontainers do in VS Code, and Claude Code’s
+root guard is bypassed with <code class="docutils literal notranslate"><span class="pre">IS_SANDBOX=1</span></code>. With <code class="docutils literal notranslate"><span class="pre">--strict</span></code> it runs as the
+image’s uid-1000 user; to load python-copier-template’s root-only shell
+setup, t3-pod then copies the image’s <code class="docutils literal notranslate"><span class="pre">/root/terminal-config</span></code> into that
+user’s home. Container root reads <code class="docutils literal notranslate"><span class="pre">/root</span></code> for this copy; under keep-id
+container root is an unrelated subordinate uid with no capabilities.</p>
+<p>Before the container starts, on every launch and on every restart of a kept
+container, the launcher (for devcontainers, its Podman wrapper) inspects it
+and refuses to start it unless all of these hold:</p>
+<ul class="simple">
+<li><p>no network, private PID and IPC namespaces, no privileges or devices;</p></li>
+<li><p>security options exactly <code class="docutils literal notranslate"><span class="pre">no-new-privileges</span></code> and <code class="docutils literal notranslate"><span class="pre">label=disable</span></code>;</p></li>
+<li><p>for the default profile: root in the default rootless mapping, a writable
+root filesystem, effective and bounding capabilities exactly the six
+above, and no tmpfs mounts;</p></li>
+<li><p>for <code class="docutils literal notranslate"><span class="pre">--strict</span></code>: user 1000:1000 with the keep-id mapping, a read-only root
+filesystem, no capabilities and only the expected tmpfs mounts;</p></li>
+<li><p>the t3-pod label, and exactly the approved mounts.</p></li>
+</ul>
+<p>The same checks apply when the devcontainer CLI restarts an existing
+container. The CLI’s own Podman calls are limited to a short allowlist,
+and it can exec only into the validated container as its remote user.</p>
+<p>Risks to accept before using it:</p>
+<ul>
+<li><p><strong>Host-side code.</strong> <code class="docutils literal notranslate"><span class="pre">initializeCommand</span></code> and the image build run on the
+host, unsandboxed and with network access, as in VS Code. Approval covers
+<code class="docutils literal notranslate"><span class="pre">devcontainer.json</span></code>, the rest of <code class="docutils literal notranslate"><span class="pre">.devcontainer/</span></code> and the Dockerfile.
+It does <strong>not</strong> cover:</p>
+<ul class="simple">
+<li><p>a script that <code class="docutils literal notranslate"><span class="pre">initializeCommand</span></code> runs from the workspace, which the
+agent can edit between launches (python-copier-template’s
+<code class="docutils literal notranslate"><span class="pre">initializeCommand</span></code> is only a <code class="docutils literal notranslate"><span class="pre">mkdir</span></code>);</p></li>
+<li><p>other files in the build context.</p></li>
+</ul>
+<p>Review those yourself, and approve only trusted projects. <code class="docutils literal notranslate"><span class="pre">--yes</span></code> never
+gives this approval: a new or changed configuration must be approved
+interactively, so a <code class="docutils literal notranslate"><span class="pre">devcontainer.json</span></code> the agent plants or edits cannot
+run on the host unattended.</p>
+</li>
+<li><p><strong>Parent workspace mounts.</strong> A <code class="docutils literal notranslate"><span class="pre">workspaceMount</span></code> of the parent folder, as in
+ibek, is mounted read-only, and only the project is writable. With
+<code class="docutils literal notranslate"><span class="pre">--writable-parent</span></code>, every sibling folder becomes writable by the agent.
+That includes other projects’ <code class="docutils literal notranslate"><span class="pre">.git/hooks</span></code>, <code class="docutils literal notranslate"><span class="pre">.devcontainer</span></code>, <code class="docutils literal notranslate"><span class="pre">.vscode</span></code>
+and <code class="docutils literal notranslate"><span class="pre">.claude</span></code> settings, which run on the host outside t3-pod. The launcher
+then refuses only when the parent contains t3-pod itself, its
+configuration, state or the terminal-config folder.</p></li>
+<li><p><strong>Merged <code class="docutils literal notranslate"><span class="pre">runArgs</span></code>.</strong> Project <code class="docutils literal notranslate"><span class="pre">runArgs</span></code> are kept, dropped or refused by
+rule. Host networking and devices are never kept, so X11 and EPICS Channel
+Access workflows do not work yet
+(<a class="reference external" href="https://github.com/DiamondLightSource/t3-pod/issues/33">t3-pod#33</a>).
+Environment settings and extra mounts from <code class="docutils literal notranslate"><span class="pre">runArgs</span></code> get the same review
+as the configuration’s own, and host container-engine sockets are refused.</p></li>
+</ul>
+<p>Known limitations:</p>
+<ul class="simple">
+<li><p>Only python-copier-template images are supported
+(<a class="reference external" href="https://github.com/DiamondLightSource/t3-pod/issues/31">#31</a>), and only
+on x86-64.</p></li>
+<li><p>With <code class="docutils literal notranslate"><span class="pre">--strict</span></code>, the uv-managed Python lives in the tmpfs home and is
+downloaded again by the setup hooks at each launch.</p></li>
+<li><p>The <code class="docutils literal notranslate"><span class="pre">gh</span></code> and <code class="docutils literal notranslate"><span class="pre">gh-auth</span></code> clients need <code class="docutils literal notranslate"><span class="pre">/usr/bin/python3</span></code> in the project image.</p></li>
+<li><p>TCP grants need the workspace image’s <code class="docutils literal notranslate"><span class="pre">socat</span></code>, run through its loader.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">verify</span></code> checks only the dedicated image.</p></li>
+<li><p>The T3 log in the state directory is rewritten at each launch, but grows
+without limit during a session.</p></li>
+</ul>
 </section>
 </section>
 
@@ -601,8 +771,11 @@ host-granted path that applies independently of the HTTPS allowlist.</p>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#agent-permissions">Agent permissions</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#profiles">Profiles</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#agent-writes-now-something-trusted-runs-later">Agent writes now, something trusted runs later</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#access-and-persistence">Access and persistence</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#network-boundary">Network boundary</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#project-devcontainers">Project devcontainers</a></li>
 </ul>
   </nav></div>
 
@@ -610,7 +783,7 @@ host-granted path that applies independently of the HTTPS allowlist.</p>
 
   
   <div class="tocsection editthispage">
-    <a href="https://github.com/DiamondLightSource/t3-pod/edit/main/docs/explanations/security-model.md">
+    <a href="https://github.com/DiamondLightSource/t3-pod/edit/0.1.0b2/docs/explanations/security-model.md">
       <i class="fa-solid fa-pencil"></i>
       
       

@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Installation &#8212; t3-pod 0.1.0b2.dev4+gbce1ae0cd documentation</title>
+    <title>Installation &#8212; t3-pod 0.1.0b2 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=1b85bd2d"></script>
+    <script src="../_static/documentation_options.js?v=d31d1d1e"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -50,7 +50,7 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://DiamondLightSource.github.io/t3-pod/switcher.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'main';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.1.0b2';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             false;
         </script>
@@ -63,7 +63,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="main" />
+  <meta name="docsearch:version" content="0.1.0b2" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -573,91 +573,17 @@ In the repository the bundled <code class="docutils literal notranslate"><span c
 root <code class="docutils literal notranslate"><span class="pre">Dockerfile</span></code>, and the sdist and wheel contain it as a regular file,
 so both images use the same recipe.</p>
 </section>
-<section id="trusted-offline-developer-images">
-<h2>Trusted offline developer images<a class="headerlink" href="#trusted-offline-developer-images" title="Link to this heading">#</a></h2>
-<p>First run <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">build</span></code> to provision the dedicated image. That separate
-build downloads packages and tools using the launcher’s own recipe.
-The project build below inherits T3, Codex, Claude and the sandbox policy
-from that local image. Install Buildah with access to the same rootless image
-store as Podman. The launcher checks the pinned image’s Docker configuration
-with <code class="docutils literal notranslate"><span class="pre">buildah</span> <span class="pre">inspect</span></code> and rejects inherited ONBUILD triggers and unverifiable
-metadata. It explicitly selects rootless build isolation.</p>
-<p>Project builds run offline with no pulls, host proxy forwarding
-or layer cache reuse. The only context file is the generated Containerfile.</p>
-<p>In your project, create <strong>.devcontainer/t3-pod.json</strong> with this strict JSON.</p>
-<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span><span class="nt">"build"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"dockerfile"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Dockerfile.t3-pod"</span><span class="p">,</span><span class="w"> </span><span class="nt">"target"</span><span class="p">:</span><span class="w"> </span><span class="s2">"developer"</span><span class="p">}}</span>
-</pre></div>
-</div>
-<p>Create <strong>.devcontainer/Dockerfile.t3-pod</strong> alongside it. This example needs
-only tools included in the dedicated image for your architecture. Replace
-<code class="docutils literal notranslate"><span class="pre">VERSION</span></code> with the output of <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">--version</span></code>, changing any <code class="docutils literal notranslate"><span class="pre">+</span></code> to <code class="docutils literal notranslate"><span class="pre">_</span></code>.
-The launcher verifies the installed version label on the selected base,
-the built project image and the image selected for launch.</p>
-<div class="highlight-dockerfile notranslate"><div class="highlight"><pre><span></span><span class="k">FROM</span><span class="w"> </span><span class="s">localhost/t3-pod:VERSION</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="s">developer</span>
-<span class="k">RUN</span><span class="w"> </span>python3<span class="w"> </span>-m<span class="w"> </span>venv<span class="w"> </span>/opt/project<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="se">\</span>
-<span class="w">    </span>ln<span class="w"> </span>-s<span class="w"> </span>/opt/project/bin/python<span class="w"> </span>/usr/local/bin/project-python
-</pre></div>
-</div>
-<p>From the project root, run the first command. It stops for review and prints
-the exact generated Containerfile followed by its SHA256 digest. Read the
-printed instructions, including the pinned FROM image ID, before substituting
-the digest in the second command. The source files can change after review.
-Only approve trusted code. RUN steps have
-root access inside the rootless build and can change the tools that later
-see your workspace and provider files.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>build<span class="w"> </span>--devcontainer
-t3-pod<span class="w"> </span>build<span class="w"> </span>--devcontainer<span class="w"> </span>--trust-stage<span class="w"> </span>SHA256
-t3-pod<span class="w"> </span>shell<span class="w"> </span>--devcontainer<span class="w"> </span>--isolated<span class="w"> </span>--no-gh-auth
-project-python<span class="w"> </span>--version
-verify-sandbox
-</pre></div>
-</div>
-<p>The approval covers the generated recipe including the resolved base ID.
-A changed recipe or base requires fresh approval. Build only on a trusted
-host without automatic secret mounts. Never embed secrets in recipes or
-base images.</p>
-<section id="supported-subset-and-ibek">
-<h3>Supported subset and ibek<a class="headerlink" href="#supported-subset-and-ibek" title="Link to this heading">#</a></h3>
-<p>The other accepted dockerfile value is <code class="docutils literal notranslate"><span class="pre">../Dockerfile</span></code>, selecting the
-project root Dockerfile. Use one literal FROM line as shown above and
-simple shell RUN instructions. Use printable ASCII with LF line endings in
-both input files. Tabs, terminal controls and Unicode are rejected so the
-printed recipe remains readable. Comments and backslash continuations are
-supported. COPY, ADD, build arguments, RUN flags, heredocs, linked inputs
-and extra stages are unsupported. The editor devcontainer.json is never
-loaded. Keep hooks, features, host networking, devices and mounts out of
-the build selection. There is no shared cache or parent workspace mount.</p>
-<p>ibek’s original developer stage uses a different Ubuntu base and downloads
-Graphviz with apt. It cannot run unchanged offline. Keep the editor files
-intact and use the separate files above. If your team has provisioned a
-trusted local extension of the current dedicated image containing Graphviz
-and uv, the alternate recipe can look like this.</p>
-<div class="highlight-dockerfile notranslate"><div class="highlight"><pre><span></span><span class="k">FROM</span><span class="w"> </span><span class="s">localhost/t3-pod-base:ibek</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="s">developer</span>
-<span class="k">RUN</span><span class="w"> </span>dot<span class="w"> </span>-V<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>uv<span class="w"> </span>--version
-</pre></div>
-</div>
-<p>Extensions must use <code class="docutils literal notranslate"><span class="pre">localhost/t3-pod-base:TAG</span></code> and retain the dedicated
-image’s filesystem layers in order. After updating the dedicated image,
-rebuild any extensions first, then review and rebuild every project image,
-including projects based directly on the dedicated image. Existing project
-images continue using the old tools and policy until rebuilt. Review the
-whole extension including its environment and installed tools. The extension
-must preserve the dedicated version label. Layer ancestry and labels alone
-cannot establish trust. No project build can opt into network access for package installs.</p>
-<p>Use <code class="docutils literal notranslate"><span class="pre">--devcontainer</span></code> with shell or start to select the last successful
-developer image for this project path and launcher version. Update the FROM
-tag on launcher upgrades. Rebuild explicitly after changes or
-replacing a checkout. Launch never builds. Omitting the flag uses the
-dedicated image. Both share project state and runtime controls, including
-mapped UID/GID 1000, inspected mounts, read-only system files and brokered
-HTTPS. The default profile shares writable provider homes and any optional
-profile .env is mounted read-only. Keep <code class="docutils literal notranslate"><span class="pre">--isolated</span> <span class="pre">--no-gh-auth</span></code> for a
-first check.</p>
-<p>Developer launches support the usual <code class="docutils literal notranslate"><span class="pre">--mount</span></code>, <code class="docutils literal notranslate"><span class="pre">--mount-rw</span></code>, HTTPS policy
-and explicit TCP controls. The CLI rejects <code class="docutils literal notranslate"><span class="pre">--devcontainer</span> <span class="pre">--live-tools</span></code>
-because package downloads require the dedicated image as a trusted helper.
-Preinstall required tools in the trusted base instead.</p>
-</section>
+<section id="project-devcontainers">
+<h2>Project devcontainers<a class="headerlink" href="#project-devcontainers" title="Link to this heading">#</a></h2>
+<p>In a project with <code class="docutils literal notranslate"><span class="pre">.devcontainer/devcontainer.json</span></code>, t3-pod offers to
+launch that devcontainer with the same hardening instead of the dedicated
+image. This needs the installed package (not the bare <code class="docutils literal notranslate"><span class="pre">./t3-pod</span></code> checkout
+script), because it runs the devcontainer CLI on the Node from the
+<code class="docutils literal notranslate"><span class="pre">nodejs-wheel-binaries</span></code> dependency. The CLI, version 0.92.0, is downloaded
+from npm on first use, checked against a pinned SHA-256 and cached in
+<code class="docutils literal notranslate"><span class="pre">~/.cache/t3-pod</span></code>. The workspace image for the installed version (from
+<code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">build</span></code> or <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">pull</span></code>) is still required, because it supplies
+T3, Codex and Claude. See <a class="reference internal" href="../how-to/devcontainer.html"><span class="std std-doc">Launch a project’s devcontainer</span></a>.</p>
 </section>
 </section>
 
@@ -711,10 +637,7 @@ Preinstall required tools in the trusted base instead.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#install-a-wheel-and-choose-the-workspace-image">Install a wheel and choose the workspace image</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#upgrade">Upgrade</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#reproduce-the-wheel">Reproduce the wheel</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#trusted-offline-developer-images">Trusted offline developer images</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#supported-subset-and-ibek">Supported subset and ibek</a></li>
-</ul>
-</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#project-devcontainers">Project devcontainers</a></li>
 </ul>
   </nav></div>
 
@@ -722,7 +645,7 @@ Preinstall required tools in the trusted base instead.</p>
 
   
   <div class="tocsection editthispage">
-    <a href="https://github.com/DiamondLightSource/t3-pod/edit/main/docs/tutorials/installation.md">
+    <a href="https://github.com/DiamondLightSource/t3-pod/edit/0.1.0b2/docs/tutorials/installation.md">
       <i class="fa-solid fa-pencil"></i>
       
       

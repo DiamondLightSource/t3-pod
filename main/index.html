@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>t3-pod &#8212; t3-pod 0.1.0b2.dev4+gbce1ae0cd documentation</title>
+    <title>t3-pod &#8212; t3-pod 0.1.0b2 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="_static/documentation_options.js?v=1b85bd2d"></script>
+    <script src="_static/documentation_options.js?v=d31d1d1e"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -50,7 +50,7 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://DiamondLightSource.github.io/t3-pod/switcher.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'main';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.1.0b2';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             false;
         </script>
@@ -62,7 +62,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="main" />
+  <meta name="docsearch:version" content="0.1.0b2" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -441,11 +441,14 @@
 <h1>t3-pod<a class="headerlink" href="#t3-pod" title="Link to this heading">#</a></h1>
 <p>Run T3 Code in a dedicated rootless Podman workspace on Linux</p>
 <p>t3-pod runs T3 Code, Codex and Claude Code in a rootless Podman container
-with a read-only system, loopback-only networking and the project mounted
-at <code class="docutils literal notranslate"><span class="pre">/workspace</span></code>. Outbound HTTPS goes through a host broker with a live
+with loopback-only networking and the project mounted at
+<code class="docutils literal notranslate"><span class="pre">/workspaces/&lt;folder</span> <span class="pre">name&gt;</span></code>. Agents can <code class="docutils literal notranslate"><span class="pre">apt</span> <span class="pre">install</span></code> in a container that is
+kept per project, or <code class="docutils literal notranslate"><span class="pre">--strict</span></code> gives a read-only system that is removed at
+exit. Outbound HTTPS goes through a host broker with a live
 hostname policy, and the host keyring holds GitHub tokens. A confined
 Chromium window on your desktop connects to the container without a
-published host port.</p>
+published host port. In a project with a python-copier-template
+devcontainer, t3-pod can launch that devcontainer with the same hardening.</p>
 <p><strong>Experimental.</strong> The mounted folder, Git metadata, terminals, T3 state
 and shared provider files are accessible to the agent, by default
 including credentials, history, settings and any <code class="docutils literal notranslate"><span class="pre">.env</span></code> in
@@ -521,9 +524,9 @@ t3-pod<span class="w"> </span>--isolated<span class="w"> </span>--no-gh-auth
 <li class="toctree-l1"><a class="reference internal" href="how-to.html">How-to Guides</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="how-to/contribute.html">Contribute to the project</a></li>
 <li class="toctree-l2"><a class="reference internal" href="how-to/deployment.html">Check a prospective deployment</a></li>
+<li class="toctree-l2"><a class="reference internal" href="how-to/devcontainer.html">Launch a project’s devcontainer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="how-to/github-access.html">Give a workspace GitHub access</a></li>
 <li class="toctree-l2"><a class="reference internal" href="how-to/https-policy.html">Control outbound HTTPS</a></li>
-<li class="toctree-l2"><a class="reference internal" href="how-to/live-tools.html">Add live Ubuntu tools</a></li>
 <li class="toctree-l2"><a class="reference internal" href="how-to/migration.html">Check workspace migration</a></li>
 <li class="toctree-l2"><a class="reference internal" href="how-to/mount-extra-paths.html">Mount extra files and directories</a></li>
 <li class="toctree-l2"><a class="reference internal" href="how-to/pr-super-cycle.html">Take an issue through review in T3 Code</a></li>

@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Choosing between claude-sandbox and t3-pod &#8212; t3-pod 0.1.0b2.dev4+gbce1ae0cd documentation</title>
+    <title>Choosing between claude-sandbox and t3-pod &#8212; t3-pod 0.1.0b2 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=1b85bd2d"></script>
+    <script src="../_static/documentation_options.js?v=d31d1d1e"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -50,7 +50,7 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://DiamondLightSource.github.io/t3-pod/switcher.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'main';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.1.0b2';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             false;
         </script>
@@ -63,7 +63,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="main" />
+  <meta name="docsearch:version" content="0.1.0b2" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -491,8 +491,8 @@
                   
   <section id="choosing-between-claude-sandbox-and-t3-pod">
 <h1>Choosing between claude-sandbox and t3-pod<a class="headerlink" href="#choosing-between-claude-sandbox-and-t3-pod" title="Link to this heading">#</a></h1>
-<p>Use <strong>claude-sandbox</strong> if your project depends on editor devcontainer hooks,
-Pi or tools that need direct internet access. Use
+<p>Use <strong>claude-sandbox</strong> if your project depends on devcontainers other than
+python-copier-template ones, Pi, or tools that need direct internet access. Use
 <strong>t3-pod</strong> to try T3 Code in a dedicated workspace where the host controls
 outbound HTTPS connections and holds GitHub tokens.</p>
 <p>This comparison describes the dedicated images and launchers in December
@@ -517,7 +517,7 @@ which processes share the network restrictions.</p>
 <td><p>Claude Code and Codex</p></td>
 </tr>
 <tr class="row-even"><td><p>T3 Code</p></td>
-<td><p>Included in published image, optional in devcontainers</p></td>
+<td><p>Not bundled since 5.5.0-beta.1 (moved to t3-sandbox)</p></td>
 <td><p>Included, new threads default to Auto</p></td>
 </tr>
 <tr class="row-odd"><td><p>First browser pairing</p></td>
@@ -526,43 +526,47 @@ which processes share the network restrictions.</p>
 </tr>
 <tr class="row-even"><td><p>Project devcontainer</p></td>
 <td><p>Install inside a compatible devcontainer</p></td>
-<td><p>Reviewed offline stage from the dedicated image or a trusted local derivative</p></td>
+<td><p>Launches python-copier-template devcontainers, including their hooks, with the same profiles and tools from the image (replaces the offline developer stage)</p></td>
 </tr>
 <tr class="row-odd"><td><p>Extra host paths</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">--mount</span></code> and <code class="docutils literal notranslate"><span class="pre">--mount-rw</span></code></p></td>
 <td><p>Inspected <code class="docutils literal notranslate"><span class="pre">--mount</span></code> and <code class="docutils literal notranslate"><span class="pre">--mount-rw</span></code> paths under <code class="docutils literal notranslate"><span class="pre">/mnt</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p>System packages</p></td>
+<tr class="row-even"><td><p>User</p></td>
+<td><p>Root in the outer container</p></td>
+<td><p>Root with six capabilities by default; uid 1000 with none with <code class="docutils literal notranslate"><span class="pre">--strict</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>System packages</p></td>
 <td><p>Install in the outer container shell</p></td>
-<td><p>Read-only system, optional host-installed session tools on dedicated amd64 images</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">apt</span> <span class="pre">install</span></code> by agents or the shell through the HTTPS broker; read-only system with <code class="docutils literal notranslate"><span class="pre">--strict</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p>Container lifetime</p></td>
+<tr class="row-even"><td><p>Container lifetime</p></td>
 <td><p>Reused until recreated</p></td>
-<td><p>Removed when the launch shell exits</p></td>
+<td><p>Kept per project and recreated when the version, image or launch options change, or by <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">reset</span></code>; removed at exit with <code class="docutils literal notranslate"><span class="pre">--strict</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p>T3 threads and worktrees</p></td>
+<tr class="row-odd"><td><p>T3 threads and worktrees</p></td>
 <td><p>Per-project volume</p></td>
 <td><p>Per-project volume</p></td>
 </tr>
-<tr class="row-odd"><td><p>Provider history</p></td>
+<tr class="row-even"><td><p>Provider history</p></td>
 <td><p>Shared across projects, filtered by agent</p></td>
 <td><p>Shared by default, named or temporary profiles available</p></td>
 </tr>
-<tr class="row-even"><td><p>GitHub access</p></td>
+<tr class="row-odd"><td><p>GitHub access</p></td>
 <td><p>Project container stores forge credentials</p></td>
 <td><p>Host keyring and named grants per session</p></td>
 </tr>
-<tr class="row-odd"><td><p>Verification</p></td>
+<tr class="row-even"><td><p>Verification</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">claude-sandbox</span> <span class="pre">verify</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">verify</span></code> or <code class="docutils literal notranslate"><span class="pre">verify-sandbox</span></code> in the pod</p></td>
 </tr>
-<tr class="row-even"><td><p>Linux image architectures</p></td>
+<tr class="row-odd"><td><p>Linux image architectures</p></td>
 <td><p>x86-64 and ARM64</p></td>
 <td><p>x86-64 and ARM64 (experimental)</p></td>
 </tr>
-<tr class="row-odd"><td><p>Distribution</p></td>
+<tr class="row-even"><td><p>Distribution</p></td>
 <td><p>PyPI and prebuilt image</p></td>
-<td><p>Checkout or wheel with local build or matching prebuilt image when available</p></td>
+<td><p>PyPI (0.1.0b1 published) with a local <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">build</span></code>; GHCR image from the next release tag</p></td>
 </tr>
 </tbody>
 </table>
@@ -708,7 +712,7 @@ launch options and checks.</p>
 
   
   <div class="tocsection editthispage">
-    <a href="https://github.com/DiamondLightSource/t3-pod/edit/main/docs/explanations/comparison.md">
+    <a href="https://github.com/DiamondLightSource/t3-pod/edit/0.1.0b2/docs/explanations/comparison.md">
       <i class="fa-solid fa-pencil"></i>
       
       

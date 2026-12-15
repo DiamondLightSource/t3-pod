@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Check a prospective deployment &#8212; t3-pod 0.1.0b2.dev4+gbce1ae0cd documentation</title>
+    <title>Check a prospective deployment &#8212; t3-pod 0.1.0b2 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=1b85bd2d"></script>
+    <script src="../_static/documentation_options.js?v=d31d1d1e"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -50,7 +50,7 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://DiamondLightSource.github.io/t3-pod/switcher.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'main';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.1.0b2';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             false;
         </script>
@@ -58,12 +58,12 @@
     <link rel="icon" href="../_static/dls-logo.svg"/>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="Give a workspace GitHub access" href="github-access.html" />
+    <link rel="next" title="Launch a project’s devcontainer" href="devcontainer.html" />
     <link rel="prev" title="Contribute to the project" href="contribute.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="main" />
+  <meta name="docsearch:version" content="0.1.0b2" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -424,9 +424,9 @@
   <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="contribute.html">Contribute to the project</a></li>
 <li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Check a prospective deployment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="devcontainer.html">Launch a project’s devcontainer</a></li>
 <li class="toctree-l1"><a class="reference internal" href="github-access.html">Give a workspace GitHub access</a></li>
 <li class="toctree-l1"><a class="reference internal" href="https-policy.html">Control outbound HTTPS</a></li>
-<li class="toctree-l1"><a class="reference internal" href="live-tools.html">Add live Ubuntu tools</a></li>
 <li class="toctree-l1"><a class="reference internal" href="migration.html">Check workspace migration</a></li>
 <li class="toctree-l1"><a class="reference internal" href="mount-extra-paths.html">Mount extra files and directories</a></li>
 <li class="toctree-l1"><a class="reference internal" href="pr-super-cycle.html">Take an issue through review in T3 Code</a></li>
@@ -515,10 +515,12 @@ image entrypoint and uses temporary directories, without launching T3 or
 mounting provider state. It leaves the normal launcher’s automatic optional
 <code class="docutils literal notranslate"><span class="pre">.env</span></code> handling unchanged.</p>
 <ul class="simple">
-<li><p>Check that rootless Podman can map the user to 1000:1000, read a host
-file and return a host-owned file with the expected group. Repeat the probe with
+<li><p>Check that rootless Podman runs the default profile (root mapped to the
+user, with the six capabilities and <code class="docutils literal notranslate"><span class="pre">no-new-privileges</span></code>), reads a host
+file and returns a host-owned file with the expected group. Repeat the probe with
 <code class="docutils literal notranslate"><span class="pre">--project-parent</span> <span class="pre">/path/to/scratch</span></code> on each proposed filesystem. Keep
-<code class="docutils literal notranslate"><span class="pre">TMPDIR</span></code> on a short local path for the relay and browser sockets. Check subordinate UID/GID allocations, ACLs,
+<code class="docutils literal notranslate"><span class="pre">TMPDIR</span></code> on a short local path for the browser sockets. The broker
+sockets live in <code class="docutils literal notranslate"><span class="pre">$XDG_RUNTIME_DIR/t3-pod/&lt;key&gt;</span></code>. Check subordinate UID/GID allocations, ACLs,
 group inheritance and network filesystem mapping on failures.</p></li>
 <li><p>The container must see only loopback. Its socat relay must receive a
 marker through a read-only socket directory and return EOF or reset on
@@ -533,9 +535,9 @@ intended graphical desktop and browser sandbox on the test host.</p></li>
 denies <code class="docutils literal notranslate"><span class="pre">container_t</span></code> connecting to the host broker sockets, and
 relabelling the bridge does not help. The container therefore runs as
 <code class="docutils literal notranslate"><span class="pre">spc_t</span></code>, unconfined by SELinux and without MCS separation from the
-user’s other containers. It relies on the user namespace, dropped
-capabilities, read-only root and no network, as on hosts without
-SELinux. The probe still records the SELinux mode; add
+user’s other containers. It relies on the user namespace, the
+profile’s capabilities, <code class="docutils literal notranslate"><span class="pre">no-new-privileges</span></code> and no network, as on hosts
+without SELinux. The probe still records the SELinux mode; add
 <code class="docutils literal notranslate"><span class="pre">--require-selinux</span></code> to fail unless Podman SELinux is enabled and the
 kernel reports <code class="docutils literal notranslate"><span class="pre">enforce=1</span></code>. Record <code class="docutils literal notranslate"><span class="pre">getenforce</span></code> and check that project
 writes and broker sockets work under enforcing mode. Avoid relaxing
@@ -596,11 +598,11 @@ sensitive infrastructure details in site records.</p>
       </div>
     </a>
     <a class="right-next"
-       href="github-access.html"
+       href="devcontainer.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">Give a workspace GitHub access</p>
+        <p class="prev-next-title">Launch a project’s devcontainer</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>
@@ -632,7 +634,7 @@ sensitive infrastructure details in site records.</p>
 
   
   <div class="tocsection editthispage">
-    <a href="https://github.com/DiamondLightSource/t3-pod/edit/main/docs/how-to/deployment.md">
+    <a href="https://github.com/DiamondLightSource/t3-pod/edit/0.1.0b2/docs/how-to/deployment.md">
       <i class="fa-solid fa-pencil"></i>
       
       

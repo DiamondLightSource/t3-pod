@@ -1,7 +1,7 @@
 # Choosing between claude-sandbox and t3-pod
 
-Use **claude-sandbox** if your project depends on editor devcontainer hooks,
-Pi or tools that need direct internet access. Use
+Use **claude-sandbox** if your project depends on devcontainers other than
+python-copier-template ones, Pi, or tools that need direct internet access. Use
 **t3-pod** to try T3 Code in a dedicated workspace where the host controls
 outbound HTTPS connections and holds GitHub tokens.
 
@@ -15,18 +15,19 @@ which processes share the network restrictions.
 | --- | --- | --- |
 | Default launch | Claude Code CLI | T3 server and confined browser |
 | Agents | Claude Code, Codex and Pi | Claude Code and Codex |
-| T3 Code | Included in published image, optional in devcontainers | Included, new threads default to Auto |
+| T3 Code | Not bundled since 5.5.0-beta.1 (moved to t3-sandbox) | Included, new threads default to Auto |
 | First browser pairing | Enter the terminal code | Automatic via one-time URL |
-| Project devcontainer | Install inside a compatible devcontainer | Reviewed offline stage from the dedicated image or a trusted local derivative |
+| Project devcontainer | Install inside a compatible devcontainer | Launches python-copier-template devcontainers, including their hooks, with the same profiles and tools from the image (replaces the offline developer stage) |
 | Extra host paths | `--mount` and `--mount-rw` | Inspected `--mount` and `--mount-rw` paths under `/mnt` |
-| System packages | Install in the outer container shell | Read-only system, optional host-installed session tools on dedicated amd64 images |
-| Container lifetime | Reused until recreated | Removed when the launch shell exits |
+| User | Root in the outer container | Root with six capabilities by default; uid 1000 with none with `--strict` |
+| System packages | Install in the outer container shell | `apt install` by agents or the shell through the HTTPS broker; read-only system with `--strict` |
+| Container lifetime | Reused until recreated | Kept per project and recreated when the version, image or launch options change, or by `t3-pod reset`; removed at exit with `--strict` |
 | T3 threads and worktrees | Per-project volume | Per-project volume |
 | Provider history | Shared across projects, filtered by agent | Shared by default, named or temporary profiles available |
 | GitHub access | Project container stores forge credentials | Host keyring and named grants per session |
 | Verification | `claude-sandbox verify` | `t3-pod verify` or `verify-sandbox` in the pod |
 | Linux image architectures | x86-64 and ARM64 | x86-64 and ARM64 (experimental) |
-| Distribution | PyPI and prebuilt image | Checkout or wheel with local build or matching prebuilt image when available |
+| Distribution | PyPI and prebuilt image | PyPI (0.1.0b1 published) with a local `t3-pod build`; GHCR image from the next release tag |
 
 ## Where network restrictions apply
 

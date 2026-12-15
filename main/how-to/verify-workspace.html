@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Verify a running workspace &#8212; t3-pod 0.1.0b2.dev4+gbce1ae0cd documentation</title>
+    <title>Verify a running workspace &#8212; t3-pod 0.1.0b2 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=1b85bd2d"></script>
+    <script src="../_static/documentation_options.js?v=d31d1d1e"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -50,7 +50,7 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://DiamondLightSource.github.io/t3-pod/switcher.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'main';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.1.0b2';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             false;
         </script>
@@ -63,7 +63,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="main" />
+  <meta name="docsearch:version" content="0.1.0b2" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -424,9 +424,9 @@
   <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="contribute.html">Contribute to the project</a></li>
 <li class="toctree-l1"><a class="reference internal" href="deployment.html">Check a prospective deployment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="devcontainer.html">Launch a project’s devcontainer</a></li>
 <li class="toctree-l1"><a class="reference internal" href="github-access.html">Give a workspace GitHub access</a></li>
 <li class="toctree-l1"><a class="reference internal" href="https-policy.html">Control outbound HTTPS</a></li>
-<li class="toctree-l1"><a class="reference internal" href="live-tools.html">Add live Ubuntu tools</a></li>
 <li class="toctree-l1"><a class="reference internal" href="migration.html">Check workspace migration</a></li>
 <li class="toctree-l1"><a class="reference internal" href="mount-extra-paths.html">Mount extra files and directories</a></li>
 <li class="toctree-l1"><a class="reference internal" href="pr-super-cycle.html">Take an issue through review in T3 Code</a></li>
@@ -503,7 +503,7 @@
 checks. Recreate sessions started before TCP control was available to use host
 verification. Run <code class="docutils literal notranslate"><span class="pre">verify-sandbox</span></code> in the container, or use the installed skill. It
 lists TCP grants without probing devices and checks the current session,
-including mounts, capabilities, lack of
+including the user and capabilities of its profile, mounts, lack of
 direct routes, denied requests and a redirect to loopback. When PyPI is
 excluded, its control checks for a denial instead of a successful download.
 The agent shares the environment being measured. This is a diagnostic,
@@ -511,6 +511,12 @@ not an independent security audit.</p>
 <p>Codex Auto applies its own workspace sandbox to shell commands. It can
 block sockets before they reach the proxy. In that context the verifier
 checks the inner sandbox and reports which outer tests were omitted.</p>
+<p>Only a <code class="docutils literal notranslate"><span class="pre">--strict</span></code> verification is trustworthy against a malicious agent. In
+the default profile the agent can change the container’s system, which is
+kept between launches. <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">verify</span></code> runs the checker and its Python from
+the workspace image’s read-only mount at <code class="docutils literal notranslate"><span class="pre">/t3pod</span></code>, but the agent could still
+influence it (for example through <code class="docutils literal notranslate"><span class="pre">/etc/ld.so.preload</span></code>), so there it checks
+the configuration, not an adversary.</p>
 </section>
 
 
@@ -556,7 +562,7 @@ checks the inner sandbox and reports which outer tests were omitted.</p>
 
   
   <div class="tocsection editthispage">
-    <a href="https://github.com/DiamondLightSource/t3-pod/edit/main/docs/how-to/verify-workspace.md">
+    <a href="https://github.com/DiamondLightSource/t3-pod/edit/0.1.0b2/docs/how-to/verify-workspace.md">
       <i class="fa-solid fa-pencil"></i>
       
       
