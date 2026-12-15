@@ -4,8 +4,9 @@ t3-pod can launch a project's own devcontainer instead of the dedicated
 workspace image, so agents work in the same environment as VS Code, with
 the same hardening. This version supports devcontainers made from the
 [python-copier-template](https://github.com/DiamondLightSource/python-copier-template):
-images based on `ghcr.io/diamondlightsource/ubuntu-devcontainer` with a
-uid-1000 `ubuntu` user, on x86-64.
+images based on `ghcr.io/diamondlightsource/ubuntu-devcontainer`, on x86-64.
+As in VS Code, the devcontainer runs as root in rootless Podman, where root
+is your own account.
 
 Install t3-pod as a package and provide the workspace image for its version
 first (see [](../tutorials/installation.md)).
@@ -35,8 +36,11 @@ exactly as before. To decide without the question:
 ## What happens at launch
 
 1. The devcontainer CLI reads the configuration and t3-pod prints a summary:
-   - the writable workspace mount, with a note when it is the parent folder
-     (as in ibek, whose `workspaceMount` is `..`);
+   - the workspace mount. When it is the parent folder (as in ibek, whose
+     `workspaceMount` is `..`), the parent is mounted **read-only** and only
+     the project folder is writable below it, so the agent cannot change
+     sibling projects. `--writable-parent` makes the whole parent writable,
+     and the approval then names the risk;
    - the project's other mounts;
    - the renamed cache volumes;
    - the dropped `runArgs`;
@@ -82,24 +86,31 @@ These are replaced:
 - **`runArgs`** are replaced by the dedicated image's hardening:
   - no network: HTTPS goes through the host broker via `HTTPS_PROXY`;
   - all capabilities dropped, with `no-new-privileges` and private IPC;
-  - a read-only root filesystem with a tmpfs home;
-  - user `ubuntu` as uid and gid 1000, mapped to your account.
+  - a read-only root filesystem with a tmpfs `/root` that keeps the image's
+    shell setup;
+  - root in the default rootless mapping, which is your account;
+  - `IS_SANDBOX=1`, so Claude Code allows full-access threads as root.
 
   The summary lists the project's own `runArgs` as dropped. So `--net=host`
   (X11 `DISPLAY`, EPICS Channel Access) and `--device` options do not work.
-- **User:** `containerUser` and `remoteUser` are `ubuntu`, and
+- **User:** `containerUser` and `remoteUser` are `root`, and
   `updateRemoteUserUID` is off.
-- **Terminal config:** a mount of your default terminal-config folder
-  (`~/.config/terminal-config`, mounted at `/user-terminal-config` by
-  python-copier-template projects) is replaced by t3-pod's provider profile
-  mounts, as in the dedicated image:
-  - `.codex`, `.claude` and `.claude.json` are bound into `/home/ubuntu` and
-    `/user-terminal-config`;
-  - the profile's `.env` is mounted read-only.
+- **Terminal config:** python-copier-template projects mount your whole
+  `~/.config/terminal-config` at `/user-terminal-config`. t3-pod replaces that
+  mount with:
+  - its `bashrc`, `zshrc` and `inputrc`, read-only, so your prompt and
+    settings load;
+  - a per-project shell history (`.bash_eternal_history` and
+    `.zsh_eternal_history`, kept in the t3-pod state directory) instead of
+    the shared one;
+  - t3-pod's provider profile mounts, as in the dedicated image: `.codex`,
+    `.claude` and `.claude.json` in `/root`, and the profile's `.env`
+    read-only at `/user-terminal-config/.env`.
 
-  `--isolated` mounts none of them, and `--config-profile` uses the named
-  profile. The summary says when the replacement happens. No other writable
-  mount may contain the terminal-config folder.
+  Nothing else from that folder is visible. `--isolated` mounts no provider
+  files, and `--config-profile` uses the named profile. The summary says when
+  the replacement happens. No other writable mount may contain the
+  terminal-config folder.
 - **Named volumes** are renamed to a t3-pod-only name per project,
   `t3-pod-<key>-cache-<name>`. The python-copier-template's
   `devcontainer-shared-cache` is shared with VS Code containers that run with
@@ -120,7 +131,7 @@ These are refused:
   - the terminal-config folder;
   - the t3-pod state directory.
 
-With a parent `workspaceMount` this means t3-pod must not be checked out or
+With `--writable-parent` this means t3-pod must not be checked out or
 installed next to the project. Install it with `uv tool install`.
 
 ## Inside the devcontainer

@@ -66,15 +66,26 @@ host-granted path that applies independently of the HTTPS allowlist.
 ## Project devcontainers
 
 A [project devcontainer](../how-to/devcontainer.md) gets the same network
-boundary, read-only root, dropped capabilities and keep-id user as the
-dedicated image. Before the container starts, the launcher inspects it and
-refuses to start it unless all of these hold:
+boundary, read-only root and dropped capabilities as the dedicated image.
+
+Unlike the dedicated image, it runs as root, as rootless devcontainers do in
+VS Code. Root in the default rootless mapping is your own account, not an
+unrelated subordinate uid:
+
+- Escaping the container still lands as your unprivileged host user, and
+  mounts are writable as that user in both modes.
+- The devcontainer CLI's `exec -u root` shell is your account.
+- Claude Code refuses full-access mode as root, so `IS_SANDBOX=1` is set.
+  New threads default to Auto, which does not need it.
+
+Before the container starts, the launcher inspects it and refuses to start
+it unless all of these hold:
 
 - no network, and a read-only root filesystem;
 - private PID and IPC namespaces;
 - no privileges, devices or added capabilities;
 - security options exactly `no-new-privileges` and `label=disable`;
-- user 1000:1000 with the keep-id mapping;
+- root in the default rootless mapping, with no other user namespace;
 - only the expected tmpfs mounts, and the t3-pod label;
 - exactly the approved mounts.
 
@@ -95,19 +106,26 @@ Risks to accept before using it:
 
   Review those yourself, and approve only trusted projects.
 - **Parent workspace mounts.** A `workspaceMount` of the parent folder, as in
-  ibek, makes every sibling folder writable by the agent. That includes
-  other projects' `.git/hooks`, `.devcontainer` and `.claude` settings,
-  which run on the host outside t3-pod. The launcher refuses only when the
-  parent contains t3-pod itself, its configuration, state or the
-  terminal-config folder.
+  ibek, is mounted read-only, and only the project is writable. With
+  `--writable-parent`, every sibling folder becomes writable by the agent.
+  That includes other projects' `.git/hooks`, `.devcontainer`, `.vscode`
+  and `.claude` settings, which run on the host outside t3-pod. The launcher
+  then refuses only when the parent contains t3-pod itself, its
+  configuration, state or the terminal-config folder.
 - **Dropped `runArgs`.** Host networking and devices are not available, so
   X11 and EPICS Channel Access workflows do not work.
 
 Known limitations:
 
-- Only images with a uid-1000 `ubuntu` user work
+- Only python-copier-template images are supported
   ([#31](https://github.com/DiamondLightSource/t3-pod/issues/31)), and only
   on x86-64.
+- Codex's command sandbox (bubblewrap) cannot set up its user namespace as
+  root in the pod (`bwrap: setting up uid map: Operation not permitted`), so
+  sandboxed Codex commands fail in devcontainer mode. It works in the
+  dedicated image.
+- The uv-managed Python lives in the tmpfs home and is downloaded again by
+  the setup hooks at each launch.
 - The `gh` and `gh-auth` clients need `/usr/bin/python3` in the project image.
 - TCP grants need the workspace image's `socat`, run through its loader.
 - `t3-pod verify` checks only the dedicated image.
