@@ -9,13 +9,19 @@ uv run pytest
 uv run pyright src tests
 uv run pre-commit run --all-files
 uv run --locked t3-pod build
-uv run --locked python -m tests.relay_smoke
+uv run --locked python -m tests.relay_smoke dedicated default
 uv run --locked python -m tests.providers
 uv run --locked python -m tests.smoke
 ```
 
-The relay smoke test uses a disposable rootless workspace and substitutes
-a host loopback echo fixture for the approved address.
+The TCP grant smoke test uses a disposable rootless workspace and synthetic
+listeners on the host's LAN address: it grants them by address and by a
+host name that resolves only in the launcher. It checks clients by name and
+address, refused ungranted ports and addresses, a live grant, revoking an
+open connection and, in the default profile, a reused container. Choose
+`dedicated` or `devcontainer` and `default` or `strict`; the devcontainer
+run also uses the image's `ssh`, `telnet` and `nc`. Run it from a folder that
+allows executables, not `/tmp`.
 
 The offline provider test runs two workspaces against a disposable
 profile. It checks Claude skill discovery, concurrent writes, file

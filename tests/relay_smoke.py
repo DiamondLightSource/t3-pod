@@ -1,72 +1,240 @@
-"""Opt-in rootless Podman test. No provider homes or external destinations."""
+"""Opt-in rootless Podman test of transparent TCP grants. Synthetic endpoints only.
 
+Usage: python -m tests.relay_smoke [dedicated|devcontainer] [default|strict] [DIR]
+
+Host fixtures listen on this host's LAN address: a telnet-like echo service
+and an ssh-like banner on granted ports, and one port that stays ungranted
+until a live grant. ``pmac-fixture`` resolves to the LAN address on the host
+side only. DIR (default: the current directory) holds the disposable project
+and state, so it must allow executables, unlike /tmp.
+"""
+
+import contextlib
 import socket
+import subprocess
+import sys
 import tempfile
 import threading
+from collections.abc import Generator
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
-from t3_pod import relay, runtime
+from t3_pod import devcontainer, relay, runtime
 from t3_pod.runtime import Workspace, podman
 
-
-def echo(listener: socket.socket):
-    with listener.accept()[0] as peer:
-        peer.settimeout(5)
-        peer.sendall(peer.recv(64))
+NAME = "pmac-fixture"
+DEVCONTAINER = '{"image": "ghcr.io/diamondlightsource/ubuntu-devcontainer:resolute"}'
 
 
-def main():
-    assert podman("info", "--format", "{{.Host.Security.Rootless}}") == "true"
-    with (
-        tempfile.TemporaryDirectory(dir="/tmp") as tmp,
-        patch.object(runtime, "STATE", Path(tmp) / "state"),
-        socket.create_server(("127.0.0.1", 0)) as listener,
-        patch.object(relay, "endpoint", return_value=listener.getsockname()),
-    ):
+def lan_address() -> str:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        probe.connect(("192.0.2.1", 9))  # No packet is sent.
+        return probe.getsockname()[0]
+
+
+class Fixture:
+    """A host listener that answers each connection with ``greet`` and then
+    echoes, recording every accepted peer."""
+
+    def __init__(self, ip: str, greet: bytes = b""):
+        self.server = socket.create_server((ip, 0))
+        self.port = self.server.getsockname()[1]
+        self.greet = greet
+        self.accepted = 0
+        self.open: list[socket.socket] = []
+        threading.Thread(target=self.serve, daemon=True).start()
+
+    def serve(self):
+        while True:
+            peer, _ = self.server.accept()
+            self.accepted += 1
+            self.open.append(peer)
+            threading.Thread(target=self.echo, args=(peer,), daemon=True).start()
+
+    def echo(self, peer: socket.socket):
+        with contextlib.suppress(OSError):
+            peer.sendall(self.greet)
+            while data := peer.recv(4096):
+                peer.sendall(b"echo:" + data)
+
+
+def run(cid: str, script: str, check: bool = True) -> str:
+    result = subprocess.run(
+        ["podman", "exec", "-i", cid, "bash", "-s"],
+        input=script,
+        text=True,
+        capture_output=True,
+        timeout=60,
+    )
+    if check and result.returncode:
+        raise AssertionError(f"{script}\n{result.stdout}\n{result.stderr}")
+    return result.stdout.strip()
+
+
+def reach(cid: str, host: str, port: int) -> str:
+    """One line through bash's /dev/tcp, or the error."""
+    return run(
+        cid,
+        f"""
+        exec 2>&1
+        exec 3<>/dev/tcp/{host}/{port}
+        echo hello >&3
+        IFS= read -r -t 5 line <&3 || line=EOF
+        echo "$line"
+        """,
+        check=False,
+    )
+
+
+@contextlib.contextmanager
+def disposable(kind: str, strict: bool, base: Path) -> Generator[Workspace]:
+    with tempfile.TemporaryDirectory(dir=base) as tmp:
+        state = Path(tmp) / "state"
         project = Path(tmp) / "project"
         project.mkdir()
-        workspace = Workspace(project)
-        try:
-            with workspace.session(allowed=set()) as (cid, _):
-                folder = workspace.state / cid
-                assert relay.request(folder, "list") == "TCP grants: none"
-                relay.request(folder, "grant 192.0.2.1:5000")
-                listener.settimeout(10)
-                threading.Thread(target=echo, args=(listener,), daemon=True).start()
-                assert (
-                    podman(
-                        "exec",
-                        cid,
-                        "bash",
-                        "-ec",
-                        """
-                    test ! -e /egress/control
-                    test ! -e /egress/tcp-192.0.2.1-5001
-                    test ! -e /egress/tcp-192.0.2.2-5000
-                    socat TCP-LISTEN:9500,bind=127.0.0.1,reuseaddr,fork \
-                        UNIX-CONNECT:/egress/tcp-192.0.2.1-5000 &
-                    trap 'kill "$!"' EXIT
-                    sleep 0.2
-                    exec 3<>/dev/tcp/127.0.0.1/9500
-                    echo fixture >&3
-                    read -r -t 8 reply <&3
-                    echo "$reply"
-                """,
-                    )
-                    == "fixture"
+        if kind == "devcontainer":
+            (project / ".devcontainer").mkdir()
+            (project / devcontainer.CONFIG).write_text(DEVCONTAINER)
+        with (
+            patch.object(runtime, "STATE", state),
+            patch.object(devcontainer, "STATE", state),
+        ):
+            workspace = Workspace(project)
+            workspace.strict = strict
+            try:
+                yield workspace
+            finally:
+                podman("rm", "--ignore", "-f", workspace.name)
+                volumes = podman("volume", "ls", "-q", "--filter", "name=^t3-pod-")
+                for volume in volumes.split():
+                    if volume.startswith(workspace.name + "-"):
+                        podman("volume", "rm", volume)
+
+
+def launch(workspace: Workspace, grants: tuple[relay.Grant, ...]):
+    if (
+        workspace.devcontainer is None
+        and (workspace.project / devcontainer.CONFIG).exists()
+    ):
+        workspace.devcontainer = devcontainer.plan(workspace)
+    return workspace.session(allowed=set(), tcp=grants)
+
+
+def main(kind: str = "dedicated", profile: str = "default", base: str = "."):
+    assert podman("info", "--format", "{{.Host.Security.Rootless}}") == "true"
+    ip = lan_address()
+    telnet = Fixture(ip)
+    ssh = Fixture(ip, b"SSH-2.0-t3pod_fixture\r\n")
+    later = Fixture(ip)
+    real = socket.getaddrinfo
+
+    def resolve(host: str, *args: Any, **kwargs: Any):
+        if host == NAME:
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, 0))]
+        return real(host, *args, **kwargs)
+
+    results: list[str] = []
+
+    def check(name: str, ok: bool, detail: object = ""):
+        results.append(f"{'PASS' if ok else 'FAIL'} {kind} {profile}: {name}")
+        print(results[-1], detail if not ok else "", flush=True)
+
+    with (
+        patch.object(relay.socket, "getaddrinfo", side_effect=resolve),
+        disposable(kind, profile == "strict", Path(base).resolve()) as workspace,
+    ):
+        grant = relay.parse(f"{NAME}:{telnet.port},{ssh.port}")
+        with launch(workspace, (grant,)) as (cid, _):
+            folder = workspace.state / cid
+            check(
+                "launch grant listed",
+                relay.request(folder, "list")
+                == f"TCP grants: {NAME}:{min(telnet.port, ssh.port)},"
+                f"{max(telnet.port, ssh.port)} ({ip})",
+            )
+            hosts = run(cid, f"getent hosts {NAME}")
+            check("host name in /etc/hosts", hosts.split() == [ip, NAME], hosts)
+            check("telnet-like by name", reach(cid, NAME, telnet.port) == "echo:hello")
+            check("telnet-like by IP", reach(cid, ip, telnet.port) == "echo:hello")
+            banner = reach(cid, NAME, ssh.port)
+            check("ssh-like banner", banner.startswith("SSH-2.0-t3pod_fixture"), banner)
+            if kind == "devcontainer":
+                out = run(
+                    cid,
+                    f"timeout 10 ssh -vv -o BatchMode=yes -p {ssh.port} {NAME} true "
+                    "2>&1 || true",
                 )
-                relay.request(folder, "revoke 192.0.2.1:5000")
-                podman("exec", cid, "test", "!", "-e", "/egress/tcp-192.0.2.1-5000")
-                relay.request(folder, "grant 192.0.2.1:5000")
-            with workspace.session(allowed=set()) as (cid, _):
-                assert (
-                    relay.request(workspace.state / cid, "list") == "TCP grants: none"
+                check("real ssh client", "remote software version t3pod_fixture" in out)
+                out = run(
+                    cid,
+                    f"(echo hi; sleep 2) | timeout 5 telnet {ip} {telnet.port} || true",
                 )
-                podman("exec", cid, "test", "!", "-e", "/egress/tcp-192.0.2.1-5000")
-        finally:
-            podman("volume", "rm", workspace.volume)
+                check("real telnet client", "echo:hi" in out, out)
+                out = run(
+                    cid, f"echo nc | timeout 5 nc -w 3 {NAME} {telnet.port} || true"
+                )
+                check("real nc client", out == "echo:nc", out)
+            before = later.accepted
+            check(
+                "ungranted port refused",
+                "refused" in reach(cid, ip, later.port).lower()
+                and later.accepted == before,
+            )
+            other = str(relay.ipaddress.IPv4Address(ip) + 1)
+            out = reach(cid, other, telnet.port).lower()
+            check("ungranted address has no route", "unreachable" in out, out)
+            caps = run(cid, "grep CapEff /proc/self/status").split()[1]
+            check("no CAP_NET_ADMIN in the pod", not int(caps, 16) >> 12 & 1, caps)
+            live = f"{ip}:{later.port}"
+            relay.request(folder, "grant " + live)
+            check("live grant", reach(cid, ip, later.port) == "echo:hello")
+            # An open connection, closed by revoking its grant.
+            session = subprocess.Popen(
+                [
+                    *("podman", "exec", "-i", cid, "bash", "-c"),
+                    f"exec 3<>/dev/tcp/{ip}/{later.port}; echo open >&3; "
+                    'IFS= read -r line <&3; echo "$line"; '
+                    "if IFS= read -r -t 20 line <&3; then echo data; "
+                    "else echo closed; fi",
+                ],
+                stdout=subprocess.PIPE,
+                text=True,
+            )
+            assert session.stdout
+            first = session.stdout.readline().strip()
+            relay.request(folder, "revoke " + live)
+            closed = session.stdout.readline().strip()
+            session.wait(30)
+            check(
+                "revoke closes open connection",
+                (first, closed) == ("echo:open", "closed"),
+                (first, closed),
+            )
+            check(
+                "revoked port refused", "refused" in reach(cid, ip, later.port).lower()
+            )
+            relay.request(folder, f"revoke {NAME}:{telnet.port},{ssh.port}")
+            out = run(cid, f"getent hosts {NAME} || echo gone")
+            check("revoke removes host name", out == "gone", out)
+            out = reach(cid, ip, telnet.port).lower()
+            check("revoked address has no route", "unreachable" in out, out)
+        if profile == "default":
+            # The kept container restarts in a new network namespace.
+            with launch(workspace, (grant,)) as (again, _):
+                check("container reused", again == cid)
+                check(
+                    "reused: rules re-applied",
+                    reach(again, NAME, telnet.port) == "echo:hello",
+                )
+            with launch(workspace, ()) as (again, _):
+                hosts = run(again, f"getent hosts {NAME} || echo gone")
+                check("reused without grants: no name", hosts == "gone", hosts)
+                out = reach(again, ip, telnet.port).lower()
+                check("reused without grants: no route", "unreachable" in out, out)
+    if any(r.startswith("FAIL") for r in results):
+        sys.exit(1)
 
 
 if __name__ == "__main__":
-    main()
+    main(*sys.argv[1:])
