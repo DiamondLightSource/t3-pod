@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Security model and limits &#8212; t3-pod 0.1.0b4.dev3+gf4bf5c0bb documentation</title>
+    <title>Security model and limits &#8212; t3-pod 0.1.0b4.dev6+gab53d3c40 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=56112f4b"></script>
+    <script src="../_static/documentation_options.js?v=77b85e47"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -636,7 +636,10 @@ non-global or multicast IPv4 answers and addresses on non-default host
 routes. It checks all IPv4 answers and connects by numeric address.
 IPv6, direct DNS, SSH and ordinary HTTP have no forwarding path.
 The browser has a separate network namespace and a private relay pinned
-to the inspected container ID and start time.</p>
+to the inspected container ID and start time.
+When <code class="docutils literal notranslate"><span class="pre">DISPLAY</span></code> is a TCP display on loopback, as <code class="docutils literal notranslate"><span class="pre">ssh</span> <span class="pre">-X</span></code> sets, a second
+relay reaches only that display’s port, which still checks its own
+Xauthority cookie.</p>
 <p>CONNECT limits destinations, not content. A tunnel can carry arbitrary
 traffic to an approved endpoint. DNS queries can disclose data. Shared
 hosting, public relays, route changes and globally addressed internal

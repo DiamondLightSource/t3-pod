@@ -111,6 +111,9 @@ routes. It checks all IPv4 answers and connects by numeric address.
 IPv6, direct DNS, SSH and ordinary HTTP have no forwarding path.
 The browser has a separate network namespace and a private relay pinned
 to the inspected container ID and start time.
+When `DISPLAY` is a TCP display on loopback, as `ssh -X` sets, a second
+relay reaches only that display's port, which still checks its own
+Xauthority cookie.
 
 CONNECT limits destinations, not content. A tunnel can carry arbitrary
 traffic to an approved endpoint. DNS queries can disclose data. Shared

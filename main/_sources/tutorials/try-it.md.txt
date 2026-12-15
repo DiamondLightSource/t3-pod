@@ -59,9 +59,10 @@ t3-pod reset --project "$project"
 ```
 
 The project defaults to the current directory. Use `shell` to skip the
-window. Set `T3_POD_BROWSER` to select a Chromium-based browser. After
-pulling a new version of a checkout, repeat `uv tool install --force .`
-and `t3-pod build`.
+window. Set `T3_POD_BROWSER` to select a Chromium-based browser. The window
+also works over `ssh -X`: a TCP display such as `localhost:10.0` is relayed
+into the browser's network namespace. After pulling a new version of a
+checkout, repeat `uv tool install --force .` and `t3-pod build`.
 Without installing, `./t3-pod` in the checkout runs the same launcher
 with the system `python3`, which must be 3.11 or newer. See
 [](installation.md) for version matching and upgrades.

@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Try a disposable workspace &#8212; t3-pod 0.1.0b4.dev3+gf4bf5c0bb documentation</title>
+    <title>Try a disposable workspace &#8212; t3-pod 0.1.0b4.dev6+gab53d3c40 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=56112f4b"></script>
+    <script src="../_static/documentation_options.js?v=77b85e47"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -537,9 +537,10 @@ t3-pod<span class="w"> </span>reset<span class="w"> </span>--project<span class=
 </pre></div>
 </div>
 <p>The project defaults to the current directory. Use <code class="docutils literal notranslate"><span class="pre">shell</span></code> to skip the
-window. Set <code class="docutils literal notranslate"><span class="pre">T3_POD_BROWSER</span></code> to select a Chromium-based browser. After
-pulling a new version of a checkout, repeat <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">tool</span> <span class="pre">install</span> <span class="pre">--force</span> <span class="pre">.</span></code>
-and <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">build</span></code>.
+window. Set <code class="docutils literal notranslate"><span class="pre">T3_POD_BROWSER</span></code> to select a Chromium-based browser. The window
+also works over <code class="docutils literal notranslate"><span class="pre">ssh</span> <span class="pre">-X</span></code>: a TCP display such as <code class="docutils literal notranslate"><span class="pre">localhost:10.0</span></code> is relayed
+into the browser’s network namespace. After pulling a new version of a
+checkout, repeat <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">tool</span> <span class="pre">install</span> <span class="pre">--force</span> <span class="pre">.</span></code> and <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">build</span></code>.
 Without installing, <code class="docutils literal notranslate"><span class="pre">./t3-pod</span></code> in the checkout runs the same launcher
 with the system <code class="docutils literal notranslate"><span class="pre">python3</span></code>, which must be 3.11 or newer. See
 <a class="reference internal" href="installation.html"><span class="std std-doc">Installation</span></a> for version matching and upgrades.</p>
