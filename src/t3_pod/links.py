@@ -19,33 +19,171 @@ from urllib.parse import urlsplit
 Message = dict[str, Any]
 WORLD = "t3-pod-links"
 
+# T3 web's shell.openExternal writes an anchor into a new blank window.
+# Offer an inert substitute before Chromium creates a target. This page-world
+# adapter has no binding or authority. The isolated listener must opt in.
+BLANK = """
+(() => {
+  if (window !== top || location.origin !== "http://127.0.0.1:3773") return;
+  const open = window.open;
+  window.open = function(...args) {
+    if (window.event?.isTrusted === false ||
+        args.length !== 2 || args[0] !== "" || args[1] !== "_blank")
+      return open.apply(this, args);
+    const doc = document.implementation.createHTMLDocument();
+    const link = doc.createElement("a");
+    const request = new MouseEvent("t3-blank", {relatedTarget: link, cancelable: true});
+    if (window.dispatchEvent(request)) return open.apply(this, args);
+
+    let closed = false;
+    function navigate(url) {
+      if (closed) return;
+      closed = true;
+      link.href = url;
+      link.dispatchEvent(new Event("navigate"));
+    }
+    doc.addEventListener("click", e => {
+      e.preventDefault();
+      if (e.target instanceof HTMLAnchorElement) navigate(e.target.href);
+    });
+    return {
+      document: doc, close() { closed = true; },
+      location: { set href(url) { navigate(url); } }
+    };
+  };
+})();
+"""
+
 # Only the isolated world can call the binding. Capture the destination before
 # page handlers can change it. Let T3 handle ordinary clicks first. Modified
 # clicks can stop bubbling without cancelling navigation. One press can
 # produce several trusted clicks (label forwarding, keyboard auto-repeat).
-CLICKS = """
+CLICKS = r"""
 (() => {
   if (window !== top || location.origin !== "http://127.0.0.1:3773") return;
   if (globalThis.installed) return;
   globalThis.installed = true;
-  let pressed = false;
+  let pressed = false, pointer, activation;
+  // Keep the actual event, not a timer or navigator.userActivation. A
+  // synthetic nested click invalidates it. Only consent may finish later,
+  // through the same detached link claimed during the trusted dispatch.
+  addEventListener("t3-blank", request => {
+    const current = activation;
+    if (!current?.event.isTrusted || !current.event.eventPhase) return;
+    const link = request.relatedTarget;
+    if (!(link instanceof HTMLAnchorElement) || link.isConnected) return;
+    request.preventDefault();
+    if (current.claimed) return;
+    current.claimed = true;
+    const deadline = performance.now() + 5000;
+    link.addEventListener("navigate", () => {
+      if (current !== activation || !current.event.isTrusted ||
+          performance.now() > deadline) return;
+      if (current.url) {
+        if (link.href === current.url) clicked("open");
+      } else if (current.consent || current.event.eventPhase) {
+        if (["http:", "https:"].includes(link.protocol) && link.href.length <= 8192)
+          clicked("!" + link.href);
+      }
+    }, {once:true});
+  }, true);
+  function externalAnchor(e) {
+    const a = e.composedPath().find(x => x instanceof HTMLAnchorElement);
+    if (a && a.hasAttribute("href") && !a.hasAttribute("download") &&
+        ["http:", "https:"].includes(a.protocol) &&
+        a.origin !== location.origin && a.href.length <= 8192) return a;
+  }
+  // Chromium's app menu bypasses window.open. Replace it on unhandled
+  // PR/issue links. Linked Items also handles contextmenu on the row
+  // itself. Its other actions remain available from the ellipsis.
+  let menuAction;
+  function contextMenu(e) {
+    if (!e.isTrusted || e.defaultPrevented || !e.cancelable) return;
+    const a = externalAnchor(e);
+    if (!a) return;
+    const row = a.parentElement?.querySelector('button[aria-label^="Actions for #"]');
+    if (!row && (e.eventPhase === Event.CAPTURING_PHASE ||
+        !/\/(pull|issues|merge_requests)\/\d+\/?$/.test(a.pathname))) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const url = a.href;
+    const menu = document.createElement("div");
+    menu.popover = "auto";
+    menu.style.cssText = "position:fixed;inset:auto;margin:0;padding:4px;" +
+      "border:1px solid GrayText;border-radius:6px;background:Canvas;color:CanvasText";
+    for (const label of ["Open in desktop browser", "Copy link address"]) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.style.cssText = "display:block;width:100%;padding:6px;text-align:left";
+      menu.append(button);
+    }
+    menuAction = {menu, url, open:menu.firstChild, copy:menu.lastChild};
+    menu.addEventListener("toggle", () => {
+      if (!menu.matches(":popover-open")) {
+        if (menuAction?.menu === menu) menuAction = null;
+        menu.remove();
+      }
+    });
+    document.body.append(menu);
+    menu.showPopover();
+    const clamp = (x, max) => Math.max(0, Math.min(x, max)) + "px";
+    menu.style.left = clamp(e.clientX, innerWidth - menu.offsetWidth);
+    menu.style.top = clamp(e.clientY, innerHeight - menu.offsetHeight);
+  }
+  addEventListener("contextmenu", contextMenu, true);
+  addEventListener("contextmenu", contextMenu);
+  addEventListener("pointerup", e => {
+    activation = null;
+    if (pressed && e.isTrusted && e.button === 0 &&
+        pointer && pointer.pointerId === e.pointerId && pointer.target === e.target &&
+        e.target instanceof HTMLCanvasElement &&
+        (e.pointerType === "touch" || e.target.style.cursor === "pointer") &&
+        e.target.nextElementSibling?.matches("textarea.t3-ghostty-input")) {
+      pressed = false;
+      activation = {event:e};
+    }
+  }, true);
   addEventListener("pointerdown", e => {
-    if (e.isTrusted) pressed = e.button === 0 || e.button === 1;
+    activation = null;
+    pointer = e;
+    pressed = e.isTrusted && (e.button === 0 || e.button === 1);
   }, true);
   addEventListener("keydown", e => {
-    if (e.isTrusted) pressed = e.key === "Enter" && !e.repeat;
+    activation = null;
+    pointer = null;
+    pressed = e.isTrusted && ["Enter", " "].includes(e.key) && !e.repeat;
   }, true);
   for (const type of ["click", "auxclick"]) {
     addEventListener(type, e => {
+      activation = null;
       if (!e.isTrusted) return;
       const active = pressed;
       pressed = false;
       if (!active || e.button !== (type === "click" ? 0 : 1)) return;
-      const a = e.composedPath().find(x => x instanceof HTMLAnchorElement);
-      if (!a || !a.hasAttribute("href") || a.hasAttribute("download") ||
-          !["http:", "https:"].includes(a.protocol) ||
-          a.origin === location.origin || a.href.length > 8192) return;
-
+      const a = externalAnchor(e);
+      if (!a) {
+        const button = e.composedPath().find(x => x instanceof HTMLButtonElement);
+        if (!button) return;
+        if ((button === menuAction?.open || button === menuAction?.copy) &&
+            menuAction.menu.matches(":popover-open")) {
+          const {menu, url, open} = menuAction;
+          menuAction = null;
+          menu.hidePopover();
+          e.stopPropagation();
+          if (button === open) clicked("!" + url);
+          else navigator.clipboard.writeText(url).catch(() => {});
+          return;
+        }
+        const label = button.getAttribute("aria-label") || button.innerText.trim();
+        const consent = label === "Open browser";
+        if (consent || /^Open (pull|merge|change) request #\d+ on host$/.test(label) ||
+            ["Open sign-in page", "Open ChatGPT sign-in",
+             "Try sign-in in your browser"].includes(label))
+          activation = {event:e, consent};
+        return;
+      }
+      activation = {event:e, url:a.href};
       clicked("+" + a.href);
       if ((e.ctrlKey || e.shiftKey || e.metaKey || type === "auxclick") &&
           !e.altKey && !e.defaultPrevented && e.cancelable) {
@@ -163,6 +301,12 @@ class Links:
                     worldName=WORLD,
                     runImmediately=True,
                 )
+                self.call(
+                    "Page.addScriptToEvaluateOnNewDocument",
+                    session,
+                    source=BLANK,
+                    runImmediately=True,
+                )
                 self.call("Runtime.runIfWaitingForDebugger", session)
             case "Target.detachedFromTarget":
                 self.clear(params["sessionId"])
@@ -192,7 +336,11 @@ class Links:
             case "Runtime.bindingCalled" if params["name"] == "clicked":
                 payload = params["payload"]
                 url = self.pending.pop(session, None)
-                if payload.startswith("+"):
+                if payload.startswith("!"):
+                    self.clear(session)
+                    if external(payload[1:]):
+                        self.show(payload[1:])
+                elif payload.startswith("+"):
                     self.clear(session)
                     if external(payload[1:]):
                         self.pending[session] = payload[1:]

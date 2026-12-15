@@ -120,12 +120,22 @@ port. An isolated listener in the top-level T3 page intercepts Ctrl,
 Shift, Meta and middle clicks on external web links during capture.
 Ordinary clicks let T3 handle internal actions first. A trusted press
 can hand one destination to the host's `xdg-open`. A script opening
-the same link during the click shares that allowance. T3 can also
-open a blank
-popup and navigate it to the exact clicked URL within one second. These
-scripted paths can briefly show a confined popup. Automatic navigation,
-frame content and menu commands without a link receive no allowance.
-Loopback addresses stay local. The page
+the same link during the click shares that allowance.
+
+For T3 0.1.16, a page script substitutes a detached document for T3's
+blank window during a recognized PR or sign-in button activation,
+terminal link release or web link click. Only the isolated listener
+can hand off the URL. It accepts one request during trusted event
+dispatch. The Open browser consent flow has five seconds to set the
+destination on that same substitute, until the next interaction.
+T3 supplies button and terminal destinations. These depend on English
+control labels and T3's terminal markup. A real blank popup can still
+hand off an exact clicked anchor URL within one second and may flash.
+
+Linked Items and otherwise unhandled PR and issue links get a desktop
+menu that captures the address on right-click. Opening requires a
+second trusted activation. Automatic navigation and frame content
+receive no allowance. Loopback addresses stay local. The page
 controls the link destination. The desktop browser has its own network
 access and sessions, outside the workspace's HTTPS policy.
 

@@ -77,8 +77,9 @@ with the system `python3`, which must be 3.11 or newer. See
 External web links in replies open in your default desktop browser via
 `xdg-open`, with your usual logins. Check the destination before clicking.
 If the opener is unavailable or a menu action appears to do nothing,
-right-click the link and copy its address into your browser. Buttons
-without a link, such as some sign-in controls, cannot open the host browser.
+right-click the link and copy its address into your browser. In Linked
+Items, right-click a link for **Open in desktop browser** or use the
+ellipsis for T3's own actions.
 
 ## Next steps
 
