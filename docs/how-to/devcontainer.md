@@ -31,8 +31,8 @@ exactly as before. To decide without the question:
 - `-y`/`--yes` answers every prompt with yes, so it also picks the
   devcontainer. It never approves host-side code: the first launch of a
   devcontainer, and any launch after its input files change, must be
-  approved interactively, so `-y` refuses them. Launch without `-y` to review and approve. Some
-  configurations require review on every launch (see below).
+  approved interactively, so `-y` refuses them. Launch without `-y` to
+  review and approve. Some configurations require review on every launch (see below).
 - `--dedicated --strict -y` gives the earlier unattended behaviour: the
   dedicated image, read-only and removed at exit.
 
@@ -61,8 +61,9 @@ exactly as before. To decide without the question:
    build context, including ignored and untracked files. The context defaults
    to the Dockerfile's directory, so a project-root Dockerfile can mean
    reapproval even after `git add` changes `.git`. Symlinks in a local
-   `.venv` can also force review every time. Set `build.context` to a narrower directory
-   relative to `devcontainer.json` where possible.
+   `.venv` can also force review every time. The prompt does not identify
+   which files changed. Set `build.context` to a narrower directory relative
+   to `devcontainer.json` where possible.
    Review is required **on every launch** for `initializeCommand` (except
    a simple `mkdir -p` with one literal absolute path), extra build options,
    inputs outside the project, symlinks or special files. In these cases

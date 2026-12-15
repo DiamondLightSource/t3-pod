@@ -751,9 +751,10 @@ def test_repeated_review_flags_config_changes(
         plan.approve(False)
         plan.approve(False)
         assert "Review devcontainer" in capsys.readouterr().out
-        plan.file.write_text('{"initializeCommand": "./other.sh"}')
-        plan.approve(False)
-        assert "Changed devcontainer" in capsys.readouterr().out
+        for path in (plan.file, project / "Dockerfile", plan.file.parent / "init.sh"):
+            path.write_text("changed")
+            plan.approve(False)
+            assert "Changed devcontainer" in capsys.readouterr().out
         with pytest.raises(ValueError, match="every launch"):
             plan.approve(True)
 

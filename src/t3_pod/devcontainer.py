@@ -351,7 +351,7 @@ class Plan:
         """Track config and Dockerfile edits for kept containers."""
         digest = hashlib.sha256()
         files = sorted(p for p in self.file.parent.rglob("*") if p.is_file())
-        if dockerfile := self.dockerfile():
+        if (dockerfile := self.dockerfile()) and dockerfile.is_file():
             files.append(dockerfile.resolve())
         for path in files:
             digest.update(str(path).encode() + b"\0" + path.read_bytes())
@@ -485,7 +485,7 @@ class Plan:
             )
         # A review-only record can flag config edits but never authorises a launch.
         if reason:
-            digest = "review:" + hashlib.sha256(self.file.read_bytes()).hexdigest()
+            digest = "review:" + self.fingerprint()
         status = "Review" if previous == digest else "Changed" if previous else "New"
         print(f"{status} devcontainer. These run ON THIS HOST with network access:")
         if "initializeCommand" in self.config:
