@@ -1,11 +1,12 @@
 import json
+import subprocess
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
 import pytest
 
-from t3_pod import cli
+from t3_pod import cli, hardening
 from t3_pod.cli import parse_allowed
 from t3_pod.runtime import (
     ROOT,
@@ -32,6 +33,9 @@ def config() -> dict[str, Any]:
             "Devices": [],
             "CapAdd": [],
             "SecurityOpt": ["no-new-privileges", "label=disable"],
+            "UsernsMode": "private",
+            "IDMappings": {"UidMap": ["0:1:1000", "1000:0:1"], "GidMap": ["1000:0:1"]},
+            "Tmpfs": {"/root": "rw"},
         },
         "Mounts": [
             {
@@ -86,6 +90,37 @@ def test_reject_root():
     info["Config"]["User"] = "0:0"
     with pytest.raises(ValueError):
         inspect_container(info)
+
+
+def test_default_profile():
+    """Root in the default mapping, a writable root and exactly six capabilities."""
+    info = config()
+    caps = ["CAP_" + c for c in hardening.CAPS]
+    info["Config"]["User"] = "0:0"
+    info["EffectiveCaps"] = info["BoundingCaps"] = caps
+    info["HostConfig"].update(
+        ReadonlyRootfs=False, UsernsMode="", IDMappings=None, Tmpfs={}
+    )
+    validate(info, Path("/repo"), Path("/bridge"), "threads", "pinned", strict=False)
+    with pytest.raises(ValueError):
+        inspect_container(info)
+    for key, value in (
+        ("BoundingCaps", [*caps, "CAP_SYS_ADMIN"]),
+        ("EffectiveCaps", caps[1:]),
+        ("ReadonlyRootfs", True),
+        ("CapAdd", ["CAP_NET_RAW"]),
+    ):
+        changed = json.loads(json.dumps(info))
+        (changed if key.endswith("Caps") else changed["HostConfig"])[key] = value
+        with pytest.raises(ValueError):
+            validate(
+                changed,
+                Path("/repo"),
+                Path("/bridge"),
+                "threads",
+                "pinned",
+                strict=False,
+            )
 
 
 def test_mounts():
@@ -268,3 +303,75 @@ def test_profile_path_resolves_linked_profile(tmp_path: Path):
     (profile / ".claude").symlink_to(tmp_path / "elsewhere")
     with pytest.raises(ValueError, match="symlink"):
         provider_mounts(profile, tmp_path / "project")
+
+
+@pytest.fixture
+def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    from t3_pod import runtime
+
+    monkeypatch.setattr(runtime, "STATE", tmp_path / "state")
+    (tmp_path / "work/project").mkdir(parents=True)
+    return runtime.Workspace(tmp_path / "work/project")
+
+
+def test_container_reused_until_launch_changes(
+    workspace: Any, capsys: pytest.CaptureFixture[str]
+):
+    from t3_pod import runtime
+
+    launch = {"workspace": "dedicated", "mounts": [["/a", "/mnt/a", False]]}
+    calls: list[tuple[str, ...]] = []
+    exists = subprocess.CompletedProcess([], 0)
+    with (
+        patch.object(runtime, "podman", side_effect=lambda *a: calls.append(a)),
+        patch.object(subprocess, "run", return_value=exists),
+    ):
+        assert not workspace.reuse(launch)
+        assert workspace.reuse(launch)
+        assert calls[-1] == ("stop", "-t", "5", workspace.name)
+        assert not workspace.reuse(launch | {"mounts": []})
+        assert "Recreating the container: mounts changed" in capsys.readouterr().out
+        assert calls[-1][:2] == ("rm", "--ignore")
+        workspace.strict = True
+        assert not workspace.reuse(launch | {"mounts": []})
+        workspace.finish()
+        assert calls[-1][:2] == ("rm", "--ignore")
+        workspace.strict = False
+        workspace.finish()
+        assert calls[-1] == ("stop", "--ignore", "-t", "5", workspace.name)
+        workspace.reset()
+        assert calls[-1][:2] == ("rm", "--ignore")
+    assert not (workspace.state / "launch.json").exists()
+
+
+def test_reset_refused_while_session_runs(workspace: Any):
+    import fcntl
+
+    with (workspace.state / "lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        with pytest.raises(ValueError, match="Session running"):
+            workspace.reset()
+
+
+def test_apt_setup_rewrites_archive_sources(tmp_path: Path):
+    lists = tmp_path / "sources.list.d"
+    (tmp_path / "apt.conf.d").mkdir()
+    lists.mkdir()
+    (lists / "ubuntu.sources").write_text(
+        "URIs: http://archive.ubuntu.com/ubuntu/\n"
+        "URIs: http://security.ubuntu.com/ubuntu/\n"
+        "URIs: http://example.org/ubuntu/\n"
+    )
+    (tmp_path / "sources.list").write_text(
+        "deb http://ppa.launchpadcontent.net/x/y/ubuntu resolute main\n"
+    )
+    script = hardening.APT_SETUP.replace("/etc/apt", str(tmp_path))
+    subprocess.run(["sh", "-c", script], check=True)
+    assert (lists / "ubuntu.sources").read_text() == (
+        "URIs: https://archive.ubuntu.com/ubuntu/\n"
+        "URIs: https://security.ubuntu.com/ubuntu/\n"
+        "URIs: http://example.org/ubuntu/\n"
+    )
+    assert "https://ppa." in (tmp_path / "sources.list").read_text()
+    conf = (tmp_path / "apt.conf.d/99t3-pod").read_text()
+    assert conf == 'Acquire::https::Proxy "http://127.0.0.1:8181/";\n'

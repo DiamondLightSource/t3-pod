@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, call, patch
 
 import pytest
 
-from t3_pod import cli, devcontainer, engine, runtime
+from t3_pod import cli, devcontainer, engine, hardening, runtime
 from t3_pod.runtime import Workspace
 
 NAME = "t3-pod-0123"
@@ -20,7 +20,7 @@ def expected(root: bool = False) -> dict[str, Any]:
         "name": NAME,
         "home": "/root" if root else HOME,
         "user": "root" if root else "ubuntu",
-        "root": root,
+        "strict": not root,
         "mounts": [
             ["/t3pod", "image", "imageid", False],
             ["/egress", "bind", "/bridge", False],
@@ -37,7 +37,7 @@ def inspection(root: bool = False) -> dict[str, Any]:
     }
     # As Podman 4.9 reports --cap-drop=all --cap-add=<CAPS>: the six are
     # Podman defaults, so CapAdd stays empty.
-    caps = sorted("CAP_" + c for c in engine.CAPS) if root else None
+    caps = sorted("CAP_" + c for c in hardening.CAPS) if root else None
     return {
         "Id": "c" * 64,
         "Name": NAME,
@@ -243,6 +243,21 @@ def test_first_exec_starts_relays_once(folder: Path):
     assert markers == call("exec", cid, "touch", *engine.MARKERS)
 
 
+def test_first_exec_sets_up_apt_as_root(folder: Path):
+    cid = "c" * 64
+    (folder / "expected.json").write_text(json.dumps(expected(root=True)))
+    (folder / "checked").write_text(cid)
+    with (
+        patch.object(engine, "podman", return_value="") as run,
+        patch.object(engine, "bridge") as bridge,
+        patch.object(hardening, "apt") as apt,
+    ):
+        engine.guarded(folder, ["exec", "-i", "-u", "root", cid, "/bin/sh"])
+    apt.assert_called_once_with(cid)
+    bridge.assert_not_called()
+    assert len(run.call_args_list) == 2
+
+
 @pytest.mark.parametrize(
     "args", [["rm", "-f", "x"], ["cp", "a", "b"], ["run", "image"], ["system", "reset"]]
 )
@@ -353,7 +368,8 @@ def make_plan(
         patch.object(devcontainer, "cli", return_value=["node", "cli.js"]),
         patch.object(subprocess, "run", return_value=result) as run,
     ):
-        plan = devcontainer.plan(workspace, writable_parent, strict)
+        workspace.strict = strict
+        plan = devcontainer.plan(workspace, writable_parent)
     args = run.call_args.args[0]
     assert args[:3] == ["node", "cli.js", "read-configuration"]
     assert f"{engine.LABEL}={workspace.name}" in args
@@ -511,7 +527,6 @@ def test_offer_devcontainer(project: Path):
         assert not cli.choose_devcontainer(project, options())
     with patch("builtins.input") as ask:
         assert cli.choose_devcontainer(project, options(devcontainer=True))
-        assert cli.choose_devcontainer(project, options(strict=True))
         assert cli.choose_devcontainer(project, options(yes=True))
         assert not cli.choose_devcontainer(project, options(dedicated=True, yes=True))
         assert not cli.choose_devcontainer(project.parent, options())
@@ -525,8 +540,8 @@ def test_devcontainer_flags_apply_at_launch_only():
         ["build", "--devcontainer"],
         ["build", "--writable-parent"],
         ["--dedicated", "--writable-parent"],
-        ["--dedicated", "--strict"],
         ["build", "--strict"],
+        ["reset", "--strict"],
     ):
         with pytest.raises(SystemExit):
             cli.main(args)
@@ -711,7 +726,8 @@ def test_container_removed_on_failure(project: Path, error: BaseException):
     removed: list[str] = []
     with (
         patch.object(devcontainer, "workspace_image", return_value="imageid"),
-        patch.object(plan, "remove", side_effect=lambda: removed.append("rm")),
+        patch.object(workspace, "reuse", side_effect=lambda _: removed.append("rm")),
+        patch.object(workspace, "finish", side_effect=lambda: removed.append("rm")),
         patch.object(plan, "up", side_effect=error),
         pytest.raises(type(error)),
     ):
@@ -730,7 +746,8 @@ def test_container_lifecycle(project: Path):
     t3 = MagicMock(pid=12345)
     with (
         patch.object(devcontainer, "workspace_image", return_value="imageid"),
-        patch.object(plan, "remove", side_effect=lambda: events.append("rm")),
+        patch.object(workspace, "reuse", side_effect=lambda _: events.append("rm")),
+        patch.object(workspace, "finish", side_effect=lambda: events.append("rm")),
         patch.object(plan, "up", side_effect=lambda: events.append("up") or cid),
         patch.object(subprocess, "Popen", return_value=t3) as popen,
         patch.object(
@@ -747,7 +764,7 @@ def test_container_lifecycle(project: Path):
     start = popen.call_args.args[0][-1]
     assert "gh-auth" in start and "verify-sandbox" not in start
     override = json.loads((plan.folder / "override.json").read_text())
-    assert set(runtime.HARDENING) <= set(override["runArgs"])
+    assert set(hardening.run_args(True)) <= set(override["runArgs"])
     run = override["runArgs"]
     assert "--userns=keep-id:uid=1000,gid=1000" in run and "--user=1000:1000" in run
     assert f"--tmpfs={HOME}:rw,mode=700,U" in run and "IS_SANDBOX=1" not in run
@@ -762,7 +779,8 @@ def test_t3_failure_points_at_log(project: Path):
     bridge.mkdir()
     with (
         patch.object(devcontainer, "workspace_image", return_value="imageid"),
-        patch.object(plan, "remove"),
+        patch.object(workspace, "reuse"),
+        patch.object(workspace, "finish"),
         patch.object(plan, "up", return_value="c" * 64),
         patch.object(subprocess, "Popen", return_value=MagicMock(pid=1)),
         patch.object(
@@ -816,17 +834,16 @@ def test_rc_bridge_skips_other_images():
     popen.assert_not_called()
 
 
-def test_root_mode_plan(project: Path, capsys: pytest.CaptureFixture[str]):
+def test_root_mode_plan(project: Path):
     workspace, plan = make_plan(project)
-    assert plan.root
-    plan.summary()
-    assert "Runs as root" in capsys.readouterr().out
+    assert not plan.strict
     assert plan.override([])["remoteUser"] == "root"
     bridge = project.parent / "bridge"
     bridge.mkdir()
     with (
         patch.object(devcontainer, "workspace_image", return_value="imageid"),
-        patch.object(plan, "remove"),
+        patch.object(workspace, "reuse"),
+        patch.object(workspace, "finish"),
         patch.object(plan, "up", side_effect=ValueError("stop")),
         pytest.raises(ValueError),
     ):
@@ -836,8 +853,9 @@ def test_root_mode_plan(project: Path, capsys: pytest.CaptureFixture[str]):
     assert "IS_SANDBOX=1" in run and "--read-only" not in run
     assert "--cap-drop=all" in run
     assert "--cap-add=CHOWN,DAC_OVERRIDE,FOWNER,SETUID,SETGID,SETFCAP" in run
-    assert not any(a.startswith(("--userns", "--user=", "--tmpfs")) for a in run)
-    assert json.loads((plan.folder / "expected.json").read_text())["root"] is True
+    assert "--user=0:0" in run
+    assert not any(a.startswith(("--userns", "--tmpfs")) for a in run)
+    assert json.loads((plan.folder / "expected.json").read_text())["strict"] is False
 
 
 @pytest.mark.parametrize(

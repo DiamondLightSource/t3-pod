@@ -10,12 +10,11 @@ import shutil
 import stat
 import subprocess
 import sys
-import tempfile
 import threading
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from . import __version__, relay
+from . import __version__, hardening, relay
 from .control import Control, address
 from .github import GitHub
 from .proxy import Broker, Policy, destination
@@ -29,24 +28,6 @@ IMAGE = "localhost/t3-pod:" + IMAGE_TAG
 REGISTRY = "ghcr.io/diamondlightsource/t3-pod"
 VERSION_LABEL = "org.opencontainers.image.version"
 STATE = Path.home() / ".local/share/t3-pod"
-# Shared by the dedicated image and devcontainers. validate() and
-# engine.check() expect exactly this. Devcontainers run as root in the
-# default rootless mapping, where root is the host user.
-HARDENING = (
-    "--pull=never",
-    "--network=none",
-    "--ipc=private",
-    "--cap-drop=all",
-    "--security-opt=no-new-privileges",
-    # SELinux denies container_t connecting to the host broker sockets.
-    "--security-opt=label=disable",
-    "--read-only",
-    "--http-proxy=false",
-    "-e",
-    "HTTPS_PROXY=http://127.0.0.1:8181",
-    "-e",
-    "https_proxy=http://127.0.0.1:8181",
-)
 
 
 def podman(*args: str) -> str:
@@ -232,21 +213,11 @@ def validate(
     volume: str,
     image: str,
     binds: list[Mount] | None = None,
+    strict: bool = True,
 ):
-    host = info["HostConfig"]
     if not (
         info["Image"] == image
-        and info["Config"]["User"] == "1000:1000"
-        and host["NetworkMode"] == "none"
-        and host["ReadonlyRootfs"]
-        and host["PidMode"] == "private"
-        and host["IpcMode"] == "private"
-        and not host["Privileged"]
-        and not host["Devices"]
-        and not host["CapAdd"]
-        and not info["EffectiveCaps"]
-        and not info["BoundingCaps"]
-        and host["SecurityOpt"] == ["no-new-privileges", "label=disable"]
+        and hardening.check(info, strict, {"/root"} if strict else set())
     ):
         raise ValueError("Unsafe container configuration")
     expected = {
@@ -294,6 +265,8 @@ class Workspace:
         self.name = "t3-pod-" + key
         self.image = IMAGE
         self.devcontainer: Plan | None = None
+        # --strict, for both the dedicated image and devcontainers.
+        self.strict = False
         self.volume = self.name + "-threads"
         self.state = STATE / key
         self.state.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -310,6 +283,41 @@ class Workspace:
             raise ValueError("Container identity changed")
         return cid
 
+    def reuse(self, launch: dict[str, Any]) -> bool:
+        """Keep the saved container if this launch matches it, else remove it."""
+        launch = json.loads(json.dumps(launch | {"t3-pod version": __version__}))
+        record = self.state / "launch.json"
+        saved = json.loads(record.read_text()) if record.exists() else {}
+        exists = subprocess.run(["podman", "container", "exists", self.name])
+        if exists.returncode == 0:
+            changed = [key for key in launch if saved.get(key) != launch[key]]
+            if not changed and not self.strict:
+                # Stopped, so its next start is validated.
+                podman("stop", "-t", "5", self.name)
+                return True
+            if changed:
+                print(f"Recreating the container: {', '.join(changed)} changed")
+            podman("rm", "--ignore", "-f", "-t", "5", self.name)
+        record.write_text(json.dumps(launch))
+        return False
+
+    def finish(self) -> None:
+        """Keep the default profile's container for the next launch."""
+        if self.strict:
+            podman("rm", "--ignore", "-f", "-t", "5", self.name)
+        else:
+            podman("stop", "--ignore", "-t", "5", self.name)
+        self.record.unlink(missing_ok=True)
+
+    def reset(self) -> None:
+        with (self.state / "lock").open("w") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise ValueError("Session running. Exit it first.") from None
+            podman("rm", "--ignore", "-f", "-t", "5", self.name)
+            (self.state / "launch.json").unlink(missing_ok=True)
+
     @contextlib.contextmanager
     def session(
         self,
@@ -318,19 +326,22 @@ class Workspace:
         env_file: Path | None = None,
         mounts: tuple[tuple[Path, bool], ...] = (),
     ):
-        with (
-            (self.state / "lock").open("w") as lock,
-            tempfile.TemporaryDirectory(prefix="t3-pod-", dir="/tmp") as tmp,
-        ):
+        with (self.state / "lock").open("w") as lock:
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 raise ValueError(
                     "Session running. Use window, verify or stop."
                 ) from None
-            bridge = Path(tmp)
+            # A kept container binds the same path at every start. The state
+            # directory can be on NFS, which keep-id bind sources cannot reach.
+            runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+            bridge = Path(runtime, "t3-pod", self.state.name)
+            bridge.parent.mkdir(mode=0o700, exist_ok=True)
+            shutil.rmtree(bridge, ignore_errors=True)
             policy = Policy(allowed)
             with (
+                grant_directory(bridge),
                 Broker(bridge / "proxy", policy) as broker,
                 serving(broker),
                 (
@@ -366,7 +377,9 @@ class Workspace:
         control = "allow" if destination("pypi.org:443", allowed) else "deny"
         binds = extra_mounts(mounts, self.project, profile, env_file)
         binds.extend(provider_mounts(profile, self.project, env_file))
-        extra: list[str] = []
+        extra = hardening.run_args(self.strict)
+        if self.strict:
+            extra += ["--tmpfs", "/root:rw,mode=700,U,notmpcopyup"]
         for source, dest, rw in binds:
             mode = "rw" if rw else "ro"
             extra.extend(
@@ -375,35 +388,37 @@ class Workspace:
                     f"type=bind,src={source},dst={dest},{mode},bind-nonrecursive",
                 ]
             )
-        cid = podman(
-            "create",
-            "--name",
-            self.name,
-            *HARDENING,
-            "--userns=keep-id:uid=1000,gid=1000",
-            "--user=1000:1000",
-            "-e",
-            "HOME=/root",
-            "--tmpfs",
-            "/root:rw,mode=700,U,notmpcopyup",
-            "--log-driver=k8s-file",
-            "--mount",
-            f"type=bind,src={self.project},dst=/workspace,bind-nonrecursive",
-            "--mount",
-            f"type=bind,src={bridge},dst=/egress,ro,bind-nonrecursive",
-            "-v",
-            f"{self.volume}:/root/.t3",
-            "-e",
-            f"T3_POD_SENTINEL={sentinel}",
-            "-e",
-            f"T3_POD_PYPI={control}",
-            "-e",
-            f"T3_POD_SHARED={int(profile is not None)}",
-            "-e",
-            f"T3_POD_ENV={int(env_file is not None)}",
-            *extra,
-            image,
-        )
+        launch = {"workspace": "dedicated", "image": image, "profile": self.strict}
+        launch["mounts"] = [[str(s), d, w] for s, d, w in binds]
+        if self.reuse(launch):
+            cid = podman("container", "inspect", "-f", "{{.Id}}", self.name)
+        else:
+            cid = podman(
+                "create",
+                "--name",
+                self.name,
+                "-e",
+                "HOME=/root",
+                "--log-driver=k8s-file",
+                "--mount",
+                f"type=bind,src={self.project},dst=/workspace,bind-nonrecursive",
+                "--mount",
+                f"type=bind,src={bridge},dst=/egress,ro,bind-nonrecursive",
+                "-v",
+                f"{self.volume}:/root/.t3",
+                "-e",
+                f"T3_POD_SENTINEL={sentinel}",
+                "-e",
+                f"T3_POD_PYPI={control}",
+                "-e",
+                f"T3_POD_SHARED={int(profile is not None)}",
+                "-e",
+                f"T3_POD_ENV={int(env_file is not None)}",
+                "-e",
+                f"T3_POD_STRICT={int(self.strict)}",
+                *extra,
+                image,
+            )
         try:
             validate(
                 json.loads(podman("container", "inspect", cid))[0],
@@ -412,9 +427,12 @@ class Workspace:
                 self.volume,
                 image,
                 binds,
+                self.strict,
             )
             podman("start", cid)
             self.record.write_text(cid)
+            if not self.strict:
+                hardening.apt(cid)
             podman(
                 "exec",
                 cid,
@@ -433,5 +451,4 @@ class Workspace:
             )
             yield cid
         finally:
-            podman("rm", "--ignore", "-f", "-t", "5", cid)
-            self.record.unlink(missing_ok=True)
+            self.finish()

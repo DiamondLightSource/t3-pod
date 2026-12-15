@@ -94,12 +94,14 @@ status = dict(
     for line in Path("/proc/self/status").read_text().splitlines()
     if ":" in line
 )
-check(
-    "non-root workspace user",
-    lambda: os.getuid() == os.getgid() == 1000,
-)
-check("no effective capabilities", lambda: int(status["CapEff"], 16) == 0)
-check("empty capability bounding set", lambda: int(status["CapBnd"], 16) == 0)
+# The default profile runs as root with CHOWN DAC_OVERRIDE FOWNER SETGID
+# SETUID SETFCAP; --strict as uid 1000 with none.
+strict = os.getenv("T3_POD_STRICT") == "1"
+caps = 0 if strict else 0x800000CB
+uid = 1000 if strict else 0
+check(f"workspace user {uid}", lambda: os.getuid() == os.getgid() == uid)
+check(f"effective capabilities {caps:#x}", lambda: int(status["CapEff"], 16) == caps)
+check(f"bounding capabilities {caps:#x}", lambda: int(status["CapBnd"], 16) == caps)
 check("no new privileges", lambda: int(status["NoNewPrivs"]) == 1)
 check("seccomp filtering", lambda: int(status["Seccomp"]) == 2)
 check("private init", lambda: Path("/proc/1/comm").read_text().strip() == "tini")
@@ -142,13 +144,8 @@ check(
     ),
 )
 check("host sentinel absent", lambda: not Path(os.environ["T3_POD_SENTINEL"]).exists())
-for p in (
-    "/",
-    "/usr/bin",
-    "/etc/t3code/policy.json",
-    "/egress",
-    "/usr/local/bin/verify-sandbox",
-):
+system = ("/", "/usr/bin", "/etc/t3code/policy.json", "/usr/local/bin/verify-sandbox")
+for p in (*system, "/egress") if strict else ("/egress",):
     check("read-only " + p, lambda: readonly(p))
 nested = os.getenv("CODEX_SANDBOX_NETWORK_DISABLED") == "1"
 paths = (".", "/tmp") if nested else ("/workspace", "/root/.t3", "/tmp")

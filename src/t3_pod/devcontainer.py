@@ -30,14 +30,12 @@ from importlib.metadata import PackageNotFoundError, distribution
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-from . import engine
+from . import engine, hardening
 from .runtime import (
-    HARDENING,
     IMAGE,
     STATE,
     Mount,
     extra_mounts,
-    podman,
     profile_path,
     provider_mounts,
     workspace_image,
@@ -279,7 +277,7 @@ class Plan:
     dropped: list[str] = field(default_factory=list[str])
     env: dict[str, str] = field(default_factory=dict[str, str])
     replaced: str | None = None
-    root: bool = True
+    strict: bool = False
     folder: Path = Path()
     command: list[str] = field(default_factory=list[str])
 
@@ -289,11 +287,11 @@ class Plan:
 
     @property
     def user(self) -> str:
-        return "root" if self.root else USER
+        return USER if self.strict else "root"
 
     @property
     def home(self) -> str:
-        return "/root" if self.root else HOME
+        return HOME if self.strict else "/root"
 
     @property
     def label(self) -> str:
@@ -346,14 +344,6 @@ class Plan:
     def summary(self) -> None:
         source, target, writable = self.workspace
         print(f"Project devcontainer: {str(self.file)!r}")
-        if self.root:
-            print(
-                "Runs as root (your account) with six capabilities and a writable "
-                "system: the agent can change system files and apt install for "
-                "this session (--strict: uid 1000, read-only, no apt)"
-            )
-        else:
-            print("Strict mode: uid 1000, read-only system, no capabilities, no apt")
         if source == self.project:
             print(f"Writable workspace {str(source)!r} -> {target!r}")
         elif writable:
@@ -498,11 +488,6 @@ class Plan:
             raise ValueError(f"Devcontainer failed: {message}")
         return outcome["containerId"]
 
-    def remove(self) -> None:
-        ids = podman("ps", "-aq", "--no-trunc", "--filter", f"label={self.label}")
-        if ids:
-            podman("rm", "--ignore", "-f", "-t", "5", *ids.split())
-
     @contextlib.contextmanager
     def container(
         self,
@@ -529,21 +514,9 @@ class Plan:
         policy.write_text(json.dumps(settings))
         volume = workspace.name + "-devcontainer-threads"
         home = self.home
-        run = [f"--name={self.name}", *HARDENING]
-        if self.root:
-            # A writable system for apt. Claude Code refuses full access as
-            # root outside a sandbox.
-            run = [a for a in run if a != "--read-only"]
+        run = [f"--name={self.name}", *hardening.run_args(self.strict)]
+        if self.strict:
             run += [
-                "--cap-add=" + ",".join(engine.CAPS),
-                "-e",
-                "IS_SANDBOX=1",
-            ]
-        else:
-            # Codex's bubblewrap sandbox needs a non-root user.
-            run += [
-                "--userns=keep-id:uid=1000,gid=1000",
-                "--user=1000:1000",
                 f"--tmpfs={home}:rw,mode=700,U",
                 "--tmpfs=/var/devcontainer:rw,mode=755,U",
             ]
@@ -572,7 +545,7 @@ class Plan:
                     "name": self.name,
                     "home": home,
                     "user": self.user,
-                    "root": self.root,
+                    "strict": self.strict,
                     "mounts": expected,
                 }
             )
@@ -580,22 +553,30 @@ class Plan:
         (self.folder / "override.json").write_text(json.dumps(self.override(run)))
         for name in ("checked", "relays", "refusal"):
             (self.folder / name).unlink(missing_ok=True)
-        self.remove()
+        # The CLI restarts a kept container that it finds by its label.
+        workspace.reuse(
+            {
+                "workspace": "devcontainer",
+                "devcontainer configuration": self.fingerprint(),
+                "profile": self.strict,
+                "mounts": expected,
+            }
+        )
         try:
             cid = self.up()
             workspace.record.write_text(cid)
             # The dedicated image's start script, for this user's home.
-            start = f"mkdir -p ~/.agents/skills; ln -s {SKILLS} ~/.agents/skills/; "
+            start = f"mkdir -p ~/.agents/skills; ln -sfn {SKILLS} ~/.agents/skills/; "
             if not profile:
                 start += (
-                    f"mkdir -p ~/.claude/skills; ln -s {SKILLS} ~/.claude/skills/; "
+                    f"mkdir -p ~/.claude/skills; ln -sfn {SKILLS} ~/.claude/skills/; "
                 )
             if env_file:
-                start += "ln -s /user-terminal-config/.env ~/.env; "
+                start += "ln -sfn /user-terminal-config/.env ~/.env; "
             if profile or env_file:
                 start += (
                     "mkdir -p ~/.config; "
-                    "ln -s /user-terminal-config ~/.config/terminal-config; "
+                    "ln -sfn /user-terminal-config ~/.config/terminal-config; "
                 )
             start += (
                 "exec t3 --no-browser --port 3773 --auto-bootstrap-project-from-cwd"
@@ -640,13 +621,10 @@ class Plan:
                     os.killpg(t3.pid, signal.SIGTERM)
                 t3.wait()
         finally:
-            self.remove()
-            workspace.record.unlink(missing_ok=True)
+            workspace.finish()
 
 
-def plan(
-    workspace: "Workspace", writable_parent: bool = False, strict: bool = False
-) -> Plan:
+def plan(workspace: "Workspace", writable_parent: bool = False) -> Plan:
     """Resolve the project's configuration through the pinned CLI."""
     folder = workspace.state / "devcontainer"
     with (workspace.state / "lock").open("w") as lock:
@@ -701,7 +679,7 @@ def plan(
         config,
         workspace_mount,
         resolved["workspaceFolder"],
-        root=not strict,
+        strict=workspace.strict,
         folder=folder,
         command=command,
     )

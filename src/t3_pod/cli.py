@@ -98,10 +98,10 @@ def choose_devcontainer(project: Path, opts: argparse.Namespace) -> bool:
     if opts.dedicated:
         return False
     if devcontainer.config_file(project) is None:
-        if opts.devcontainer or opts.strict:
+        if opts.devcontainer:
             raise ValueError(f"Missing {project / devcontainer.CONFIG}")
         return False
-    if opts.devcontainer or opts.strict or opts.yes:
+    if opts.devcontainer or opts.yes:
         return True
     return input(
         "\n\nThis project has a devcontainer. Launch it with t3-pod hardening "
@@ -170,6 +170,7 @@ def main(args: Sequence[str] | None = None) -> int:
                 "shell",
                 "build",
                 "pull",
+                "reset",
                 "window",
                 "verify",
                 "stop",
@@ -213,7 +214,7 @@ def main(args: Sequence[str] | None = None) -> int:
         parser.add_argument(
             "--strict",
             action="store_true",
-            help="run the devcontainer as uid 1000 with a read-only system, no apt",
+            help="run as uid 1000 with a read-only system and no capabilities or apt",
         )
         parser.add_argument(
             "--writable-parent",
@@ -263,15 +264,15 @@ def main(args: Sequence[str] | None = None) -> int:
             parser.error("provider options apply at launch only")
         if (opts.mount or opts.mount_rw) and opts.command not in ("shell", "start"):
             parser.error("mount options apply at launch only")
-        if (opts.writable_parent or opts.strict) and opts.dedicated:
-            parser.error("--writable-parent and --strict apply to devcontainers only")
+        if opts.writable_parent and opts.dedicated:
+            parser.error("--writable-parent applies to devcontainers only")
         if (
             opts.devcontainer or opts.strict or opts.dedicated or opts.writable_parent
         ) and opts.command not in (
             "shell",
             "start",
         ):
-            parser.error("devcontainer options apply at launch only")
+            parser.error("image and profile options apply at launch only")
         if opts.allow and opts.command not in ("shell", "start"):
             parser.error("--allow applies only when starting a workspace")
     os.umask(0o077)
@@ -323,6 +324,13 @@ def main(args: Sequence[str] | None = None) -> int:
         if opts.command == "gh-auth":
             manage(workspace.state, workspace.current(), opts)
             return 0
+        if opts.command == "reset":
+            workspace.reset()
+            print(
+                f"Removed {workspace.name}. Kept: T3 threads, devcontainer caches "
+                "and provider profiles."
+            )
+            return 0
         if opts.command == "window":
             return open_window(workspace)
         if opts.command == "stop":
@@ -359,14 +367,22 @@ def main(args: Sequence[str] | None = None) -> int:
                 ]
             )
         allowed = parse_allowed(opts.allow)
+        workspace.strict = opts.strict
         if choose_devcontainer(workspace.project, opts):
-            workspace.devcontainer = devcontainer.plan(
-                workspace, opts.writable_parent, opts.strict
-            )
+            workspace.devcontainer = devcontainer.plan(workspace, opts.writable_parent)
             workspace.devcontainer.summary()
         else:
             print(
                 f"Writable project including Git metadata: {str(workspace.project)!r}"
+            )
+        if opts.strict:
+            print("Strict: uid 1000, read-only system, no capabilities or apt")
+        else:
+            print(
+                "Root in the container (your account) with six capabilities and a "
+                "writable system that is kept for the next launch: the agent can "
+                "apt install and change system files. t3-pod reset discards it; "
+                "--strict runs as uid 1000 with a read-only system."
             )
         print(
             "HTTPS destinations:", sorted(allowed) if allowed else "public IPv4 hosts"
