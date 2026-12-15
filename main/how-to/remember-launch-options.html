@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Remember launch options &#8212; t3-pod 0.1.0b8.dev10+gca67f4894 documentation</title>
+    <title>Remember launch options &#8212; t3-pod 0.1.0b8.dev13+g7fed02346 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=6b798dd0"></script>
+    <script src="../_static/documentation_options.js?v=4f63c602"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -503,7 +503,7 @@
 <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">shell</span></code> launches it the same way again and reuses its kept container.</p>
 <section id="per-project">
 <h2>Per project<a class="headerlink" href="#per-project" title="Link to this heading">#</a></h2>
-<p>The launch options are <code class="docutils literal notranslate"><span class="pre">--allow</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-ip</span></code>, <code class="docutils literal notranslate"><span class="pre">--mount</span></code>, <code class="docutils literal notranslate"><span class="pre">--mount-rw</span></code>,
+<p>The launch options are <code class="docutils literal notranslate"><span class="pre">--allow</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-ip</span></code>, <code class="docutils literal notranslate"><span class="pre">--forward</span></code>, <code class="docutils literal notranslate"><span class="pre">--mount</span></code>, <code class="docutils literal notranslate"><span class="pre">--mount-rw</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--devcontainer</span></code>/<code class="docutils literal notranslate"><span class="pre">--dedicated</span></code>, <code class="docutils literal notranslate"><span class="pre">--strict</span></code>, <code class="docutils literal notranslate"><span class="pre">--writable-parent</span></code>,
 <code class="docutils literal notranslate"><span class="pre">--isolated</span></code>, <code class="docutils literal notranslate"><span class="pre">--config-profile</span></code>, <code class="docutils literal notranslate"><span class="pre">--env-file</span></code>, <code class="docutils literal notranslate"><span class="pre">--no-env-file</span></code> and
 <code class="docutils literal notranslate"><span class="pre">--no-gh-auth</span></code>. Your answer to the devcontainer question is remembered too;
@@ -544,7 +544,7 @@ restricts projects that otherwise allow all public hosts. Use absolute or
 <h2>Confirmation<a class="headerlink" href="#confirmation" title="Link to this heading">#</a></h2>
 <p>The launch summary lists everything. The question <code class="docutils literal notranslate"><span class="pre">Start</span> <span class="pre">with</span> <span class="pre">agent</span> <span class="pre">write</span> <span class="pre">access?</span> <span class="pre">[y/N]</span></code> is asked only when what the agent can reach differs from the
 last launch you approved for this project: the allowed HTTPS hosts, TCP
-grants, mounts, <code class="docutils literal notranslate"><span class="pre">--strict</span></code>, the provider profile, the environment file and
+grants, pod forwards, mounts, <code class="docutils literal notranslate"><span class="pre">--strict</span></code>, the provider profile, the environment file and
 the choice of workspace. <code class="docutils literal notranslate"><span class="pre">--yes</span></code> approves without asking. A devcontainer’s
 host commands are approved separately, as before.</p>
 </section>
@@ -555,7 +555,7 @@ names immediately. Each new interactive session asks about additional
 profiles after automatic <code class="docutils literal notranslate"><span class="pre">readonly</span></code> access. Replacing launch options preserves the names.
 <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">reset</span></code> forgets them.</p>
 <p>Live HTTPS and TCP changes in a desktop session last until it stops.
-Use <code class="docutils literal notranslate"><span class="pre">--allow</span></code> and <code class="docutils literal notranslate"><span class="pre">--allow-ip</span></code> at launch for persistent rules. For an
+Use <code class="docutils literal notranslate"><span class="pre">--allow</span></code>, <code class="docutils literal notranslate"><span class="pre">--allow-ip</span></code> and <code class="docutils literal notranslate"><span class="pre">--forward</span></code> at launch for persistent rules. For an
 interactive foreground launch, t3-pod offers to save changed network rules
 when the owning command exits normally. Accepting saves and approves them
 without copying host-wide defaults.</p>

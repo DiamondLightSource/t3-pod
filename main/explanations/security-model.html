@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Security model and limits &#8212; t3-pod 0.1.0b8.dev10+gca67f4894 documentation</title>
+    <title>Security model and limits &#8212; t3-pod 0.1.0b8.dev13+g7fed02346 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=6b798dd0"></script>
+    <script src="../_static/documentation_options.js?v=4f63c602"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -631,7 +631,8 @@ including in isolated projects. Revoke it on GitHub to invalidate copies.</p></l
 <section id="network-boundary">
 <h2>Network boundary<a class="headerlink" href="#network-boundary" title="Link to this heading">#</a></h2>
 <p>The container has loopback only. Proxy-aware clients reach public IPv4
-destinations on port 443 through a host CONNECT broker, subject to the
+destinations through a host CONNECT broker on port 443 by default. Other
+ports require an exact host and port in the
 live <a class="reference internal" href="../how-to/https-policy.html"><span class="std std-doc">HTTPS policy</span></a>.</p>
 <p>The host broker resolves each name and rejects literal addresses,
 non-global or multicast IPv4 answers and addresses on non-default host
@@ -665,6 +666,16 @@ labelling is disabled so they can reach the host broker sockets. Launch
 has been checked on a DLS RHEL 8 workstation with enforcing SELinux, but
 full deployment validation there and on production networks is still
 outstanding. See <a class="reference internal" href="../how-to/deployment.html"><span class="std std-doc">Check a prospective deployment</span></a>.</p>
+<section id="explicit-loopback-forwarding">
+<h3>Explicit loopback forwarding<a class="headerlink" href="#explicit-loopback-forwarding" title="Link to this heading">#</a></h3>
+<p><a class="reference internal" href="../how-to/tcp-relay.html"><span class="std std-doc">Loopback forwards</span></a> expose one workspace port to
+all local host users via the same container ID and start-time checks and
+<code class="docutils literal notranslate"><span class="pre">podman</span> <span class="pre">exec</span></code> relay as the window. A reverse grant instead binds a dedicated
+listener in the workspace network namespace and connects to exactly the
+same port on host <code class="docutils literal notranslate"><span class="pre">127.0.0.1</span></code>. Neither direction authenticates the service
+or its clients. Revocation closes the listener and active connections.
+Both directions share the private TCP relay’s 64-connection limit.</p>
+</section>
 <section id="tcp-grants-to-private-addresses">
 <h3>TCP grants to private addresses<a class="headerlink" href="#tcp-grants-to-private-addresses" title="Link to this heading">#</a></h3>
 <p><a class="reference internal" href="../how-to/tcp-relay.html"><span class="std std-doc">TCP grants</span></a> (<code class="docutils literal notranslate"><span class="pre">--allow-ip</span></code>, <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">tcp</span></code>) are a
@@ -813,6 +824,7 @@ without limit during a session.</p></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#agent-writes-now-something-trusted-runs-later">Agent writes now, something trusted runs later</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#access-and-persistence">Access and persistence</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#network-boundary">Network boundary</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#explicit-loopback-forwarding">Explicit loopback forwarding</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#tcp-grants-to-private-addresses">TCP grants to private addresses</a></li>
 </ul>
 </li>

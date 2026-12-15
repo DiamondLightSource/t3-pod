@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Control outbound HTTPS &#8212; t3-pod 0.1.0b8.dev10+gca67f4894 documentation</title>
+    <title>Control outbound HTTPS &#8212; t3-pod 0.1.0b8.dev13+g7fed02346 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=6b798dd0"></script>
+    <script src="../_static/documentation_options.js?v=4f63c602"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -500,7 +500,7 @@
   <section id="control-outbound-https">
 <h1>Control outbound HTTPS<a class="headerlink" href="#control-outbound-https" title="Link to this heading">#</a></h1>
 <p>The container has loopback only. Applications that support <code class="docutils literal notranslate"><span class="pre">HTTPS_PROXY</span></code>
-can request a tunnel to a public IPv4 destination on port 443. To narrow
+can request a tunnel to a public IPv4 destination on port 443 by default. To narrow
 this to specific DNS names at launch, use an allowlist. Loopback is in
 <code class="docutils literal notranslate"><span class="pre">NO_PROXY</span></code>, so local servers such as T3’s own are reached directly.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>shell<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
@@ -510,12 +510,19 @@ this to specific DNS names at launch, use an allowlist. Loopback is in
 <p>Quote wildcard entries such as <code class="docutils literal notranslate"><span class="pre">'*.example.org'</span></code>. They cover subdomains
 only. Add any domains required by your provider. The example above
 does not allow agent APIs.</p>
+<p>To grant a different port use an exact name, for example
+<code class="docutils literal notranslate"><span class="pre">--allow</span> <span class="pre">example.org</span> <span class="pre">example.org:8443</span></code>. This permits both 443 and 8443.
+A bare name or wildcard covers only 443. A port-qualified name covers
+only that port. Ports 22 and 23 remain blocked. Each tunnel still requires
+public IPv4 answers and passes the same route checks. CONNECT carries
+arbitrary bytes, so grant only trusted services. Plain HTTP proxy requests
+are refused.</p>
 <section id="change-the-policy-of-a-running-workspace">
 <h2>Change the policy of a running workspace<a class="headerlink" href="#change-the-policy-of-a-running-workspace" title="Link to this heading">#</a></h2>
 <p>From another host terminal, inspect or change a running workspace without
 restarting T3. Each command prints the resulting policy.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>https<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--list
-t3-pod<span class="w"> </span>https<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--set<span class="w"> </span>github.com<span class="w"> </span>api.github.com<span class="w"> </span><span class="s1">'*.example.org'</span>
+t3-pod<span class="w"> </span>https<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--set<span class="w"> </span>github.com<span class="w"> </span>api.github.com<span class="w"> </span><span class="s1">'*.example.org'</span><span class="w"> </span>dev.example.org:8443
 t3-pod<span class="w"> </span>https<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--remove<span class="w"> </span><span class="s1">'*.example.org'</span>
 t3-pod<span class="w"> </span>https<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--deny-all
 t3-pod<span class="w"> </span>https<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--reset

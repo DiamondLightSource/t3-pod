@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Reach devices over TCP &#8212; t3-pod 0.1.0b8.dev10+gca67f4894 documentation</title>
+    <title>Reach devices over TCP &#8212; t3-pod 0.1.0b8.dev13+g7fed02346 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=6b798dd0"></script>
+    <script src="../_static/documentation_options.js?v=4f63c602"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -504,8 +504,44 @@ TCP to an approved device or internal host, such as <code class="docutils litera
 motion controller or an IOC’s asyn and StreamDevice ports, grant its
 address. Clients and IOC startup scripts work unchanged: they connect to the
 device’s real address or name, and the host makes the connection.</p>
-<section id="grant-at-launch">
-<h2>Grant at launch<a class="headerlink" href="#grant-at-launch" title="Link to this heading">#</a></h2>
+<section id="forward-a-workspace-server-to-the-host">
+<h2>Forward a workspace server to the host<a class="headerlink" href="#forward-a-workspace-server-to-the-host" title="Link to this heading">#</a></h2>
+<p>From a host terminal in the project, publish a preview listening on the
+workspace’s <code class="docutils literal notranslate"><span class="pre">127.0.0.1:8000</span></code>, list forwards and withdraw it:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>forward<span class="w"> </span><span class="m">8000</span>:18000
+t3-pod<span class="w"> </span>forward
+t3-pod<span class="w"> </span>forward<span class="w"> </span>--revoke<span class="w"> </span><span class="m">8000</span>:18000
+</pre></div>
+</div>
+<p>Open <code class="docutils literal notranslate"><span class="pre">http://127.0.0.1:18000</span></code> on the host. Omit <code class="docutils literal notranslate"><span class="pre">:18000</span></code> to use port
+8000 on both sides. For a remembered launch option, use
+<code class="docutils literal notranslate"><span class="pre">--forward</span> <span class="pre">8000:18000</span></code> (repeatable). Nothing is discovered automatically.
+Any local process on the host can connect. Any workspace process can take
+over the port if the server exits. Revoke the forward when finished.</p>
+<p>Use a separate browser profile for previews you don’t trust. Cookies for
+<code class="docutils literal notranslate"><span class="pre">127.0.0.1</span></code> can be sent to servers on other ports, including your preview.
+Keep the client write side open while waiting for a reply. The forward’s
+socat process can exit shortly after a half-close.</p>
+</section>
+<section id="grant-a-host-service-to-the-workspace">
+<h2>Grant a host service to the workspace<a class="headerlink" href="#grant-a-host-service-to-the-workspace" title="Link to this heading">#</a></h2>
+<p>Use the same port on both sides. For example, to reach a local model server:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>tcp<span class="w"> </span>--grant<span class="w"> </span><span class="m">127</span>.0.0.1:11434
+t3-pod<span class="w"> </span>tcp<span class="w"> </span>--revoke<span class="w"> </span><span class="m">127</span>.0.0.1:11434
+</pre></div>
+</div>
+<p>At launch use <code class="docutils literal notranslate"><span class="pre">--allow-ip</span> <span class="pre">127.0.0.1:11434</span></code>. Only the literal address with
+one explicit port per grant works. All workspace processes can use whatever
+listens there, even if the host service changes. Avoid privileged APIs,
+including container engines on custom ports.</p>
+<p>Both directions bind IPv4 loopback only. A busy listening port fails.
+Ports 2375, 2376 (container APIs), 3773 (T3), 8181 and 8182 (brokers)
+are reserved. A reverse grant cannot overlap either end of a forward.
+Revoking closes existing connections. See <a class="reference internal" href="remember-launch-options.html"><span class="std std-doc">saved launch options</span></a>
+for which changes survive a restart.</p>
+</section>
+<section id="grant-a-private-address-at-launch">
+<h2>Grant a private address at launch<a class="headerlink" href="#grant-a-private-address-at-launch" title="Link to this heading">#</a></h2>
 <p>Give <code class="docutils literal notranslate"><span class="pre">--allow-ip</span></code> once per grant. Each grant is a private IPv4 address, a
 CIDR range or a host name, optionally followed by a comma-separated list of
 TCP ports. Without ports, every TCP port at that address is granted.</p>
@@ -558,7 +594,7 @@ not covered (<a class="reference external" href="https://github.com/DiamondLight
 </section>
 <section id="how-it-works">
 <h2>How it works<a class="headerlink" href="#how-it-works" title="Link to this heading">#</a></h2>
-<p>The workspace has loopback only and no network capabilities. For each grant
+<p>The workspace has loopback only and no network capabilities. For each private grant
 the launcher, from outside and through Podman’s own user namespace
 (<code class="docutils literal notranslate"><span class="pre">podman</span> <span class="pre">unshare</span> <span class="pre">nsenter</span></code>), adds the approved addresses to the container’s
 loopback interface and an nftables redirect that sends TCP for them to one
@@ -576,13 +612,13 @@ distributions.</p>
 address and port. A proxy, jump host or other forwarding service at a
 granted address could give wider access. Grant the narrowest addresses and
 ports that the work needs.</p>
-<p>Grants are for private and internal devices. Every address of a grant, or
+<p>For private devices, the following restrictions apply. Every address of a grant, or
 that its name resolves to, must lie in a private (<code class="docutils literal notranslate"><span class="pre">10.0.0.0/8</span></code>,
 <code class="docutils literal notranslate"><span class="pre">172.16.0.0/12</span></code>, <code class="docutils literal notranslate"><span class="pre">192.168.0.0/16</span></code>), shared (<code class="docutils literal notranslate"><span class="pre">100.64.0.0/10</span></code>), IETF
 (<code class="docutils literal notranslate"><span class="pre">192.0.0.0/24</span></code>), benchmarking (<code class="docutils literal notranslate"><span class="pre">198.18.0.0/15</span></code>) or documentation range.
 Public, loopback, link-local, multicast and reserved addresses are refused;
 public hosts stay with the <a class="reference internal" href="https-policy.html"><span class="std std-doc">HTTPS allowlist</span></a>.</p>
-<p>The workstation’s own services stay out of reach: a single address or name
+<p>Private grants exclude the workstation’s own services: a single address or name
 that is one of the host’s interface addresses is refused, and a granted range
 that contains the host still never connects to the host’s own addresses,
 checked again for each connection, including addresses gained later such as
@@ -640,7 +676,9 @@ grants. See
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#grant-at-launch">Grant at launch</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#forward-a-workspace-server-to-the-host">Forward a workspace server to the host</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#grant-a-host-service-to-the-workspace">Grant a host service to the workspace</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#grant-a-private-address-at-launch">Grant a private address at launch</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#grant-and-revoke-during-a-session">Grant and revoke during a session</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#in-the-workspace">In the workspace</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#how-it-works">How it works</a></li>

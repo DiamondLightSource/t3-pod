@@ -104,7 +104,8 @@ limit how long such a change lasts.
 ## Network boundary
 
 The container has loopback only. Proxy-aware clients reach public IPv4
-destinations on port 443 through a host CONNECT broker, subject to the
+destinations through a host CONNECT broker on port 443 by default. Other
+ports require an exact host and port in the
 live [HTTPS policy](../how-to/https-policy.md).
 
 The host broker resolves each name and rejects literal addresses,
@@ -141,6 +142,16 @@ labelling is disabled so they can reach the host broker sockets. Launch
 has been checked on a DLS RHEL 8 workstation with enforcing SELinux, but
 full deployment validation there and on production networks is still
 outstanding. See [](../how-to/deployment.md).
+
+### Explicit loopback forwarding
+
+[Loopback forwards](../how-to/tcp-relay.md) expose one workspace port to
+all local host users via the same container ID and start-time checks and
+`podman exec` relay as the window. A reverse grant instead binds a dedicated
+listener in the workspace network namespace and connects to exactly the
+same port on host `127.0.0.1`. Neither direction authenticates the service
+or its clients. Revocation closes the listener and active connections.
+Both directions share the private TCP relay's 64-connection limit.
 
 ### TCP grants to private addresses
 
