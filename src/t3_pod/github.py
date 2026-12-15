@@ -9,7 +9,6 @@ import json
 import re
 import socket
 import socketserver
-import ssl
 import subprocess
 import sys
 import threading
@@ -19,6 +18,7 @@ from pathlib import Path
 from typing import cast
 
 from .proxy import Policy, resolve
+from .tls import tls_context
 
 NAME = r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}"
 REPO = r"[A-Za-z0-9-]+/[A-Za-z0-9_-][A-Za-z0-9_.-]*"
@@ -69,7 +69,7 @@ def add_profile(profile: str):
     if not re.fullmatch(r"github_pat_[a-zA-Z0-9_]+", token):
         raise ValueError("Expected a fine-grained GitHub PAT")
     with contextlib.closing(
-        http.client.HTTPSConnection("api.github.com", timeout=12)
+        http.client.HTTPSConnection("api.github.com", timeout=12, context=tls_context())
     ) as conn:
         try:
             conn.request(
@@ -293,9 +293,7 @@ class Request(BaseHTTPRequestHandler):
             server.policy.track(host, raw),
             contextlib.closing(http.client.HTTPSConnection(host, timeout=30)) as conn,
         ):
-            conn.sock = ssl.create_default_context().wrap_socket(
-                raw, server_hostname=host
-            )
+            conn.sock = tls_context().wrap_socket(raw, server_hostname=host)
             conn.request(
                 self.command, path, body if self.command == "POST" else None, headers
             )

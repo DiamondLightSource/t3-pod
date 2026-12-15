@@ -17,7 +17,6 @@ import os
 import re
 import shutil
 import signal
-import ssl
 import subprocess
 import sys
 import tarfile
@@ -40,6 +39,7 @@ from .runtime import (
     provider_mounts,
     workspace_image,
 )
+from .tls import tls_context
 
 if TYPE_CHECKING:
     from .runtime import Workspace
@@ -78,14 +78,10 @@ def archive() -> bytes:
     else:
         url = f"https://registry.npmjs.org/@devcontainers/cli/-/cli-{CLI}.tgz"
         print(f"Downloading devcontainer CLI {CLI} from npm", flush=True)
-        rhel = Path("/etc/pki/tls/certs/ca-bundle.crt")
         try:
-            context = ssl.create_default_context(
-                cafile=rhel
-                if rhel.is_file() and not os.getenv("SSL_CERT_FILE")
-                else None
-            )
-            with urllib.request.urlopen(url, timeout=60, context=context) as response:
+            with urllib.request.urlopen(
+                url, timeout=60, context=tls_context()
+            ) as response:
                 data = response.read(8 << 20)
         except (OSError, HTTPException, ValueError) as error:
             raise ValueError(
