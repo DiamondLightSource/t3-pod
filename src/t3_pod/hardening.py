@@ -22,6 +22,9 @@ LOADER = (
     f"/t3pod/usr/lib/{'aarch64' if ARM else 'x86_64'}-linux-gnu",
 )
 LOOPBACK = "127.0.0.1,localhost,::1"
+# Podman 4.9 warns that it cannot find the /t3pod image mount when it
+# inspects a container that has never started. The mount is there.
+QUIET = ("--log-level=error",)
 BASE = (
     "--pull=never",
     "--network=none",
