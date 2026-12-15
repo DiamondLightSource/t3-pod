@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Grant TCP access to a device (prototype) &#8212; t3-pod 0.1.0b4.dev10+ge0b5e2463 documentation</title>
+    <title>Reach devices over TCP &#8212; t3-pod 0.1.0b4 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=fc68116c"></script>
+    <script src="../_static/documentation_options.js?v=bcec09ca"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -50,7 +50,7 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://DiamondLightSource.github.io/t3-pod/switcher.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'main';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.1.0b4';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             false;
         </script>
@@ -63,7 +63,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="main" />
+  <meta name="docsearch:version" content="0.1.0b4" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -433,7 +433,7 @@
 <li class="toctree-l1"><a class="reference internal" href="provider-profiles.html">Share provider profiles</a></li>
 <li class="toctree-l1"><a class="reference internal" href="run-container.html">Use the published workspace image</a></li>
 <li class="toctree-l1"><a class="reference internal" href="run-tests.html">Run the test suites</a></li>
-<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Grant TCP access to a device (prototype)</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Reach devices over TCP</a></li>
 <li class="toctree-l1"><a class="reference internal" href="verify-workspace.html">Verify a running workspace</a></li>
 </ul>
 </div>
@@ -478,7 +478,7 @@
     
     <li class="breadcrumb-item"><a href="../how-to.html" class="nav-link">How-to Guides</a></li>
     
-    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Grant TCP access to a device (prototype)</span></li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Reach devices over TCP</span></li>
   </ul>
 </nav>
 </div>
@@ -495,37 +495,99 @@
 <div id="searchbox"></div>
                 <article class="bd-article">
                   
-  <section id="grant-tcp-access-to-a-device-prototype">
-<h1>Grant TCP access to a device (prototype)<a class="headerlink" href="#grant-tcp-access-to-a-device-prototype" title="Link to this heading">#</a></h1>
-<p>By default there are no TCP device grants. From a <strong>host</strong> terminal, inspect
-the running project and grant one numeric IPv4 address and TCP port. Replace
-the documentation address below with an approved endpoint.</p>
+  <section id="reach-devices-over-tcp">
+<h1>Reach devices over TCP<a class="headerlink" href="#reach-devices-over-tcp" title="Link to this heading">#</a></h1>
+<p>By default the workspace reaches nothing but the HTTPS broker. To let it use
+TCP to an approved device or internal host, such as <code class="docutils literal notranslate"><span class="pre">ssh</span></code> and <code class="docutils literal notranslate"><span class="pre">telnet</span></code> to a
+motion controller or an IOC’s asyn and StreamDevice ports, grant its
+address. Clients and IOC startup scripts work unchanged: they connect to the
+device’s real address or name, and the host makes the connection.</p>
+<section id="grant-at-launch">
+<h2>Grant at launch<a class="headerlink" href="#grant-at-launch" title="Link to this heading">#</a></h2>
+<p>Give <code class="docutils literal notranslate"><span class="pre">--allow-ip</span></code> once per grant. Each grant is a private IPv4 address, a
+CIDR range or a host name, optionally followed by a comma-separated list of
+TCP ports. Without ports, every TCP port at that address is granted.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>--allow-ip<span class="w"> </span>pmac-01<span class="w"> </span>--allow-ip<span class="w"> </span><span class="m">172</span>.23.10.0/24:22,23
+</pre></div>
+</div>
+<p>The launch summary lists each grant before you approve the launch, with the
+addresses that a host name resolved to on the host. Grants last for the
+session; the next launch has only the grants you give it.</p>
+</section>
+<section id="grant-and-revoke-during-a-session">
+<h2>Grant and revoke during a session<a class="headerlink" href="#grant-and-revoke-during-a-session" title="Link to this heading">#</a></h2>
+<p>From a <strong>host</strong> terminal, list, add or withdraw grants for the running
+project with the same syntax:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>tcp<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span>
-t3-pod<span class="w"> </span>tcp<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--grant<span class="w"> </span><span class="m">192</span>.0.2.1:5000
+t3-pod<span class="w"> </span>tcp<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--grant<span class="w"> </span>pmac-02:22,23
+t3-pod<span class="w"> </span>tcp<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--revoke<span class="w"> </span><span class="m">172</span>.23.10.0/24:22,23
 </pre></div>
 </div>
-<p>In the workspace, choose an unused loopback port and leave this running
-while the client uses <code class="docutils literal notranslate"><span class="pre">127.0.0.1:9500</span></code>. The Unix socket name uses a hyphen
-between the address and port.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>socat<span class="w"> </span>TCP-LISTEN:9500,bind<span class="o">=</span><span class="m">127</span>.0.0.1,reuseaddr,fork<span class="w"> </span>UNIX-CONNECT:/egress/tcp-192.0.2.1-5000
+<p>Revoke a grant exactly as it is listed (ports in any order). Revoking closes
+the grant’s open connections at once, unless another grant still covers
+them.</p>
+</section>
+<section id="in-the-workspace">
+<h2>In the workspace<a class="headerlink" href="#in-the-workspace" title="Link to this heading">#</a></h2>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>ssh<span class="w"> </span>pmac-01
+telnet<span class="w"> </span><span class="m">172</span>.23.10.5
 </pre></div>
 </div>
-<p>Withdraw access on the host to close active streams and remove the socket.
-Stop the local listener with Ctrl-C. Restarting the workspace drops grants.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>tcp<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--revoke<span class="w"> </span><span class="m">192</span>.0.2.1:5000
-</pre></div>
-</div>
-<p>Any workspace process can exchange arbitrary bytes with the granted service
-from the host’s network identity. <strong>Granting the host’s own LAN or bridge
-address can expose host services to every process in the workspace.</strong>
-Only approve trusted endpoints. A proxy
-or forwarding service could provide wider access. The host rejects loopback,
-link-local, multicast, reserved and 0/8 destinations. This separate path
-adds no route and applies independently of the <a class="reference internal" href="https-policy.html"><span class="std std-doc">HTTPS allowlist</span></a>.
-The relay allows up to 32 connections per grant and closes on either side’s
-EOF or after five minutes idle. Clients requiring TCP half-close need further testing.</p>
-<p>See <a class="reference internal" href="../explanations/comparison.html"><span class="std std-doc">Choosing between claude-sandbox and t3-pod</span></a> for the open questions about LAN
-device access at DLS.</p>
+<ul class="simple">
+<li><p>A host name is resolved on the host when it is granted, and written to the
+workspace’s <code class="docutils literal notranslate"><span class="pre">/etc/hosts</span></code>; there is no DNS in the workspace. Use the name as
+granted: <code class="docutils literal notranslate"><span class="pre">pmac-01</span></code> does not also grant <code class="docutils literal notranslate"><span class="pre">pmac-01.diamond.ac.uk</span></code>. Re-grant a
+name to pick up a new address.</p></li>
+<li><p>Each granted address answers inside the workspace. An ungranted port on a
+granted address refuses the connection; an ungranted address has no
+route.</p></li>
+<li><p>The connection leaves from the host with the host’s network identity, so
+the device sees the workstation’s address.</p></li>
+<li><p>HTTPS clients use the broker by default, which refuses private addresses.
+Bypass it for a granted device, for example
+<code class="docutils literal notranslate"><span class="pre">curl</span> <span class="pre">--noproxy</span> <span class="pre">pmac-01</span> <span class="pre">https://pmac-01</span></code> or <code class="docutils literal notranslate"><span class="pre">NO_PROXY=pmac-01</span> <span class="pre">&lt;command&gt;</span></code>.</p></li>
+<li><p>Up to 64 connections are relayed at once; more are closed at once. After
+a client closes or half-closes its side, the device has 30 seconds to
+finish its reply.</p></li>
+<li><p>Only TCP over IPv4. UDP, including EPICS Channel Access name searches, is
+not covered (<a class="reference external" href="https://github.com/DiamondLightSource/t3-pod/issues/33">t3-pod#33</a>).</p></li>
+</ul>
+</section>
+<section id="how-it-works">
+<h2>How it works<a class="headerlink" href="#how-it-works" title="Link to this heading">#</a></h2>
+<p>The workspace has loopback only and no network capabilities. For each grant
+the launcher, from outside and through Podman’s own user namespace
+(<code class="docutils literal notranslate"><span class="pre">podman</span> <span class="pre">unshare</span> <span class="pre">nsenter</span></code>), adds the approved addresses to the container’s
+loopback interface and an nftables redirect that sends TCP for them to one
+listener. The host created that listener in the container’s network
+namespace and keeps it: no process in the workspace relays the traffic. For
+each connection the host reads the original destination, checks it against
+the current grants and connects. The rules are set again at every start of a
+kept container.</p>
+<p>The host needs <code class="docutils literal notranslate"><span class="pre">nsenter</span></code>, <code class="docutils literal notranslate"><span class="pre">ip</span></code> and <code class="docutils literal notranslate"><span class="pre">nft</span></code>, as on RHEL 8 and most
+distributions.</p>
+</section>
+<section id="risks">
+<h2>Risks<a class="headerlink" href="#risks" title="Link to this heading">#</a></h2>
+<p>Any process in the workspace can exchange arbitrary bytes with every granted
+address and port. A proxy, jump host or other forwarding service at a
+granted address could give wider access. Grant the narrowest addresses and
+ports that the work needs.</p>
+<p>Grants are for private and internal devices. Every address of a grant, or
+that its name resolves to, must lie in a private (<code class="docutils literal notranslate"><span class="pre">10.0.0.0/8</span></code>,
+<code class="docutils literal notranslate"><span class="pre">172.16.0.0/12</span></code>, <code class="docutils literal notranslate"><span class="pre">192.168.0.0/16</span></code>), shared (<code class="docutils literal notranslate"><span class="pre">100.64.0.0/10</span></code>), IETF
+(<code class="docutils literal notranslate"><span class="pre">192.0.0.0/24</span></code>), benchmarking (<code class="docutils literal notranslate"><span class="pre">198.18.0.0/15</span></code>) or documentation range.
+Public, loopback, link-local, multicast and reserved addresses are refused;
+public hosts stay with the <a class="reference internal" href="https-policy.html"><span class="std std-doc">HTTPS allowlist</span></a>.</p>
+<p>The workstation’s own services stay out of reach: a single address or name
+that is one of the host’s interface addresses is refused, and a granted range
+that contains the host still never connects to the host’s own addresses,
+checked again for each connection, including addresses gained later such as
+from a VPN. These grants are separate from the HTTPS allowlist: they do not
+open the broker to private addresses, and HTTPS rules do not open TCP
+grants. See
+<a class="reference internal" href="../explanations/security-model.html"><span class="std std-doc">Security model and limits</span></a>.</p>
+</section>
 </section>
 
 
@@ -568,10 +630,26 @@ device access at DLS.</p>
 
 
   <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#grant-at-launch">Grant at launch</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#grant-and-revoke-during-a-session">Grant and revoke during a session</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#in-the-workspace">In the workspace</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#how-it-works">How it works</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#risks">Risks</a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
 
   
   <div class="tocsection editthispage">
-    <a href="https://github.com/DiamondLightSource/t3-pod/edit/main/docs/how-to/tcp-relay.md">
+    <a href="https://github.com/DiamondLightSource/t3-pod/edit/0.1.0b4/docs/how-to/tcp-relay.md">
       <i class="fa-solid fa-pencil"></i>
       
       
