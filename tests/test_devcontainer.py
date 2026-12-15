@@ -488,14 +488,13 @@ def test_approval_is_remembered_until_inputs_change(
         '{"remoteEnv": {"DISPLAY": "${localEnv:DISPLAY}"}}'
     )
     data = configuration(project)
-    data["configuration"]["build"]["options"] = ["--network=host"]
     _, plan = make_plan(project, data)
     with patch("builtins.input", return_value="n") as ask:
         with pytest.raises(ValueError, match="not approved"):
             plan.approve(False)
         out = capsys.readouterr().out
         assert "ON THIS HOST" in out and "initializeCommand" in out
-        assert "Podman build options" in out and "copies: DISPLAY" in out
+        assert "copies: DISPLAY" in out
         assert str(project / "Dockerfile") in out
         ask.return_value = "y"
         plan.approve(False)
@@ -509,6 +508,75 @@ def test_approval_is_remembered_until_inputs_change(
         with pytest.raises(ValueError):
             ask.return_value = ""
             plan.approve(False)
+
+
+@pytest.mark.parametrize("kind", ["default", "explicit", "legacy"])
+def test_approval_tracks_build_context(project: Path, kind: str):
+    data = configuration(project)
+    config = data["configuration"]
+    context = project
+    if kind != "default":
+        context = project / "inputs"
+        context.mkdir()
+        if kind == "legacy":
+            config["dockerFile"] = config.pop("build")["dockerfile"]
+            config["context"] = "../inputs"
+        else:
+            config["build"]["context"] = "../inputs"
+    _, plan = make_plan(project, data)
+    script = context / "setup.sh"
+    with patch("builtins.input", return_value="y") as ask:
+        plan.approve(False)
+        if kind != "default":
+            (project / "unrelated").touch()
+        plan.approve(True)
+        for change in (
+            lambda: script.write_text("first"),
+            lambda: script.write_text("second"),
+            lambda: script.chmod(0o755),
+            script.unlink,
+        ):
+            change()
+            with pytest.raises(ValueError, match="without --yes"):
+                plan.approve(True)
+            plan.approve(False)
+        assert ask.call_count == 5
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["./init.sh", ["sh", "init.sh"], {"setup": "./init.sh"}, "mkdir -p /x; ./init.sh"],
+)
+def test_script_needs_fresh_approval(project: Path, command: object):
+    _, plan = make_plan(project)
+    plan.config["build"]["context"] = "."
+    plan.config["initializeCommand"] = command
+    script = project / "init.sh"
+    script.write_text("first")
+    with patch("builtins.input", return_value="y") as ask:
+        plan.approve(False)
+        script.write_text("second")
+        with pytest.raises(ValueError, match="initializeCommand.*without --yes"):
+            plan.approve(True)
+        plan.approve(False)
+        assert ask.call_count == 2
+
+
+@pytest.mark.parametrize("kind", ["external", "link", "options", "missing"])
+def test_untracked_inputs_require_review(project: Path, kind: str):
+    _, plan = make_plan(project)
+    if kind == "external":
+        plan.config["build"]["context"] = "../.."
+    elif kind == "missing":
+        plan.config["build"]["context"] = "../generated"
+    elif kind == "link":
+        (project / "link").symlink_to(project.parent, target_is_directory=True)
+    else:
+        plan.config["build"]["options"] = ["--build-context=extra=.."]
+    with patch("builtins.input", return_value="y"):
+        plan.approve(False)
+    with pytest.raises(ValueError, match="every launch.*without --yes"):
+        plan.approve(True)
 
 
 def test_yes_refuses_a_first_launch(project: Path):
@@ -656,11 +724,11 @@ def test_terminal_config_mount_is_replaced(
 
 def test_fingerprint_ignores_resolved_host_values(project: Path):
     _, plan = make_plan(project)
-    before = plan.fingerprint()
+    before = plan.fingerprint(approval=True)
     plan.config["remoteEnv"] = {"DISPLAY": ":99"}
-    assert plan.fingerprint() == before
+    assert plan.fingerprint(approval=True) == before
     (project / ".devcontainer/devcontainer.json").write_text('{"x": 1}')
-    assert plan.fingerprint() != before
+    assert plan.fingerprint(approval=True) != before
 
 
 def test_yes_refuses_changed_inputs(project: Path):

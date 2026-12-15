@@ -17,6 +17,7 @@ import os
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tarfile
@@ -330,18 +331,79 @@ class Plan:
 
     def dockerfile(self) -> Path | None:
         build: dict[str, Any] = self.config.get("build") or {}
-        name = build.get("dockerfile") or self.config.get("dockerFile")
-        return (self.file.parent / str(name)).resolve() if name else None
+        name = self.config.get("dockerFile", build.get("dockerfile"))
+        return Path(os.path.abspath(self.file.parent / name)) if name else None
 
-    def fingerprint(self) -> str:
-        """Cover the input files, not host values such as ${localEnv:DISPLAY}."""
+    def context(self) -> Path | None:
+        if not (dockerfile := self.dockerfile()):
+            return None
+        # The CLI defaults to the Dockerfile's directory, but resolves an
+        # explicit context relative to devcontainer.json (also for dockerFile).
+        build = self.config if "dockerFile" in self.config else self.config["build"]
+        name = build.get("context")
+        return (
+            Path(os.path.abspath(self.file.parent / name))
+            if name
+            else dockerfile.parent
+        )
+
+    def fingerprint(self, *, approval: bool = False) -> tuple[str, str]:
+        """Return the digest and any reason approval cannot be remembered."""
         digest = hashlib.sha256()
-        files = sorted(p for p in self.file.parent.rglob("*") if p.is_file())
+        reason = self.review_reason() if approval else ""
+
+        def include(path: Path) -> None:
+            nonlocal reason
+            info = path.lstat()
+            digest.update(
+                os.fsencode(path) + b"\0" + str(info.st_mode).encode() + b"\0"
+            )
+            if stat.S_ISDIR(info.st_mode):
+                for child in sorted(path.iterdir()):
+                    include(child)
+                    if approval and reason:
+                        break
+            elif stat.S_ISREG(info.st_mode):
+                with path.open("rb") as stream:
+                    digest.update(hashlib.file_digest(stream, "sha256").digest())
+            else:
+                reason = f"Symlink or special file {str(path)!r}"
+
+        roots = {self.file.parent}
         if dockerfile := self.dockerfile():
-            files.append(dockerfile)
-        for path in files:
-            digest.update(str(path).encode() + b"\0" + path.read_bytes())
-        return digest.hexdigest()
+            digest.update(os.fsencode(dockerfile) + b"\0")
+            roots.add(dockerfile)
+        # Editing source should not discard a kept container. Only approval
+        # needs the whole context, including ignored and untracked files.
+        if approval and (context := self.context()):
+            digest.update(os.fsencode(context) + b"\0")
+            roots.add(context)
+        for path in sorted(roots):
+            if approval and reason:
+                break
+            if any(parent in roots for parent in path.parents):
+                continue
+            try:
+                if not path.is_relative_to(self.project) or path.resolve() != path:
+                    reason = f"External or linked input {str(path)!r}"
+                else:
+                    include(path)
+            except OSError as error:
+                reason = f"Cannot fingerprint {str(error.filename)!r}"
+        return digest.hexdigest(), reason
+
+    def review_reason(self) -> str:
+        # Arbitrary shell, argv and object commands can load further scripts.
+        # Allow only the template's simple mkdir with a literal absolute path.
+        command = self.config.get("initializeCommand")
+        if command is not None and not (
+            isinstance(command, str) and re.fullmatch(r"mkdir -p /[\w./-]+", command)
+        ):
+            return "initializeCommand may load other files"
+        build: dict[str, Any] = self.config.get("build") or {}
+        if build.get("options"):
+            return "Build options may add other inputs"
+        return ""
 
     def summary(self) -> None:
         source, target, writable = self.workspace
@@ -393,9 +455,14 @@ class Plan:
                 "settings, which run on this host outside t3-pod."
             )
         record = self.state / "devcontainer-approval"
-        digest = self.fingerprint()
+        digest, reason = self.fingerprint(approval=True)
         previous = record.read_text() if record.exists() else ""
-        if previous == digest:
+        if reason:
+            message = f"{reason}. Interactive approval is required on every launch."
+            if yes:
+                raise ValueError(f"{message} Launch without --yes.")
+            print(message)
+        elif previous == digest:
             return
         if yes:
             # An agent-planted configuration never runs unattended.
@@ -406,13 +473,16 @@ class Plan:
                 else "The first launch of a devcontainer must be approved "
                 "interactively once. Launch without --yes."
             )
-        status = "Changed" if previous else "New"
+        status = "Review" if reason else "Changed" if previous else "New"
         print(f"{status} devcontainer. These run ON THIS HOST with network access:")
         if "initializeCommand" in self.config:
             command = self.config["initializeCommand"]
             print(f"  initializeCommand: {json.dumps(command)}")
         if dockerfile := self.dockerfile():
-            print(f"  Podman build of {str(dockerfile)!r} and its build context")
+            print(
+                f"  Podman build of {str(dockerfile)!r}"
+                f" with context {str(self.context())!r}"
+            )
         build: dict[str, Any] = self.config.get("build") or {}
         if build.get("options"):
             print(f"  Podman build options: {json.dumps(build['options'])}")
@@ -422,11 +492,12 @@ class Plan:
         names = sorted(set(re.findall(r"\$\{localEnv:(\w+)", self.file.read_text())))
         if names:
             print("  Host environment values it copies:", ", ".join(names))
-        if not yes and input(
+        if input(
             "Approve this devcontainer's host commands and build? [y/N] "
         ).lower() not in ("y", "yes"):
             raise ValueError("Devcontainer not approved")
-        record.write_text(digest)
+        if not reason:
+            record.write_text(digest)
 
     def terminal_binds(self) -> list[Mount]:
         """Shell settings read-only and a per-project history, if replaced."""
@@ -580,7 +651,7 @@ class Plan:
         workspace.reuse(
             {
                 "workspace": "devcontainer",
-                "devcontainer configuration": self.fingerprint(),
+                "devcontainer configuration": self.fingerprint()[0],
                 "profile": self.strict,
                 "mounts": expected,
             }

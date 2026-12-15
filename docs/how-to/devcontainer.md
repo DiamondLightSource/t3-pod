@@ -57,11 +57,17 @@ exactly as before. To decide without the question:
    environment variables (`${localEnv:...}`) the configuration copies, and
    asks `Approve this devcontainer's host commands and build? [y/N]`.
    `--yes` cannot answer this question.
-   The input files are `devcontainer.json`, every other file under
-   `.devcontainer/` (including `devcontainer-lock.json`) and the Dockerfile.
-   Values resolved from your environment, such as `${localEnv:DISPLAY}`, do
-   not trigger a new approval. The approval record is kept in
-   `~/.local/share/t3-pod/<key>/devcontainer-approval`.
+   Approval covers `.devcontainer/`, the Dockerfile and the entire local
+   build context, including ignored and untracked files. The context defaults
+   to the Dockerfile's directory, so a project-root Dockerfile can mean
+   reapproval after any edit. Set `build.context` to a narrower directory
+   relative to `devcontainer.json` where possible.
+   Review is required **on every launch** for `initializeCommand` (except
+   a simple `mkdir -p` with one literal absolute path), extra build options,
+   inputs outside the project, symlinks or special files. In these cases
+   `--yes` refuses to launch. Otherwise t3-pod saves approval in
+   `~/.local/share/t3-pod/<key>/devcontainer-approval`. Changes to forwarded
+   environment values such as `${localEnv:DISPLAY}` do not invalidate it.
 4. The usual `Start with agent write access? [y/N]` prompt, when the access
    differs from the last approved launch (see
    [](remember-launch-options.md)).
