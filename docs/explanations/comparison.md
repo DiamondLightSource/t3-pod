@@ -37,7 +37,7 @@ which processes share the network restrictions.
 | Tunnel device | Requires `/dev/net/tun` | No tunnel device |
 | Public internet | General internet access from the jail | Proxy-aware clients can request public IPv4 destinations on port 443 |
 | Internet controls | Route filtering | Optional hostname allowlist at launch, subject to address and route checks |
-| Explicit LAN device access | `allow-ip` grants access to an individual IP | Required for DLS, pending implementation |
+| Explicit LAN device access | `allow-ip` grants access to an individual IP | Host-granted TCP relay per IPv4 address and port (prototype) |
 
 For example, a tool that opens a direct SSH connection to a public Git
 server can use the general internet path in the claude-sandbox jail.
@@ -58,12 +58,12 @@ other LAN devices remain unreachable. The
 supports a whole-device exception by IP address. In t3-pod, adding a
 hostname to `--allow` still applies the LAN exclusions.
 
-The proposed design uses a separate host-authorised grant for a specific
-device. For TCP clients that accept a configurable endpoint, a loopback
-relay could forward to an approved IP and port without giving the pod a
-LAN route. Clients that require the original device IP, UDP or broadcast
-discovery need separate compatibility tests. This is an outstanding DLS
-requirement.
+The prototype uses a separate host-authorised Unix socket per approved
+IPv4 address and TCP port. Configurable clients can use a loopback listener
+without giving the pod a LAN route. The host can withdraw a grant during
+a session. Site validation remains open. Do clients need whole-IP access
+across multiple ports, the original device address, UDP, or broadcast or
+multicast discovery? The prototype provides none of those capabilities.
 
 ## What persists across projects
 

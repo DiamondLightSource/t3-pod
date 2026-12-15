@@ -320,13 +320,51 @@ network confinement does not protect a desktop against another process
 running as the same user. RHEL, SELinux and production networks have
 not been validated.
 
+### Optional TCP device relay (prototype)
+
+By default there are no TCP device grants. From a **host** terminal, inspect
+the running project and grant one numeric IPv4 address and TCP port. Replace
+the documentation address below with an approved endpoint.
+
+```bash
+./t3-pod tcp --project "$project"
+./t3-pod tcp --project "$project" --grant 192.0.2.1:5000
+```
+
+In the workspace, choose an unused loopback port and leave this running
+while the client uses `127.0.0.1:9500`. The Unix socket name uses a hyphen
+between the address and port.
+
+```bash
+socat TCP-LISTEN:9500,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:/egress/tcp-192.0.2.1-5000
+```
+
+Withdraw access on the host to close active streams and remove the socket.
+Stop the local listener with Ctrl-C. Restarting the workspace drops grants.
+
+```bash
+./t3-pod tcp --project "$project" --revoke 192.0.2.1:5000
+```
+
+Any workspace process can exchange arbitrary bytes with the granted service
+from the host's network identity. **Granting the host's own LAN or bridge
+address can expose host services to every process in the workspace.**
+Only approve trusted endpoints. A proxy
+or forwarding service could provide wider access. The host rejects loopback,
+link-local, multicast, reserved and 0/8 destinations. This separate path
+adds no route and applies independently of the HTTPS allowlist. The relay
+allows up to 32 connections per grant and closes on either side’s EOF or
+after five minutes idle. Clients requiring TCP half-close need further testing.
+
 ## Verification
 
 For offline host checks and site acceptance criteria, see
 [Check a prospective deployment](https://diamondlightsource.github.io/t3-pod/how-to/deployment.html).
 
-Run `verify-sandbox` in the container, or use the installed skill. It
-checks the current session, including mounts, capabilities, lack of
+Recreate sessions started before TCP control was available to use host
+verification. Run `verify-sandbox` in the container, or use the installed skill. It
+lists TCP grants without probing devices and checks the current session,
+including mounts, capabilities, lack of
 direct routes, denied requests and a redirect to loopback. When PyPI is
 excluded, its control checks for a denial instead of a successful download.
 The agent shares the environment being measured. This is a diagnostic,
@@ -345,10 +383,14 @@ uv run pytest
 uv run pyright src tests
 uv run pre-commit run --all-files
 uv run --locked t3-pod build
+uv run --locked python -m tests.relay_smoke
 uv run --locked python -m tests.smoke
 ```
 
-The opt-in smoke test runs a real T3 server and Codex with a scripted
+The relay smoke test uses a disposable rootless workspace and substitutes
+a host loopback echo fixture for the approved address.
+
+The broader opt-in smoke test runs a real T3 server and Codex with a scripted
 local model. It checks a worktree edit and test, branch naming,
 browser pairing and reopening, broker shutdown, cross-project provider
 history, optional read-only file access, and persistence after recreation. It requires live PyPI access and a supported local browser.

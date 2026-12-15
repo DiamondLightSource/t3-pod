@@ -15,7 +15,7 @@ import threading
 from pathlib import Path
 from typing import Any
 
-from . import __version__
+from . import __version__, relay
 from .control import Control, address
 from .github import GitHub
 from .proxy import Broker, Policy, destination
@@ -227,7 +227,7 @@ def validate(
 
 
 @contextlib.contextmanager
-def serving(server: Broker | GitHub | Control):
+def serving(server: Broker | GitHub | Control | relay.Control):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         yield
@@ -296,6 +296,8 @@ class Workspace:
                 address(folder) as path,
                 Control(path, policy) as control,
                 serving(control),
+                relay.control(folder, bridge) as tcp,
+                serving(tcp),
             ):
                 yield cid, broker
 

@@ -12,6 +12,12 @@ import threading
 from pathlib import Path
 
 checks = []
+grants = sorted(
+    p.name[4:].replace("-", ":")
+    for p in Path("/egress").glob("tcp-*")
+    if p.is_socket()
+)
+print("TCP grants:", ", ".join(grants) or "none", flush=True)
 
 
 def check(name, operation):
