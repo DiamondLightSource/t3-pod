@@ -203,7 +203,7 @@ def main(args: Sequence[str] | None = None) -> int:
             "-y",
             "--yes",
             action="store_true",
-            help="approve all mounts without prompting",
+            help="approve prompts; alone it keeps the dedicated image",
         )
         parser.add_argument(
             "--no-gh-auth",
