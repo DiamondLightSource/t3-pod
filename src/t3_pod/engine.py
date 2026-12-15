@@ -1,0 +1,151 @@
+"""Podman wrapper for the devcontainer CLI. Only a validated container runs.
+
+The CLI calls this as its --docker-path. ``run`` becomes create, inspect,
+validate and start. The first exec into the container starts the in-container
+relays to the host brokers, so every lifecycle hook already sees the proxy.
+"""
+
+import json
+import os
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+LABEL = "io.github.diamondlightsource.t3-pod"
+RUN = ["run", "--sig-proxy=false", "-a", "STDOUT", "-a", "STDERR"]
+# Read-only queries, plus the host-side build and pull the user approved.
+PASSTHROUGH = ("-v", "version", "ps", "inspect", "events", "info", "build", "pull")
+# The t3-pod image's own loader runs its socat and curl in any glibc image.
+LOADER = (
+    "/t3pod/lib64/ld-linux-x86-64.so.2",
+    "--library-path",
+    "/t3pod/usr/lib/x86_64-linux-gnu",
+)
+SOCAT = (*LOADER, "/t3pod/usr/bin/socat")
+RELAYS = ((8181, "/egress/proxy"), (8182, "/egress/github"))
+# With these the CLI skips patching /etc/environment and /etc/profile, which
+# a read-only root filesystem refuses.
+MARKERS = (
+    "/var/devcontainer/.patchEtcEnvironmentMarker",
+    "/var/devcontainer/.patchEtcProfileMarker",
+)
+
+
+def podman(*args: str) -> str:
+    return subprocess.check_output(["podman", *args], text=True).strip()
+
+
+def mount_key(mount: dict[str, Any]) -> tuple[str, str, str, bool]:
+    kind = mount["Type"]
+    if kind == "volume":
+        source = mount["Name"]
+    elif kind == "bind":
+        source = str(Path(mount["Source"]).resolve())
+    else:
+        source = mount["Source"]
+    return (mount["Destination"], kind, source, mount["RW"])
+
+
+def check(info: dict[str, Any], expected: dict[str, Any]) -> None:
+    """Refuse anything outside the hardening and the approved mounts."""
+    host = info["HostConfig"]
+    config = info["Config"]
+    labels: dict[str, str] = config.get("Labels") or {}
+    options = {o for opt in host["SecurityOpt"] or () for o in opt.split(",")}
+    maps: dict[str, list[str]] = host.get("IDMappings") or {}
+    if not (
+        info["Name"] == expected["name"]
+        and labels.get(LABEL) == expected["name"]
+        and "devcontainer.metadata" in labels
+        and config["User"] == "1000:1000"
+        and "1000:0:1" in (maps.get("UidMap") or ())
+        and "1000:0:1" in (maps.get("GidMap") or ())
+        and host["NetworkMode"] == "none"
+        and host["ReadonlyRootfs"]
+        and host["PidMode"] == "private"
+        and host["IpcMode"] == "private"
+        and not host["Privileged"]
+        and not host["Devices"]
+        and not host["CapAdd"]
+        and not info["EffectiveCaps"]
+        and not info["BoundingCaps"]
+        # The CLI adds its own label=disable, which Podman joins with ours.
+        and options == {"no-new-privileges", "label=disable"}
+        and set(host.get("Tmpfs") or {}) == {expected["home"], "/var/devcontainer"}
+    ):
+        raise ValueError("Unsafe devcontainer configuration")
+    allowed = {tuple(m) for m in expected["mounts"]}
+    actual = {mount_key(m) for m in info["Mounts"]}
+    if len(info["Mounts"]) != len(allowed) or actual != allowed:
+        unexpected = sorted(m[0] for m in actual - allowed)
+        missing = sorted(m[0] for m in allowed - actual)
+        raise ValueError(
+            f"Unexpected devcontainer mounts {unexpected}, missing {missing}"
+        )
+
+
+def verify(folder: Path, cid: str) -> str:
+    info = json.loads(podman("container", "inspect", cid))[0]
+    check(info, json.loads((folder / "expected.json").read_text()))
+    (folder / "checked").write_text(info["Id"])
+    return info["Id"]
+
+
+def bootstrap(cid: str) -> None:
+    for port, socket in RELAYS:
+        listen = f"TCP-LISTEN:{port},bind=127.0.0.1,reuseaddr,fork"
+        podman("exec", "-d", cid, *SOCAT, listen, f"UNIX-CONNECT:{socket}")
+    podman("exec", cid, "touch", *MARKERS)
+
+
+def guarded(folder: Path, args: list[str]) -> list[str]:
+    """Return the Podman arguments to run, or raise to refuse the call."""
+    if args[: len(RUN)] == RUN:
+        # Keep the CLI's labels, mounts and keep-alive command. It waits for
+        # a start event and expects this process to attach.
+        cid = verify(folder, podman("create", *args[len(RUN) :]))
+        return ["start", "--attach", "--sig-proxy=false", cid]
+    command = args[0] if args else ""
+    if command == "start" and len(args) == 2:
+        # The CLI restarts an existing container found by its label.
+        verify(folder, args[1])
+        return args
+    if command == "exec":
+        checked = folder / "checked"
+        if not checked.exists() or checked.read_text() not in args:
+            raise ValueError("Exec into an unvalidated container")
+        started = folder / "relays"
+        if not started.exists():
+            bootstrap(checked.read_text())
+            started.touch()
+        return args
+    if command in PASSTHROUGH or args == ["buildx", "version"]:
+        return args
+    raise ValueError(f"Unexpected devcontainer CLI call: podman {command}")
+
+
+def script(folder: Path) -> Path:
+    """Write the --docker-path script. It must not live in noexec /tmp."""
+    root = Path(__file__).resolve().parent.parent
+    code = (
+        f"import sys; sys.path.insert(0, {str(root)!r}); "
+        "from t3_pod.engine import main; main(sys.argv[1:])"
+    )
+    path = folder / "podman"
+    command = shlex.join([sys.executable, "-I", "-c", code, str(folder)])
+    path.write_text(f'#!/bin/sh\nexec {command} "$@"\n')
+    path.chmod(0o700)
+    return path
+
+
+def main(argv: list[str]) -> None:
+    folder = Path(argv[0])
+    try:
+        args = guarded(folder, argv[1:])
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+        (folder / "refusal").write_text(str(error))
+        print(f"t3-pod: {error}", file=sys.stderr)
+        sys.exit(1)
+    os.execvp("podman", ["podman", *args])

@@ -8,7 +8,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from . import __version__, control, relay, window
+from . import __version__, control, devcontainer, engine, relay, window
 from .endpoint import Endpoint
 from .github import grant_options, grant_readonly, manage, manage_profiles
 from .packages import TOOLS, install
@@ -27,7 +27,12 @@ from .runtime import (
 
 
 def open_window(workspace: Workspace) -> int:
-    endpoint = Endpoint(workspace.current())
+    cid = workspace.current()
+    log = None
+    socat: tuple[str, ...] = ("/usr/bin/socat",)
+    if (workspace.state / cid / "devcontainer").exists():
+        log, socat = workspace.state / "t3.log", engine.SOCAT
+    endpoint = Endpoint(cid, socat)
     profile = workspace.state / "browser"
     profile.mkdir(mode=0o700, exist_ok=True)
     if window.window_open(profile):
@@ -39,7 +44,7 @@ def open_window(workspace: Workspace) -> int:
     window.restrict(profile)
     with window.Confined(3773, endpoint.connect) as confined:
         command = window.browser_command(browser, profile, 3773)
-        command[-1] = "--app=" + browser_url(endpoint, profile)
+        command[-1] = "--app=" + browser_url(endpoint, profile, log)
 
         # Let Confined.run reap Chrome and its process group on shell exit.
         def terminate(_signum: int, _frame: object) -> None:
@@ -79,15 +84,37 @@ def launch(
                 ],
                 start_new_session=True,
             )
-        print("T3 is ready. Run verify-sandbox here. Exit this shell to stop.")
+        shell = ["podman", "exec", "-it", cid, "bash", "--noprofile", "--norc"]
+        if workspace.devcontainer:
+            shell = workspace.devcontainer.exec("bash")
+            print("T3 is ready in the devcontainer. Exit this shell to stop.")
+        else:
+            print("T3 is ready. Run verify-sandbox here. Exit this shell to stop.")
         try:
-            return subprocess.call(
-                ["podman", "exec", "-it", cid, "bash", "--noprofile", "--norc"]
-            )
+            return subprocess.call(shell)
         finally:
             if proc is not None and proc.poll() is None:
                 proc.terminate()
                 proc.wait()
+
+
+def choose_devcontainer(project: Path, opts: argparse.Namespace) -> bool:
+    """Offer the project's devcontainer unless a flag or --yes decides."""
+    if opts.dedicated or opts.live_tools:
+        return False
+    if devcontainer.config_file(project) is None:
+        if opts.devcontainer:
+            raise ValueError(f"Missing {project / devcontainer.CONFIG}")
+        return False
+    if opts.devcontainer:
+        return True
+    if opts.yes:
+        print("Using the dedicated image. Add --devcontainer to use the project's.")
+        return False
+    return input(
+        "\n\nThis project has a devcontainer. Launch it with t3-pod hardening "
+        "instead of the dedicated image? [y/N] "
+    ).lower() in ("y", "yes")
 
 
 def mount_path(value: str) -> Path:
@@ -192,6 +219,17 @@ def main(args: Sequence[str] | None = None) -> int:
                 metavar="PATH",
                 help=f"mount a file or directory {access} at /mnt/<name> (repeatable)",
             )
+        image = parser.add_mutually_exclusive_group()
+        image.add_argument(
+            "--devcontainer",
+            action="store_true",
+            help="launch the project's .devcontainer/devcontainer.json without asking",
+        )
+        image.add_argument(
+            "--dedicated",
+            action="store_true",
+            help="use the dedicated t3-pod image without asking",
+        )
         profiles = parser.add_mutually_exclusive_group()
         profiles.add_argument(
             "--isolated",
@@ -234,6 +272,13 @@ def main(args: Sequence[str] | None = None) -> int:
             parser.error("install requires one supported package")
         if opts.live_tools and opts.command not in ("shell", "start"):
             parser.error("--live-tools applies at launch only")
+        if (opts.devcontainer or opts.dedicated) and opts.command not in (
+            "shell",
+            "start",
+        ):
+            parser.error("--devcontainer and --dedicated apply at launch only")
+        if opts.devcontainer and opts.live_tools:
+            parser.error("--live-tools requires the dedicated image")
         if opts.allow and opts.command not in ("shell", "start"):
             parser.error("--allow applies only when starting a workspace")
     os.umask(0o077)
@@ -295,6 +340,11 @@ def main(args: Sequence[str] | None = None) -> int:
             return 0
         if opts.command in ("tcp", "verify"):
             cid = workspace.current()
+            if (
+                opts.command == "verify"
+                and (workspace.state / cid / "devcontainer").exists()
+            ):
+                raise ValueError("verify checks the dedicated image only")
             command = "list"
             if opts.command == "tcp":
                 if opts.grant is not None:
@@ -319,7 +369,14 @@ def main(args: Sequence[str] | None = None) -> int:
                 ]
             )
         allowed = parse_allowed(opts.allow)
-        print(f"Writable project including Git metadata: {str(workspace.project)!r}")
+        if choose_devcontainer(workspace.project, opts):
+            workspace.devcontainer = devcontainer.plan(workspace)
+            workspace.devcontainer.summary()
+            workspace.devcontainer.approve(opts.yes)
+        else:
+            print(
+                f"Writable project including Git metadata: {str(workspace.project)!r}"
+            )
         print(
             "HTTPS destinations:", sorted(allowed) if allowed else "public IPv4 hosts"
         )

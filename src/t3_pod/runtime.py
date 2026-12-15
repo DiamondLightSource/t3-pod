@@ -13,12 +13,15 @@ import sys
 import tempfile
 import threading
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from . import __version__, relay
 from .control import Control, address
 from .github import GitHub
 from .proxy import Broker, Policy, destination
+
+if TYPE_CHECKING:
+    from .devcontainer import Plan
 
 ROOT = Path(__file__).resolve().parent.parent
 IMAGE_TAG = __version__.replace("+", "_")
@@ -38,10 +41,15 @@ def workspace_image(reference: str = IMAGE) -> str:
     try:
         info = json.loads(podman("image", "inspect", reference))[0]
     except subprocess.CalledProcessError as error:
-        raise ValueError(f"Cannot inspect {reference}. Run t3-pod build.") from error
+        raise ValueError(
+            f"Cannot inspect {reference}. Run t3-pod build or t3-pod pull."
+        ) from error
     labels: dict[str, str] = info.get("Labels") or {}
     if labels.get(VERSION_LABEL) != __version__:
-        raise ValueError(f"Expected workspace version {__version__}. Run t3-pod build.")
+        raise ValueError(
+            f"Expected workspace version {__version__}. "
+            "Run t3-pod build or t3-pod pull."
+        )
     return info["Id"]
 
 
@@ -282,6 +290,7 @@ class Workspace:
         key = hashlib.sha256(os.fsencode(self.project)).hexdigest()[:20]
         self.name = "t3-pod-" + key
         self.image = IMAGE
+        self.devcontainer: Plan | None = None
         self.volume = self.name + "-threads"
         self.state = STATE / key
         self.state.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -307,7 +316,7 @@ class Workspace:
         mounts: tuple[tuple[Path, bool], ...] = (),
         live_tools: bool = False,
     ):
-        if live_tools and self.image != IMAGE:
+        if live_tools and (self.image != IMAGE or self.devcontainer):
             raise ValueError("--live-tools requires the dedicated image")
         with (
             (self.state / "lock").open("w") as lock,
@@ -333,8 +342,12 @@ class Workspace:
                     if live_tools
                     else contextlib.nullcontext()
                 ) as tools,
-                self.container(
-                    bridge, allowed, profile, env_file, mounts, tools
+                (
+                    self.devcontainer.container(self, bridge, profile, env_file, mounts)
+                    if self.devcontainer
+                    else self.container(
+                        bridge, allowed, profile, env_file, mounts, tools
+                    )
                 ) as cid,
                 grant_directory(self.state / cid) as folder,
                 GitHub(bridge / "github", folder, policy) as gh,
@@ -346,6 +359,8 @@ class Workspace:
                 serving(tcp),
                 archive_proxy(folder, policy) if tools else contextlib.nullcontext(),
             ):
+                if self.devcontainer:
+                    (folder / "devcontainer").touch()
                 if tools:
                     image = podman("container", "inspect", "-f", "{{.Image}}", cid)
                     (folder / "live").write_text(f"{image}\n{tools}")

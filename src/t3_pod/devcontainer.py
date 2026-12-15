@@ -1,0 +1,516 @@
+"""Launch a project's own devcontainer with the dedicated workspace's hardening.
+
+The pinned devcontainer CLI runs ``up`` through the Podman wrapper in
+:mod:`t3_pod.engine`, so initializeCommand, the image build, features, mounts
+and lifecycle hooks behave as in VS Code. This version supports
+python-copier-template devcontainers, whose images have a uid-1000 ``ubuntu``.
+"""
+
+import contextlib
+import hashlib
+import io
+import json
+import os
+import re
+import shutil
+import signal
+import ssl
+import subprocess
+import sys
+import tarfile
+import urllib.request
+from collections.abc import Generator
+from dataclasses import dataclass, field
+from http.client import HTTPException
+from importlib.metadata import PackageNotFoundError, distribution
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, cast
+
+from . import engine
+from .runtime import (
+    IMAGE,
+    STATE,
+    Mount,
+    extra_mounts,
+    podman,
+    provider_mounts,
+    workspace_image,
+)
+
+if TYPE_CHECKING:
+    from .runtime import Workspace
+
+CLI = "0.92.0"
+SHA256 = "377d0455fd852e5b0055a27ea7e0067c9ca3dac726e0e36506cd5a69d54998fb"
+CACHE = Path.home() / ".cache/t3-pod"
+CONFIG = Path(".devcontainer/devcontainer.json")
+USER = "ubuntu"
+HOME = "/home/ubuntu"
+PATH = "/t3pod/opt/t3:/t3pod/opt/codex/bin:/t3pod/usr/local/bin"
+HOOKS = (
+    "onCreateCommand",
+    "updateContentCommand",
+    "postCreateCommand",
+    "postStartCommand",
+)
+SKILLS = "/t3pod/etc/codex/skills/verify-sandbox /t3pod/etc/codex/skills/gh-auth"
+
+
+def config_file(project: Path) -> Path | None:
+    file = project / CONFIG
+    return file if file.is_file() else None
+
+
+def archive() -> bytes:
+    """Return the pinned CLI tarball, downloading it once into the cache."""
+    path = CACHE / f"devcontainer-cli-{CLI}.tgz"
+    cached = path.is_file()
+    if cached:
+        data = path.read_bytes()
+    else:
+        url = f"https://registry.npmjs.org/@devcontainers/cli/-/cli-{CLI}.tgz"
+        print(f"Downloading devcontainer CLI {CLI} from npm", flush=True)
+        rhel = Path("/etc/pki/tls/certs/ca-bundle.crt")
+        try:
+            context = ssl.create_default_context(
+                cafile=rhel
+                if rhel.is_file() and not os.getenv("SSL_CERT_FILE")
+                else None
+            )
+            with urllib.request.urlopen(url, timeout=60, context=context) as response:
+                data = response.read(8 << 20)
+        except (OSError, HTTPException, ValueError) as error:
+            raise ValueError(
+                f"Cannot download devcontainer CLI {CLI}: {error}"
+            ) from None
+    if hashlib.sha256(data).hexdigest() != SHA256:
+        raise ValueError(f"Invalid devcontainer CLI checksum. Remove {path}")
+    if not cached:
+        CACHE.mkdir(mode=0o700, parents=True, exist_ok=True)
+        temp = path.with_suffix(".part")
+        temp.write_bytes(data)
+        temp.replace(path)
+    return data
+
+
+def cli(folder: Path) -> list[str]:
+    try:
+        node = distribution("nodejs-wheel-binaries").locate_file(
+            "nodejs_wheel/bin/node"
+        )
+    except PackageNotFoundError:
+        raise ValueError(
+            "Devcontainers need the installed t3-pod package with its Node "
+            "dependency. Install it with uv tool install."
+        ) from None
+    bundle = folder / "devcontainer.js"
+    with tarfile.open(fileobj=io.BytesIO(archive())) as tar:
+        script = tar.extractfile("package/dist/spec-node/devContainersSpecCLI.js")
+        if script is None:
+            raise ValueError("Missing devcontainer CLI bundle")
+        bundle.write_bytes(script.read())
+    return [str(node), str(bundle)]
+
+
+def parse_mount(value: Any) -> Mount:
+    """Accept bind and named volume mounts: (source, target, writable)."""
+    if isinstance(value, str):
+        items = [part.partition("=")[::2] for part in value.split(",")]
+    elif isinstance(value, dict):
+        items = list(cast(dict[str, Any], value).items())
+    else:
+        raise ValueError("Invalid devcontainer mount")
+    aliases = {"src": "source", "dst": "target", "destination": "target"}
+    aliases["ro"] = "readonly"
+    fields: dict[str, Any] = {}
+    for key, val in items:
+        fields[aliases.get(key, key)] = val
+    fields.pop("consistency", None)
+    kind = fields.pop("type", None)
+    readonly = fields.pop("readonly", False) in ("", "true", True)
+    source, target = fields.pop("source", ""), fields.pop("target", "")
+    if fields or not isinstance(source, str) or not isinstance(target, str):
+        raise ValueError(f"Unsupported devcontainer mount: {value!r}")
+    if not target.startswith("/") or any(c in source + target for c in ',"\n'):
+        raise ValueError(f"Unsupported devcontainer mount: {value!r}")
+    if kind == "bind" and source.startswith("/"):
+        return (Path(source).resolve(), target, not readonly)
+    if kind == "volume" and re.fullmatch(r"\w[\w.-]*", source):
+        return (Path(source), target, not readonly)
+    raise ValueError(f"Use bind or named volume mounts, not {value!r}")
+
+
+def mount_string(kind: str, source: str, target: str, writable: bool) -> str:
+    return f"type={kind},source={source},target={target}" + (
+        "" if writable else ",readonly"
+    )
+
+
+def protected() -> list[Path]:
+    """Host code and state that no writable mount may contain."""
+    paths = [
+        Path(__file__).parent,
+        Path(sys.prefix),
+        Path(sys.base_prefix),
+        Path(sys.executable),
+        STATE,
+        Path.home() / ".config/t3-pod",
+    ]
+    return [p.resolve() for p in paths]
+
+
+@dataclass
+class Plan:
+    """A project's resolved devcontainer configuration and its approval."""
+
+    project: Path
+    name: str
+    state: Path
+    config: dict[str, Any]
+    workspace: Mount
+    folder_in_pod: str
+    binds: list[Mount] = field(default_factory=list[Mount])
+    volumes: list[tuple[str, str, str]] = field(
+        default_factory=list[tuple[str, str, str]]
+    )
+    dropped: list[str] = field(default_factory=list[str])
+    folder: Path = Path()
+    command: list[str] = field(default_factory=list[str])
+
+    @property
+    def file(self) -> Path:
+        return self.project / CONFIG
+
+    @property
+    def label(self) -> str:
+        return f"{engine.LABEL}={self.name}"
+
+    def args(self) -> list[str]:
+        return [
+            "--docker-path",
+            str(self.folder / "podman"),
+            "--workspace-folder",
+            str(self.project),
+            "--config",
+            str(self.file),
+            "--override-config",
+            str(self.folder / "override.json"),
+            "--id-label",
+            self.label,
+            "--mount-workspace-git-root",
+            "false",
+        ]
+
+    def exec(self, *command: str) -> list[str]:
+        """Run a command with the hooks' environment and the tools on PATH."""
+        return [
+            *self.command,
+            "exec",
+            *self.args(),
+            "sh",
+            "-c",
+            f'export PATH={PATH}:"$PATH"; exec "$@"',
+            "sh",
+            *command,
+        ]
+
+    def dockerfile(self) -> Path | None:
+        build: dict[str, Any] = self.config.get("build") or {}
+        name = build.get("dockerfile") or self.config.get("dockerFile")
+        return (self.file.parent / str(name)).resolve() if name else None
+
+    def fingerprint(self) -> str:
+        """Cover the resolved configuration and the files the host build reads."""
+        digest = hashlib.sha256(json.dumps(self.config, sort_keys=True).encode())
+        files = sorted(p for p in self.file.parent.rglob("*") if p.is_file())
+        if dockerfile := self.dockerfile():
+            files.append(dockerfile)
+        for path in files:
+            digest.update(str(path).encode() + b"\0" + path.read_bytes())
+        return digest.hexdigest()
+
+    def summary(self) -> None:
+        source, target, _ = self.workspace
+        print(f"Project devcontainer: {str(self.file)!r}")
+        note = "" if source == self.project else " (includes every sibling folder)"
+        print(f"Writable workspace {str(source)!r} -> {target!r}{note}")
+        for source, target, writable in self.binds:
+            access = "read/write" if writable else "read-only"
+            print(f"Project mount {str(source)!r} -> {target!r} ({access})")
+        for original, renamed, target in self.volumes:
+            print(f"Volume {original!r} -> {target!r} uses t3-pod-only {renamed!r}")
+        if self.dropped:
+            print(
+                "Dropped runArgs:",
+                " ".join(self.dropped),
+                "(no host network or devices: X11 and EPICS CA do not work)",
+            )
+        hooks = [h for h in HOOKS if h in self.config]
+        if hooks:
+            print("Lifecycle hooks run in the pod:", ", ".join(hooks))
+
+    def approve(self, yes: bool) -> None:
+        """Ask before host-side code runs, again whenever its inputs change."""
+        record = self.state / "devcontainer-approval"
+        digest = self.fingerprint()
+        previous = record.read_text() if record.exists() else ""
+        if previous == digest:
+            return
+        status = "Changed" if previous else "New"
+        print(f"{status} devcontainer. These run ON THIS HOST with network access:")
+        if "initializeCommand" in self.config:
+            command = self.config["initializeCommand"]
+            print(f"  initializeCommand: {json.dumps(command)}")
+        if dockerfile := self.dockerfile():
+            print(f"  Podman build of {str(dockerfile)!r} and its build context")
+        features: dict[str, Any] = self.config.get("features") or {}
+        for feature in features:
+            print(f"  Feature {feature}")
+        if not yes and input(
+            "Approve this devcontainer's host commands and build? [y/N] "
+        ).lower() not in ("y", "yes"):
+            raise ValueError("Devcontainer not approved")
+        record.write_text(digest)
+
+    def override(self, run: list[str]) -> dict[str, Any]:
+        config = dict(self.config)
+        config.pop("configFilePath", None)
+        source, target, _ = self.workspace
+        config["workspaceMount"] = mount_string("bind", str(source), target, True)
+        config["workspaceFolder"] = self.folder_in_pod
+        renamed = {target: name for _, name, target in self.volumes}
+        config["mounts"] = [
+            mount_string("bind", str(s), t, w) for s, t, w in self.binds
+        ] + [mount_string("volume", n, t, True) for t, n in renamed.items()]
+        config["runArgs"] = run
+        config["containerUser"] = config["remoteUser"] = USER
+        config["updateRemoteUserUID"] = False
+        return config
+
+    def up(self) -> str:
+        """Run devcontainer up with live progress. Return the container ID."""
+        result = subprocess.run(
+            [
+                *self.command,
+                "up",
+                *self.args(),
+                "--skip-post-attach",
+                "--buildkit",
+                "never",
+                "--update-remote-user-uid-default",
+                "never",
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        refusal = self.folder / "refusal"
+        if refusal.exists():
+            raise ValueError(refusal.read_text())
+        outcome: dict[str, str] = {}
+        with contextlib.suppress(IndexError, ValueError):
+            outcome = json.loads(result.stdout.strip().splitlines()[-1])
+        checked = self.folder / "checked"
+        if (
+            result.returncode
+            or outcome.get("outcome") != "success"
+            or not checked.exists()
+            or outcome.get("containerId") != checked.read_text()
+        ):
+            message = outcome.get("message") or "see the output above"
+            raise ValueError(f"Devcontainer failed: {message}")
+        return outcome["containerId"]
+
+    def remove(self) -> None:
+        ids = podman("ps", "-aq", "--no-trunc", "--filter", f"label={self.label}")
+        if ids:
+            podman("rm", "--ignore", "-f", "-t", "5", *ids.split())
+
+    @contextlib.contextmanager
+    def container(
+        self,
+        workspace: "Workspace",
+        bridge: Path,
+        profile: Path | None,
+        env_file: Path | None,
+        mounts: tuple[tuple[Path, bool], ...],
+    ) -> Generator[str]:
+        image = workspace_image(IMAGE)
+        binds = extra_mounts(mounts, self.workspace[0], profile, env_file)
+        for source, target, writable in provider_mounts(
+            profile, self.workspace[0], env_file
+        ):
+            name = target.rsplit("/", 1)[1]
+            binds.append((source, f"{HOME}/{name}", writable))
+        # Rootless crun cannot stat files below the 0700 state directory on NFS.
+        policy = bridge / "policy.json"
+        settings = json.loads((Path(__file__).parent / "image/policy.json").read_text())
+        instances = settings["limits"]["providers"]["instances"]
+        instances["claudeAgent"]["binaryPath"] = "/t3pod/usr/local/bin/claude"
+        instances["codex"]["binaryPath"] = "/t3pod/opt/codex/bin/codex"
+        policy.write_text(json.dumps(settings))
+        volume = workspace.name + "-devcontainer-threads"
+        run = [
+            f"--name={self.name}",
+            "--network=none",
+            "--cap-drop=all",
+            "--security-opt=no-new-privileges",
+            "--security-opt=label=disable",
+            "--ipc=private",
+            "--http-proxy=false",
+            "--pull=never",
+            "--userns=keep-id:uid=1000,gid=1000",
+            "--user=1000:1000",
+            "--read-only",
+            f"--tmpfs={HOME}:rw,mode=700,U",
+            "--tmpfs=/var/devcontainer:rw,mode=755,U",
+            f"--mount=type=image,src={image},dst=/t3pod",
+            f"--mount=type=bind,src={bridge},dst=/egress,ro,bind-nonrecursive",
+            f"--mount=type=bind,src={policy},dst=/etc/t3code/policy.json,ro",
+            f"--mount=type=volume,src={volume},dst={HOME}/.t3",
+            "-e",
+            "HTTPS_PROXY=http://127.0.0.1:8181",
+            "-e",
+            "https_proxy=http://127.0.0.1:8181",
+        ]
+        for source, target, writable in binds:
+            mode = "rw" if writable else "ro"
+            run.append(f"--mount=type=bind,src={source},dst={target},{mode}")
+        expected = [
+            ("/t3pod", "image", image, False),
+            ("/egress", "bind", str(bridge.resolve()), False),
+            ("/etc/t3code/policy.json", "bind", str(policy.resolve()), False),
+            (f"{HOME}/.t3", "volume", volume, True),
+            (self.workspace[1], "bind", str(self.workspace[0]), True),
+            *((t, "bind", str(s.resolve()), w) for s, t, w in self.binds),
+            *((t, "volume", n, True) for _, n, t in self.volumes),
+            *((t, "bind", str(s.resolve()), w) for s, t, w in binds),
+        ]
+        (self.folder / "expected.json").write_text(
+            json.dumps({"name": self.name, "home": HOME, "mounts": expected})
+        )
+        (self.folder / "override.json").write_text(json.dumps(self.override(run)))
+        for name in ("checked", "relays", "refusal"):
+            (self.folder / name).unlink(missing_ok=True)
+        self.remove()
+        try:
+            cid = self.up()
+            workspace.record.write_text(cid)
+            claude = (
+                ""
+                if profile
+                else f"mkdir -p ~/.claude/skills; ln -s {SKILLS} ~/.claude/skills/; "
+            )
+            start = (
+                f"mkdir -p ~/.agents/skills; ln -s {SKILLS} ~/.agents/skills/; "
+                f"{claude}exec t3 --no-browser --port 3773 "
+                "--auto-bootstrap-project-from-cwd"
+            )
+            with (workspace.state / "t3.log").open("wb") as log:
+                t3 = subprocess.Popen(
+                    self.exec("sh", "-c", start),
+                    stdin=subprocess.DEVNULL,
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                )
+            try:
+                podman(
+                    "exec",
+                    cid,
+                    *engine.LOADER,
+                    "/t3pod/usr/bin/curl",
+                    "-fs",
+                    "--retry",
+                    "30",
+                    "--retry-connrefused",
+                    "--retry-delay",
+                    "1",
+                    "--max-time",
+                    "4",
+                    "-o",
+                    "/dev/null",
+                    "http://127.0.0.1:3773/",
+                )
+                yield cid
+            finally:
+                with contextlib.suppress(ProcessLookupError):
+                    os.killpg(t3.pid, signal.SIGTERM)
+                t3.wait()
+        finally:
+            self.remove()
+            workspace.record.unlink(missing_ok=True)
+
+
+def plan(workspace: "Workspace") -> Plan:
+    """Resolve the project's configuration through the pinned CLI."""
+    folder = workspace.state / "devcontainer"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(mode=0o700)
+    command = cli(folder)
+    engine.script(folder)
+    project = workspace.project
+    result = subprocess.run(
+        [
+            *command,
+            "read-configuration",
+            "--docker-path",
+            str(folder / "podman"),
+            "--workspace-folder",
+            str(project),
+            "--config",
+            str(project / CONFIG),
+            "--id-label",
+            f"{engine.LABEL}={workspace.name}",
+            "--mount-workspace-git-root",
+            "false",
+        ],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+    )
+    try:
+        data = json.loads(result.stdout)
+        config: dict[str, Any] = data["configuration"]
+        resolved: dict[str, str] = data["workspace"]
+    except (ValueError, KeyError, TypeError):
+        raise ValueError(
+            f"Cannot read {project / CONFIG}: {result.stderr.strip()[-500:]}"
+        ) from None
+    if "dockerComposeFile" in config:
+        raise ValueError("Docker Compose devcontainers are unsupported")
+    if config.get("privileged") or config.get("capAdd") or config.get("securityOpt"):
+        raise ValueError("Privileged devcontainers are unsupported")
+    workspace_mount = parse_mount(resolved["workspaceMount"])
+    if not workspace_mount[2] or not str(workspace_mount[0]).startswith("/"):
+        raise ValueError("Expected a writable workspace bind mount")
+    result_plan = Plan(
+        project,
+        workspace.name,
+        workspace.state,
+        config,
+        workspace_mount,
+        resolved["workspaceFolder"],
+        folder=folder,
+        command=command,
+    )
+    declared: list[Any] = config.get("mounts") or []
+    for value in declared:
+        source, target, writable = parse_mount(value)
+        if source.is_absolute():
+            result_plan.binds.append((source, target, writable))
+        else:
+            # Shared caches also serve unsandboxed VS Code containers.
+            renamed = f"{workspace.name}-cache-{source}"
+            result_plan.volumes.append((str(source), renamed, target))
+    dropped: list[Any] = config.get("runArgs") or []
+    result_plan.dropped = [str(a) for a in dropped]
+    guarded = protected()
+    for source, _, writable in [workspace_mount, *result_plan.binds]:
+        if writable and any(p.is_relative_to(source) for p in guarded):
+            raise ValueError(
+                f"Writable devcontainer mount {str(source)!r} contains the t3-pod "
+                "installation, its configuration or state. Move the project or "
+                "install t3-pod elsewhere."
+            )
+    return result_plan

@@ -1,0 +1,479 @@
+import hashlib
+import io
+import json
+import subprocess
+from pathlib import Path
+from typing import Any
+from unittest.mock import MagicMock, call, patch
+
+import pytest
+
+from t3_pod import cli, devcontainer, engine, runtime
+from t3_pod.runtime import Workspace
+
+NAME = "t3-pod-0123"
+HOME = devcontainer.HOME
+
+
+def expected() -> dict[str, Any]:
+    return {
+        "name": NAME,
+        "home": HOME,
+        "mounts": [
+            ["/t3pod", "image", "imageid", False],
+            ["/egress", "bind", "/bridge", False],
+            ["/workspaces", "bind", "/work", True],
+            ["/cache", "volume", "t3-pod-0123-cache-shared", True],
+        ],
+    }
+
+
+def inspection() -> dict[str, Any]:
+    return {
+        "Id": "c" * 64,
+        "Name": NAME,
+        "Config": {
+            "User": "1000:1000",
+            "Labels": {engine.LABEL: NAME, "devcontainer.metadata": "[]"},
+        },
+        "EffectiveCaps": None,
+        "BoundingCaps": None,
+        "HostConfig": {
+            "NetworkMode": "none",
+            "ReadonlyRootfs": True,
+            "PidMode": "private",
+            "IpcMode": "private",
+            "Privileged": False,
+            "Devices": [],
+            "CapAdd": [],
+            "SecurityOpt": ["no-new-privileges", "label=disable,label=disable"],
+            "IDMappings": {
+                "UidMap": ["0:1:1000", "1000:0:1", "1001:1001:64536"],
+                "GidMap": ["0:1:1000", "1000:0:1", "1001:1001:64536"],
+            },
+            "Tmpfs": {HOME: "rw", "/var/devcontainer": "rw"},
+        },
+        "Mounts": [
+            {
+                "Destination": "/t3pod",
+                "Type": "image",
+                "Source": "imageid",
+                "RW": False,
+            },
+            {
+                "Destination": "/egress",
+                "Type": "bind",
+                "Source": "/bridge",
+                "RW": False,
+            },
+            {
+                "Destination": "/workspaces",
+                "Type": "bind",
+                "Source": "/work",
+                "RW": True,
+            },
+            {
+                "Destination": "/cache",
+                "Type": "volume",
+                "Name": "t3-pod-0123-cache-shared",
+                "RW": True,
+            },
+        ],
+    }
+
+
+def test_check_accepts_hardened_container():
+    engine.check(inspection(), expected())
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("NetworkMode", "host"),
+        ("Privileged", True),
+        ("SecurityOpt", ["label=disable"]),
+        ("SecurityOpt", ["no-new-privileges", "seccomp=unconfined"]),
+        ("CapAdd", ["CAP_NET_RAW"]),
+        ("Devices", [{"PathOnHost": "/dev/net/tun"}]),
+        ("ReadonlyRootfs", False),
+        ("IpcMode", "host"),
+        ("IDMappings", {"UidMap": ["0:1000:1"], "GidMap": ["0:1000:1"]}),
+        ("Tmpfs", {HOME: "rw"}),
+    ],
+)
+def test_check_rejects_weakened_host_config(key: str, value: object):
+    info = inspection()
+    info["HostConfig"][key] = value
+    with pytest.raises(ValueError, match="Unsafe"):
+        engine.check(info, expected())
+
+
+def test_check_rejects_root_and_foreign_containers():
+    for change in ("user", "name", "label"):
+        info = inspection()
+        if change == "user":
+            info["Config"]["User"] = "0"
+        elif change == "name":
+            info["Name"] = "other"
+        else:
+            del info["Config"]["Labels"][engine.LABEL]
+        with pytest.raises(ValueError, match="Unsafe"):
+            engine.check(info, expected())
+
+
+def test_check_rejects_unexpected_mounts():
+    info = inspection()
+    info["Mounts"].append(
+        {"Destination": "/host", "Type": "bind", "Source": "/", "RW": True}
+    )
+    with pytest.raises(ValueError, match="/host"):
+        engine.check(info, expected())
+    info = inspection()
+    info["Mounts"][1]["RW"] = True
+    with pytest.raises(ValueError, match="mounts"):
+        engine.check(info, expected())
+
+
+@pytest.fixture
+def folder(tmp_path: Path) -> Path:
+    (tmp_path / "expected.json").write_text(json.dumps(expected()))
+    return tmp_path
+
+
+def test_run_is_created_validated_then_started(folder: Path):
+    cid = "c" * 64
+    with patch.object(
+        engine, "podman", side_effect=[cid, json.dumps([inspection()])]
+    ) as run:
+        args = engine.guarded(folder, [*engine.RUN, "--name", NAME, "image", "cmd"])
+    assert run.call_args_list == [
+        call("create", "--name", NAME, "image", "cmd"),
+        call("container", "inspect", cid),
+    ]
+    assert args == ["start", "--attach", "--sig-proxy=false", cid]
+    assert (folder / "checked").read_text() == cid
+
+
+def test_invalid_container_is_never_started(folder: Path):
+    info = inspection()
+    info["HostConfig"]["NetworkMode"] = "host"
+    with (
+        patch.object(engine, "podman", side_effect=["c" * 64, json.dumps([info])]),
+        pytest.raises(ValueError),
+    ):
+        engine.guarded(folder, [*engine.RUN, "image"])
+    assert not (folder / "checked").exists()
+
+
+def test_restart_path_is_validated(folder: Path):
+    info = inspection()
+    info["HostConfig"]["Privileged"] = True
+    with (
+        patch.object(engine, "podman", return_value=json.dumps([info])),
+        pytest.raises(ValueError),
+    ):
+        engine.guarded(folder, ["start", "abc"])
+
+
+def test_first_exec_starts_relays_once(folder: Path):
+    cid = "c" * 64
+    with pytest.raises(ValueError, match="unvalidated"):
+        engine.guarded(folder, ["exec", "-i", cid, "/bin/sh"])
+    (folder / "checked").write_text(cid)
+    with pytest.raises(ValueError, match="unvalidated"):
+        engine.guarded(folder, ["exec", "-i", "d" * 64, "/bin/sh"])
+    with patch.object(engine, "podman", return_value="") as run:
+        args = ["exec", "-i", "-u", "ubuntu", cid, "/bin/sh"]
+        assert engine.guarded(folder, args) == args
+        assert engine.guarded(folder, args) == args
+    proxy, github, markers = run.call_args_list
+    assert proxy.args[:4] == ("exec", "-d", cid, *engine.LOADER[:1])
+    assert proxy.args[-1] == "UNIX-CONNECT:/egress/proxy"
+    assert github.args[-1] == "UNIX-CONNECT:/egress/github"
+    assert markers == call("exec", cid, "touch", *engine.MARKERS)
+
+
+@pytest.mark.parametrize(
+    "args", [["rm", "-f", "x"], ["cp", "a", "b"], ["run", "image"], ["system", "reset"]]
+)
+def test_unexpected_calls_refused(folder: Path, args: list[str]):
+    with pytest.raises(ValueError, match="Unexpected"):
+        engine.guarded(folder, args)
+
+
+def test_wrapper_script_is_executable_outside_tmp(tmp_path: Path):
+    path = engine.script(tmp_path)
+    assert path.parent == tmp_path and path.stat().st_mode & 0o700 == 0o700
+    text = path.read_text()
+    assert text.startswith("#!/bin/sh\nexec ") and str(tmp_path) in text
+    root = str(Path(engine.__file__).resolve().parent.parent)
+    assert root in text and "/tmp/" not in text.replace(str(tmp_path), "")
+
+
+def test_wrapper_refusal_is_recorded(folder: Path, capsys: pytest.CaptureFixture[str]):
+    with pytest.raises(SystemExit):
+        engine.main([str(folder), "rm", "x"])
+    assert "Unexpected" in (folder / "refusal").read_text()
+    assert "t3-pod: Unexpected" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("value", "result"),
+    [
+        (
+            "source=/a/b/..,target=/workspaces,type=bind",
+            (Path("/a"), "/workspaces", True),
+        ),
+        (
+            {"source": "/x", "target": "/y", "type": "bind", "readonly": True},
+            (Path("/x"), "/y", False),
+        ),
+        ("type=bind,src=/x,dst=/y,ro", (Path("/x"), "/y", False)),
+        (
+            {"source": "cache", "target": "/cache", "type": "volume"},
+            (Path("cache"), "/cache", True),
+        ),
+    ],
+)
+def test_parse_mount(value: object, result: runtime.Mount):
+    assert devcontainer.parse_mount(value) == result
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "type=tmpfs,target=/x",
+        "type=bind,source=relative,target=/x",
+        "type=volume,source=/abs,target=/x",
+        "type=bind,source=/x,target=/y,bind-propagation=shared",
+        "type=bind,source=/x,target=relative",
+        42,
+    ],
+)
+def test_parse_mount_rejects(value: object):
+    with pytest.raises(ValueError):
+        devcontainer.parse_mount(value)
+
+
+@pytest.fixture
+def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setattr(runtime, "STATE", tmp_path / "state")
+    monkeypatch.setattr(devcontainer, "STATE", tmp_path / "state")
+    folder = tmp_path / "work" / "ibek"
+    (folder / ".devcontainer").mkdir(parents=True)
+    (folder / ".devcontainer/devcontainer.json").write_text("{}")
+    (folder / "Dockerfile").write_text("FROM base AS developer\n")
+    return folder
+
+
+def configuration(project: Path) -> dict[str, Any]:
+    return {
+        "configuration": {
+            "build": {"dockerfile": "../Dockerfile", "target": "developer"},
+            "initializeCommand": "mkdir -p /home/user/.config/terminal-config",
+            "runArgs": ["--net=host", "--device=/dev/net/tun"],
+            "mounts": [
+                {
+                    "source": str(project.parent / "config"),
+                    "target": "/user-terminal-config",
+                    "type": "bind",
+                },
+                {"source": "shared", "target": "/cache", "type": "volume"},
+            ],
+            "postCreateCommand": "uv sync",
+            "configFilePath": {"path": "x"},
+        },
+        "workspace": {
+            "workspaceFolder": "/workspaces/ibek",
+            "workspaceMount": f"source={project}/..,target=/workspaces,type=bind",
+        },
+    }
+
+
+def make_plan(project: Path, data: dict[str, Any] | None = None):
+    workspace = Workspace(project)
+    output = json.dumps(data or configuration(project))
+    result = subprocess.CompletedProcess([], 0, output, "")
+    with (
+        patch.object(devcontainer, "cli", return_value=["node", "cli.js"]),
+        patch.object(subprocess, "run", return_value=result) as run,
+    ):
+        plan = devcontainer.plan(workspace)
+    args = run.call_args.args[0]
+    assert args[:3] == ["node", "cli.js", "read-configuration"]
+    assert f"{engine.LABEL}={workspace.name}" in args
+    return workspace, plan
+
+
+def test_plan_renames_volumes_and_drops_run_args(project: Path):
+    workspace, plan = make_plan(project)
+    assert plan.workspace == (project.parent, "/workspaces", True)
+    assert plan.dropped == ["--net=host", "--device=/dev/net/tun"]
+    renamed = f"{workspace.name}-cache-shared"
+    assert plan.volumes == [("shared", renamed, "/cache")]
+    assert (plan.folder / "podman").stat().st_mode & 0o100
+    override = plan.override(["--network=none"])
+    assert override["runArgs"] == ["--network=none"]
+    assert override["remoteUser"] == override["containerUser"] == "ubuntu"
+    assert override["updateRemoteUserUID"] is False
+    assert "configFilePath" not in override
+    assert override["mounts"] == [
+        f"type=bind,source={project.parent / 'config'},target=/user-terminal-config",
+        f"type=volume,source={renamed},target=/cache",
+    ]
+    assert override["workspaceMount"] == (
+        f"type=bind,source={project.parent},target=/workspaces"
+    )
+
+
+def test_summary_lists_parent_mount_and_dropped_args(
+    project: Path, capsys: pytest.CaptureFixture[str]
+):
+    _, plan = make_plan(project)
+    plan.summary()
+    out = capsys.readouterr().out
+    assert f"Writable workspace {str(project.parent)!r}" in out
+    assert "every sibling folder" in out
+    assert "Dropped runArgs: --net=host --device=/dev/net/tun" in out
+    assert "EPICS CA" in out
+    assert "postCreateCommand" in out
+
+
+def test_writable_parent_must_exclude_launcher(project: Path):
+    data = configuration(project)
+    data["workspace"]["workspaceMount"] = (
+        f"source={project.parent},target=/workspaces,type=bind"
+    )
+    with (
+        patch.object(devcontainer, "protected", return_value=[project.parent / "t3"]),
+        pytest.raises(ValueError, match="contains the t3-pod"),
+    ):
+        make_plan(project, data)
+
+
+@pytest.mark.parametrize(
+    "setting",
+    [{"privileged": True}, {"capAdd": ["SYS_ADMIN"]}, {"dockerComposeFile": "x"}],
+)
+def test_unsupported_settings(project: Path, setting: dict[str, Any]):
+    data = configuration(project)
+    data["configuration"].update(setting)
+    with pytest.raises(ValueError, match="unsupported"):
+        make_plan(project, data)
+
+
+def test_approval_is_remembered_until_inputs_change(
+    project: Path, capsys: pytest.CaptureFixture[str]
+):
+    _, plan = make_plan(project)
+    with patch("builtins.input", return_value="n") as ask:
+        with pytest.raises(ValueError, match="not approved"):
+            plan.approve(False)
+        out = capsys.readouterr().out
+        assert "ON THIS HOST" in out and "initializeCommand" in out
+        assert str(project / "Dockerfile") in out
+        ask.return_value = "y"
+        plan.approve(False)
+        plan.approve(False)
+        assert ask.call_count == 2
+        (project / "Dockerfile").write_text("FROM other\n")
+        plan.approve(False)
+        assert ask.call_count == 3
+        assert "Changed devcontainer" in capsys.readouterr().out
+        (project / ".devcontainer/devcontainer-lock.json").write_text("{}")
+        with pytest.raises(ValueError):
+            ask.return_value = ""
+            plan.approve(False)
+
+
+def test_yes_approves_without_prompt(project: Path):
+    _, plan = make_plan(project)
+    with patch("builtins.input") as ask:
+        plan.approve(True)
+        plan.approve(False)
+    ask.assert_not_called()
+
+
+def test_cli_archive_is_verified(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(devcontainer, "CACHE", tmp_path)
+    response = MagicMock()
+    response.__enter__.return_value.read.return_value = b"tampered"
+    with (
+        patch("urllib.request.urlopen", return_value=response),
+        pytest.raises(ValueError, match="checksum"),
+    ):
+        devcontainer.archive()
+    assert not list(tmp_path.iterdir())
+    monkeypatch.setattr(devcontainer, "SHA256", hashlib.sha256(b"good").hexdigest())
+    response.__enter__.return_value.read.return_value = b"good"
+    with patch("urllib.request.urlopen", return_value=response) as fetch:
+        assert devcontainer.archive() == b"good"
+        assert devcontainer.archive() == b"good"
+    fetch.assert_called_once()
+
+
+def test_cli_extracts_bundle(tmp_path: Path):
+    import tarfile
+
+    data = io.BytesIO()
+    with tarfile.open(fileobj=data, mode="w:gz") as tar:
+        info = tarfile.TarInfo("package/dist/spec-node/devContainersSpecCLI.js")
+        info.size = 2
+        tar.addfile(info, io.BytesIO(b"js"))
+    with patch.object(devcontainer, "archive", return_value=data.getvalue()):
+        node, bundle = devcontainer.cli(tmp_path)
+    assert Path(node).name == "node" and Path(bundle).read_text() == "js"
+
+
+def options(**values: Any) -> Any:
+    defaults = {"dedicated": False, "devcontainer": False, "yes": False}
+    defaults["live_tools"] = False
+    return type("Options", (), {**defaults, **values})()
+
+
+def test_offer_devcontainer(project: Path, capsys: pytest.CaptureFixture[str]):
+    with patch("builtins.input", return_value="y") as ask:
+        assert cli.choose_devcontainer(project, options())
+    prompt = ask.call_args.args[0]
+    assert prompt.startswith("\n\n") and prompt.endswith("[y/N] ")
+    with patch("builtins.input", return_value="n"):
+        assert not cli.choose_devcontainer(project, options())
+    with patch("builtins.input") as ask:
+        assert cli.choose_devcontainer(project, options(devcontainer=True))
+        assert not cli.choose_devcontainer(project, options(dedicated=True))
+        assert not cli.choose_devcontainer(project, options(yes=True))
+        assert not cli.choose_devcontainer(project.parent, options())
+    ask.assert_not_called()
+    assert "--devcontainer" in capsys.readouterr().out
+    with pytest.raises(ValueError, match="Missing"):
+        cli.choose_devcontainer(project.parent, options(devcontainer=True))
+
+
+def test_devcontainer_flags_apply_at_launch_only():
+    for args in (["build", "--devcontainer"], ["--devcontainer", "--live-tools"]):
+        with pytest.raises(SystemExit):
+            cli.main(args)
+    with pytest.raises(SystemExit):
+        cli.main(["--devcontainer", "--dedicated"])
+
+
+def test_exec_replays_environment_with_tools_on_path(project: Path):
+    _, plan = make_plan(project)
+    command = plan.exec("bash")
+    assert command[:3] == ["node", "cli.js", "exec"]
+    assert command[command.index("--id-label") + 1] == plan.label
+    assert command[-1] == "bash"
+    assert devcontainer.PATH in command[-3]
+
+
+def test_pairing_reads_devcontainer_log(tmp_path: Path):
+    from t3_pod.pairing import browser_url
+
+    log = tmp_path / "t3.log"
+    log.write_bytes(b"pairingUrl: http://127.0.0.1:3773/pair#token=abc_1\n")
+    endpoint = MagicMock(cid="c" * 64)
+    endpoint.changed.return_value = False
+    with patch.object(subprocess, "check_output") as logs:
+        url = browser_url(endpoint, tmp_path, log)
+    logs.assert_not_called()
+    assert url == "http://127.0.0.1:3773/pair#token=abc_1"
