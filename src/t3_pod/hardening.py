@@ -38,6 +38,8 @@ BASE = (
     "HTTPS_PROXY=http://127.0.0.1:8181",
     "-e",
     "https_proxy=http://127.0.0.1:8181",
+    "-e",
+    "NODE_USE_ENV_PROXY=1",
     # Claude Code sends plain http:// requests through HTTPS_PROXY too. Without
     # these, T3's own MCP server on loopback gets the broker's 403.
     "-e",

@@ -42,7 +42,10 @@ def test_parse_addresses(value: str, text: str, ports: tuple[int, ...]):
         "",
         ":22",
         "localhost",
-        "127.0.0.1:80",
+        "127.0.0.1",
+        "127.0.0.1/32:80",
+        "127.0.0.1:80,81",
+        "127.0.0.2:80",
         "127.1:80",
         "0.0.0.0",
         "0.0.0.0/0",
@@ -417,7 +420,7 @@ def test_invalid_grant_state():
         for bad in (
             "grant 192.0.2.1:22",
             "clear 192.0.2.1:22",
-            "grant 127.0.0.1:80",
+            "grant 127.0.0.1:2375",
             "revoke 192.0.2.1",
             "revoke 192.0.2.1:23",
             "grant 192.0.2.1:22 ",
@@ -612,7 +615,25 @@ def test_launch_summary(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
         assert "TCP to pmac-01:22,23 (10.1.2.3), connected from this host\n" in out
         assert "TCP to 10.2.0.0/16 on all ports, connected from this host\n" in out
         assert cli.main([*args, "--allow-ip", "127.0.0.1"]) == 1
-        assert "private addresses" in capsys.readouterr().err
+        assert "one non-reserved port" in capsys.readouterr().err
+        assert (
+            cli.main(
+                [
+                    *args,
+                    "--allow-ip",
+                    "127.0.0.1:11434",
+                    "--forward",
+                    "8000",
+                    "--allow",
+                    "example.org:8443",
+                ]
+            )
+            == 0
+        )
+        out = capsys.readouterr().out
+        assert "TCP to 127.0.0.1:11434" in out
+        assert "example.org:8443" in out
+        assert "Pod 127.0.0.1:8000 available to all host users on 127.0.0.1:8000" in out
         assert cli.main(args) == 0
         assert launch.call_args.args[1].tcp == ()
 
@@ -677,3 +698,160 @@ def test_confined_relays_each_port():
                     with conn:
                         conn.sendall(b"hi")
                         assert client.recv(2) == b"hi"
+
+
+@pytest.mark.parametrize(
+    "value", ["0", "-1", "65536", "80:", ":80", "80:080", "80:1:2", "80\n", "80,fork"]
+)
+def test_invalid_mapping(value: str):
+    with pytest.raises(ValueError):
+        relay.mapping(value)
+
+
+@pytest.mark.parametrize("port", [2375, 2376, 3773, 8181, 8182])
+def test_reserved_loopback(port: int):
+    with pytest.raises(ValueError):
+        relay.parse(f"127.0.0.1:{port}")
+    for value in (str(port), f"8000:{port}", f"{port}:8000"):
+        with pytest.raises(ValueError):
+            relay.mapping(value)
+
+
+def test_publish_loopback(capsys: pytest.CaptureFixture[str]):
+    upstream, peer = socket.socketpair()
+    with (
+        upstream,
+        peer,
+        namespace() as (identity, _, configure, _),
+        patch.object(cli, "podman", return_value="true"),
+        patch.object(cli, "Workspace") as workspace,
+        session() as (folder, control),
+    ):
+        workspace.return_value.state = folder.parent
+        workspace.return_value.current.return_value = folder.name
+        identity.return_value.connect.return_value = upstream
+        with loopback(0) as occupied:
+            address = occupied.getsockname()
+            value = f"8000:{address[1]}"
+            assert cli.main(["forward", value]) == 1
+            assert not control.forwards
+        assert cli.main(["forward", value]) == 0
+        assert cli.main(["forward"]) == 0
+        assert capsys.readouterr().out == f"Forwards: {value}\n" * 2
+        assert control.forwards[8000, address[1]].server_address == address
+        with socket.create_connection(address, timeout=3) as client:
+            peer.settimeout(3)
+            client.sendall(b"ping")
+            assert peer.recv(4) == b"ping"
+            identity.return_value.connect.assert_called_once_with(8000)
+            peer.sendall(b"pong")
+            assert client.recv(4) == b"pong"
+            assert cli.main(["forward", "--revoke", value]) == 0
+            assert client.recv(1) == peer.recv(1) == b""
+        assert not control.forwards
+        configure.assert_not_called()
+        with socket.create_server(address):
+            pass
+
+
+def test_reverse_loopback():
+    # Separate loopback addresses stand in for separate namespaces.
+    def pod_listener(pid: int, port: int):
+        return socket.create_server(("127.0.0.2", port))
+
+    with (
+        loopback(0) as host,
+        namespace() as (_, _, configure, hosts),
+        patch.object(
+            relay,
+            "listen",
+            side_effect=pod_listener,
+        ) as listen,
+        session() as (folder, control),
+    ):
+        host.settimeout(3)
+        port = host.getsockname()[1]
+        value = f"127.0.0.1:{port}"
+        assert relay.request(folder, f"grant {value}") == f"TCP grants: {value}"
+        listen.assert_called_once_with(4321, port)
+        assert not control.permitted(host.getsockname())
+        with pytest.raises(ValueError, match="already granted"):
+            relay.request(folder, f"forward {port}:8888")
+        with (
+            socket.create_connection(("127.0.0.2", port), timeout=3) as client,
+            host.accept()[0] as peer,
+        ):
+            peer.settimeout(3)
+            client.sendall(b"ping")
+            assert peer.recv(4) == b"ping"
+            peer.sendall(b"pong")
+            assert client.recv(4) == b"pong"
+            assert relay.request(folder, f"revoke {value}") == "TCP grants: none"
+            assert client.recv(1) == peer.recv(1) == b""
+        assert not control.reverse
+        configure.assert_not_called()
+        hosts.assert_not_called()
+
+
+def test_launch_forward_lifetime(tmp_path: Path):
+    folder = tmp_path / ("a" * 64)
+    folder.mkdir()
+    with loopback(0) as fixture:
+        address = fixture.getsockname()
+        port = str(address[1])
+    with (
+        namespace() as (identity, *_),
+        relay.control(folder, forwards=[port]) as control,
+    ):
+        assert control.apply("forward") == f"Forwards: {port}:{port}"
+        with pytest.raises(ValueError, match="already forwarded"):
+            control.apply(f"grant 127.0.0.1:{port}")
+        identity.return_value.changed.return_value = True
+        with pytest.raises(ValueError, match="lifetime"):
+            control.apply("forward")
+        assert not control.forwards
+        with socket.create_server(address):
+            pass
+
+
+def test_reverse_listener_binds_requested_loopback_only():
+    # Exercise the descriptor transfer in this test's own namespace.
+    with loopback(0) as fixture:
+        address = fixture.getsockname()
+    with (
+        patch.object(relay, "nsenter", return_value=[]),
+        relay.listen(123, address[1]) as listener,
+    ):
+        assert listener.getsockname() == address
+
+
+def test_socat_uses_inspected_container_and_requested_port():
+    from t3_pod.engine import SOCAT
+
+    with (
+        patch.object(relay.Endpoint, "state", return_value=b"started"),
+        patch.object(subprocess, "Popen") as run,
+        relay.Endpoint("a" * 64).connect(8000),
+    ):
+        assert run.call_args.args[0] == [
+            "podman",
+            "exec",
+            "-i",
+            "a" * 64,
+            *SOCAT,
+            "-",
+            "TCP:127.0.0.1:8000",
+        ]
+
+
+def test_busy_reverse_port():
+    with (
+        namespace(),
+        session() as (folder, control),
+        patch.object(
+            relay, "listen", side_effect=subprocess.CalledProcessError(1, "x")
+        ),
+        pytest.raises(ValueError, match="Cannot listen on 127.0.0.1:11434"),
+    ):
+        relay.request(folder, "grant 127.0.0.1:11434")
+    assert not control.reverse

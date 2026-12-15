@@ -6,7 +6,49 @@ motion controller or an IOC's asyn and StreamDevice ports, grant its
 address. Clients and IOC startup scripts work unchanged: they connect to the
 device's real address or name, and the host makes the connection.
 
-## Grant at launch
+## Forward a workspace server to the host
+
+From a host terminal in the project, publish a preview listening on the
+workspace's `127.0.0.1:8000`, list forwards and withdraw it:
+
+```bash
+t3-pod forward 8000:18000
+t3-pod forward
+t3-pod forward --revoke 8000:18000
+```
+
+Open `http://127.0.0.1:18000` on the host. Omit `:18000` to use port
+8000 on both sides. For a remembered launch option, use
+`--forward 8000:18000` (repeatable). Nothing is discovered automatically.
+Any local process on the host can connect. Any workspace process can take
+over the port if the server exits. Revoke the forward when finished.
+
+Use a separate browser profile for previews you don't trust. Cookies for
+`127.0.0.1` can be sent to servers on other ports, including your preview.
+Keep the client write side open while waiting for a reply. The forward's
+socat process can exit shortly after a half-close.
+
+## Grant a host service to the workspace
+
+Use the same port on both sides. For example, to reach a local model server:
+
+```bash
+t3-pod tcp --grant 127.0.0.1:11434
+t3-pod tcp --revoke 127.0.0.1:11434
+```
+
+At launch use `--allow-ip 127.0.0.1:11434`. Only the literal address with
+one explicit port per grant works. All workspace processes can use whatever
+listens there, even if the host service changes. Avoid privileged APIs,
+including container engines on custom ports.
+
+Both directions bind IPv4 loopback only. A busy listening port fails.
+Ports 2375, 2376 (container APIs), 3773 (T3), 8181 and 8182 (brokers)
+are reserved. A reverse grant cannot overlap either end of a forward.
+Revoking closes existing connections. See [saved launch options](remember-launch-options.md)
+for which changes survive a restart.
+
+## Grant a private address at launch
 
 Give `--allow-ip` once per grant. Each grant is a private IPv4 address, a
 CIDR range or a host name, optionally followed by a comma-separated list of
@@ -63,7 +105,7 @@ telnet 172.23.10.5
 
 ## How it works
 
-The workspace has loopback only and no network capabilities. For each grant
+The workspace has loopback only and no network capabilities. For each private grant
 the launcher, from outside and through Podman's own user namespace
 (`podman unshare nsenter`), adds the approved addresses to the container's
 loopback interface and an nftables redirect that sends TCP for them to one
@@ -83,14 +125,14 @@ address and port. A proxy, jump host or other forwarding service at a
 granted address could give wider access. Grant the narrowest addresses and
 ports that the work needs.
 
-Grants are for private and internal devices. Every address of a grant, or
+For private devices, the following restrictions apply. Every address of a grant, or
 that its name resolves to, must lie in a private (`10.0.0.0/8`,
 `172.16.0.0/12`, `192.168.0.0/16`), shared (`100.64.0.0/10`), IETF
 (`192.0.0.0/24`), benchmarking (`198.18.0.0/15`) or documentation range.
 Public, loopback, link-local, multicast and reserved addresses are refused;
 public hosts stay with the [HTTPS allowlist](https-policy.md).
 
-The workstation's own services stay out of reach: a single address or name
+Private grants exclude the workstation's own services: a single address or name
 that is one of the host's interface addresses is refused, and a granted range
 that contains the host still never connects to the host's own addresses,
 checked again for each connection, including addresses gained later such as

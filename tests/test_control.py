@@ -17,11 +17,11 @@ from t3_pod.runtime import grant_directory, serving
 from .test_relay import namespace
 
 
-def connect(path: Path, host: str, status: int):
+def connect(path: Path, host: str, status: int, port: int = 443):
     client = socket.socket(socket.AF_UNIX)
     client.settimeout(3)
     client.connect(str(path))
-    client.sendall(f"CONNECT {host}:443 HTTP/1.1\r\n\r\n".encode())
+    client.sendall(f"CONNECT {host}:{port} HTTP/1.1\r\n\r\n".encode())
     assert client.recv(512).split()[1] == str(status).encode()
     return client
 
@@ -150,7 +150,7 @@ def test_concurrent_withdrawal(tmp_path: Path):
     policy = proxy.Policy({"example.org"})
     started, resume = Event(), Event()
 
-    def resolve(host: str):
+    def resolve(host: str, port: int):
         started.set()
         assert resume.wait(3)
         return "127.0.0.1", 1
@@ -203,12 +203,13 @@ def test_allowlist_cannot_override_routes(tmp_path: Path):
         patch("socket.getaddrinfo") as lookup,
         patch("subprocess.check_output", return_value=b'[{"dst":"9.9.9.0/24"}]'),
     ):
-        policy.update("set", ["example.org"])
+        policy.update("set", ["example.org", "example.org:8443"])
         for ip in ("10.0.0.1", "192.168.1.1", "9.9.9.9"):
             lookup.return_value = [
                 (socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, 443))
             ]
             connect(path, "example.org", 403).close()
+            connect(path, "example.org", 403, 8443).close()
 
 
 def test_withdraw_before_registration():
@@ -339,3 +340,43 @@ def test_deny_all_requires_empty_confirmation(tmp_path: Path, reply: bytes):
         stream.__enter__.return_value = BytesIO(reply)
         with pytest.raises(ValueError):
             command(tmp_path, "set", [])
+
+
+def test_exact_port_policy(tmp_path: Path):
+    policy = proxy.Policy(None)
+    path = tmp_path / "proxy"
+    with (
+        proxy.Broker(path, policy) as broker,
+        serving(broker),
+        socket.create_server(("127.0.0.1", 0)) as fixture,
+        patch.object(proxy, "resolve", return_value=fixture.getsockname()) as dns,
+    ):
+        fixture.settimeout(3)
+        connect(path, "dev.example.org", 403, 8443).close()
+        policy.update("set", ["*.example.org", "dev.example.org"])
+        connect(path, "dev.example.org", 403, 8443).close()
+        rule = "dev.example.org:8443"
+        policy.update("set", [rule])
+        for bad in (
+            "*.example.org:8443",
+            "a.org:0",
+            "a.org:65536",
+            "a.org:0443",
+            "a.org:22",
+            "a.org:23",
+            "a.org:443:80",
+            "127.0.0.1:8443",
+        ):
+            with pytest.raises(ValueError):
+                policy.update("set", [bad])
+        connect(path, "dev.example.org", 403).close()
+        connect(path, "other.example.org", 403, 8443).close()
+        dns.assert_not_called()
+        with (
+            connect(path, "dev.example.org", 200, 8443) as client,
+            fixture.accept()[0] as peer,
+        ):
+            dns.assert_called_once_with("dev.example.org", 8443)
+            peer.settimeout(3)
+            policy.update("reset", [])
+            assert client.recv(1) == peer.recv(1) == b""

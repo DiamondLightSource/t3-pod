@@ -113,10 +113,12 @@ def test_keep_live_grants(
     unchanged: dict[str, list[str] | None] = {
         "allow": options.allow,
         "allow_ip": [],
+        "forward": [],
     }
     live: dict[str, list[str] | None] = {
         "allow": ["github.com", "pypi.org", "example.org"],
         "allow_ip": ["10.0.0.1:22"],
+        "forward": ["8000:8001"],
     }
     with (
         patch("sys.stdin.isatty", return_value=True),
@@ -135,6 +137,7 @@ def test_keep_live_grants(
     assert record["options"]["allow"] == ["example.org", "pypi.org"]
     kept = resolve_launch(flags(), space)
     assert kept.allow == ["example.org", "github.com", "pypi.org"]
+    assert kept.forward == ["8000:8001"]
     assert (kept.allow_ip, kept.gh_auth) == (["10.0.0.1:22"], ["edit"])
     # Approved when kept, so the next launch does not ask again.
     with patch("builtins.input") as ask:

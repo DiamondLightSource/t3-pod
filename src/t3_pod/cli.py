@@ -198,6 +198,9 @@ def prepare(workspace: Workspace, opts: object, yes: bool) -> Prepared | None:
     for grant in tcp:
         ports = "" if grant.ports else " on all ports"
         print(f"TCP to {grant}{ports}, connected from this host")
+    for value in options.forward:
+        pod, host = relay.mapping(value)
+        print(f"Pod 127.0.0.1:{pod} available to all host users on 127.0.0.1:{host}")
     profile = None if options.isolated else profile_path(options.config_profile)
     if profile:
         print(f"Shared writable provider credentials, settings and history: {profile}")
@@ -318,7 +321,9 @@ def supervise(
     command: list[str] | None,
     ready: Callable[[], None] | None = None,
 ) -> int:
-    with workspace.session(p.allowed, p.profile, p.env_file, p.mounts, p.tcp) as (
+    with workspace.session(
+        p.allowed, p.profile, p.env_file, p.mounts, p.tcp, tuple(p.options.forward)
+    ) as (
         cid,
         broker,
         tcp,
@@ -358,6 +363,7 @@ def supervise(
         live: dict[str, list[str] | None] = {
             "allow": None if rules is None else sorted(rules),
             "allow_ip": list(tcp.grants),
+            "forward": [f"{pod}:{host}" for pod, host in tcp.forwards.copy()],
         }
         keep(workspace, p.options, live, p.context)
         return status
@@ -451,6 +457,18 @@ def main(args: Sequence[str] | None = None) -> int:
         group.add_argument("--list", action="store_true", help="show rules (default)")
         opts = parser.parse_args(args[1:])
         opts.command = "https"
+    elif args[:1] == ["forward"]:
+        parser.prog += " forward"
+        parser.set_defaults(command="forward")
+        actions = parser.add_mutually_exclusive_group()
+        actions.add_argument(
+            "mapping",
+            nargs="?",
+            metavar="PORT[:HOSTPORT]",
+            help="publish a pod port on host loopback (omit to list)",
+        )
+        actions.add_argument("--revoke", metavar="PORT[:HOSTPORT]")
+        opts = parser.parse_args(args[1:])
     elif args[:1] == ["tcp"]:
         parser.prog += " tcp"
         parser.set_defaults(command="tcp")
@@ -492,13 +510,21 @@ def main(args: Sequence[str] | None = None) -> int:
                 "https",
                 "gh-auth",
                 "tcp",
+                "forward",
             ],
         )
         parser.add_argument(
             "--allow",
             nargs="+",
             metavar="DOMAIN",
-            help="restrict HTTPS tunnels to these names or *.suffix rules",
+            help="restrict HTTPS tunnels to names, exact host:port or *.suffix rules",
+        )
+        parser.add_argument(
+            "--forward",
+            action="append",
+            default=[],
+            metavar="PORT[:HOSTPORT]",
+            help="publish a pod port on host loopback (repeatable)",
         )
         parser.add_argument(
             "--allow-ip",
@@ -578,7 +604,7 @@ def main(args: Sequence[str] | None = None) -> int:
             rest = rest[1:] if rest[:1] == ["--"] else rest
             if not rest:
                 parser.error("usage: t3-pod exec -- COMMAND [ARGS...]")
-        if opts.command in ("gh-auth", "https", "tcp"):
+        if opts.command in ("gh-auth", "https", "tcp", "forward"):
             parser.error(f"put {opts.command} before --project")
         if extra:
             parser.error("unrecognized arguments: " + " ".join(extra))
@@ -597,6 +623,8 @@ def main(args: Sequence[str] | None = None) -> int:
             opts.devcontainer or opts.strict or opts.dedicated or opts.writable_parent
         ) and opts.command not in launching:
             parser.error("image and profile options apply at launch only")
+        if opts.forward and opts.command not in launching:
+            parser.error("--forward applies only when starting a workspace")
         if (opts.allow or opts.allow_ip) and opts.command not in launching:
             parser.error("--allow and --allow-ip apply only when starting a workspace")
     os.umask(0o077)
@@ -670,6 +698,16 @@ def main(args: Sequence[str] | None = None) -> int:
                 return open_window(workspace)
         if opts.command == "stop":
             podman("stop", "-t", "5", workspace.current())
+            return 0
+        if opts.command == "forward":
+            command = "forward"
+            value = opts.mapping if opts.revoke is None else opts.revoke
+            if value is not None:
+                relay.mapping(value)
+                command = (
+                    "unforward " if opts.revoke is not None else "forward "
+                ) + value
+            print(relay.request(workspace.state / workspace.current(), command))
             return 0
         if opts.command in ("tcp", "verify"):
             cid = workspace.current()

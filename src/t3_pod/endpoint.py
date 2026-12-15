@@ -58,7 +58,7 @@ class Endpoint:
             return "podman stopped answering about the T3 container"
         return None
 
-    def connect(self):
+    def connect(self, port: int = 3773):
         if self.changed():
             raise ConnectionRefusedError
         client, peer = socket.socketpair()
@@ -73,7 +73,7 @@ class Endpoint:
                         # The read-only image mount, not the agent's system.
                         *SOCAT,
                         "-",
-                        "TCP:127.0.0.1:3773",
+                        f"TCP:127.0.0.1:{port}",
                     ],
                     stdin=peer.fileno(),
                     stdout=peer.fileno(),
