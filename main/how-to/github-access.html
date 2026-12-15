@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Give a workspace GitHub access &#8212; t3-pod 0.1.0b6.dev7+g37bd45506 documentation</title>
+    <title>Give a workspace GitHub access &#8212; t3-pod 0.1.0b6.dev13+ge02a9843f documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=beaa7b22"></script>
+    <script src="../_static/documentation_options.js?v=f4a4b5d4"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -512,18 +512,30 @@ only. Adding a name again rotates its PAT after validation. <code class="docutil
 lists saved token names in the host keyring. Use
 <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">gh-auth</span> <span class="pre">--delete</span> <span class="pre">NAME</span></code> to delete a local entry. Revoke the PAT
 separately on GitHub.</p>
-<p>At startup the launcher automatically grants the profile named
-<code class="docutils literal notranslate"><span class="pre">readonly</span></code> if available. This works without a Git origin. Skip it
-with <code class="docutils literal notranslate"><span class="pre">--no-gh-auth</span></code>. The broker blocks writes via this profile.
-GitHub decides which repositories the token can read, including private
-ones if you enabled them. Other profiles are granted at launch only when
-kept from an earlier session or listed in <code class="docutils literal notranslate"><span class="pre">config.toml</span></code> (see
-<a class="reference internal" href="remember-launch-options.html"><span class="std std-doc">Remember launch options</span></a>).</p>
+<p>Tokens are global to your host account. Each project remembers only
+profile names. Each new interactive session asks separately about proposed
+grants, even when the launch options are unchanged. For example,</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>GitHub access for t3-pod
+  readonly (global default)
+  edit (project)
+Grant these profiles to this session? [Y/n]
+</pre></div>
+</div>
+<p>Press Enter to grant them or answer <code class="docutils literal notranslate"><span class="pre">n</span></code> to skip <strong>all</strong> grants for this
+session and keep the list. Attaching never asks again. <code class="docutils literal notranslate"><span class="pre">--yes</span></code> approves
+the list. Without a terminal, grants require <code class="docutils literal notranslate"><span class="pre">--yes</span></code>. The saved launch
+option <code class="docutils literal notranslate"><span class="pre">--no-gh-auth</span></code> skips all startup grants, even with <code class="docutils literal notranslate"><span class="pre">--yes</span></code>.</p>
+<p>The list includes host defaults from <a class="reference internal" href="remember-launch-options.html"><span class="std std-doc">config.toml</span></a>
+and project grants. If HTTPS permits GitHub and a <code class="docutils literal notranslate"><span class="pre">readonly</span></code> profile is
+available, t3-pod also proposes it automatically, even without a Git origin.
+The broker blocks writes via <code class="docutils literal notranslate"><span class="pre">readonly</span></code>. GitHub decides which repositories
+it can read, including private ones if you enabled them.</p>
 <section id="grant-more-profiles">
 <h2>Grant more profiles<a class="headerlink" href="#grant-more-profiles" title="Link to this heading">#</a></h2>
-<p>Name profiles to help agents choose among them. From another <strong>host</strong>
-terminal grant one or more saved profiles to the current workspace with
-<code class="docutils literal notranslate"><span class="pre">--grant</span></code>, or name them alone. <code class="docutils literal notranslate"><span class="pre">--list</span></code> shows the workspace’s grants.
+<p>After <code class="docutils literal notranslate"><span class="pre">t3-pod</span></code> opens the window, use the same host terminal. Granting
+applies immediately and remembers the names for this project, even if you
+later replace launch flags. You can omit <code class="docutils literal notranslate"><span class="pre">--grant</span></code>. Use <code class="docutils literal notranslate"><span class="pre">--list</span></code> to see
+active grants.
 Use <code class="docutils literal notranslate"><span class="pre">--project</span> <span class="pre">PATH</span></code> if running outside the project’s directory.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>gh-auth<span class="w"> </span>--grant<span class="w"> </span>edit<span class="w"> </span>other-org
 t3-pod<span class="w"> </span>gh-auth<span class="w"> </span>--list
@@ -558,8 +570,10 @@ Chunked uploads and Git LFS are unsupported.</p>
 <p><strong>Every process in the workspace can use every active grant.</strong> Selecting
 a name is a convenience, not an approval prompt. Remove one profile grant with
 <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">gh-auth</span> <span class="pre">--remove</span> <span class="pre">edit</span></code> or all with <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">gh-auth</span> <span class="pre">--clear</span></code> on
-the host. Removal affects new requests. In-flight operations may complete
-and downloaded data may persist. Grants expire with the workspace.</p>
+the host. This also forgets the corresponding project associations. It
+leaves tokens and global defaults intact, so defaults and automatic
+<code class="docutils literal notranslate"><span class="pre">readonly</span></code> can be proposed again. Removal affects new requests. In-flight
+operations may complete and downloaded data may persist. Grants expire with the workspace.</p>
 <p>A separate Unix socket in the existing read-only bridge carries these
 requests. The host constructs the upstream request and adds credentials
 after checking the operation and destination. It refuses

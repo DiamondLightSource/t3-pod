@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Work from the terminal &#8212; t3-pod 0.1.0b6.dev7+g37bd45506 documentation</title>
+    <title>Work from the terminal &#8212; t3-pod 0.1.0b6.dev13+ge02a9843f documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=beaa7b22"></script>
+    <script src="../_static/documentation_options.js?v=f4a4b5d4"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -529,27 +529,32 @@ one by its session ID instead, <code class="docutils literal notranslate"><span 
 are the file names in <code class="docutils literal notranslate"><span class="pre">~/.claude/projects/-workspaces-&lt;name&gt;/</span></code> in the pod.</p>
 <section id="sessions">
 <h2>Sessions<a class="headerlink" href="#sessions" title="Link to this heading">#</a></h2>
-<p>If a session is running for the project, the command attaches to its
-container. Any number of terminals can attach, and their exit never stops
-the session.</p>
-<p>If none is running, the command starts one first, with the usual summary,
+<p>Plain <code class="docutils literal notranslate"><span class="pre">t3-pod</span></code> starts a desktop session and returns your host prompt once
+the window is running. You can close the launching terminal. From the same
+project, <code class="docutils literal notranslate"><span class="pre">shell</span></code>, <code class="docutils literal notranslate"><span class="pre">claude</span></code>, <code class="docutils literal notranslate"><span class="pre">codex</span></code> and <code class="docutils literal notranslate"><span class="pre">exec</span></code> attach without another launch
+prompt. Each runs in the foreground. If the window closes unexpectedly,
+check <code class="docutils literal notranslate"><span class="pre">~/.local/share/t3-pod/&lt;key&gt;/desktop.log</span></code> for launcher errors. The
+next successful desktop launch replaces this log.</p>
+<p>A desktop session stops when the window and the last attached host command
+have both exited. While a command remains attached, <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">window</span></code> reopens
+the GUI. Integrated terminals do not count. Save before closing the window.
+Relaunching restores persistent state, but running processes and unsaved
+work are lost. <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">stop</span></code> ends the session even with attachments.</p>
+<p>If no session is running, the command starts one with the usual summary,
 approval and prompts, then runs in the foreground. T3 starts too, without a
 window: <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">window</span></code> opens it. The session uses the project’s saved
 launch options, as plain <code class="docutils literal notranslate"><span class="pre">t3-pod</span></code> does. Launch options such as <code class="docutils literal notranslate"><span class="pre">--strict</span></code>
 or <code class="docutils literal notranslate"><span class="pre">--allow</span></code> go before the command, for example
 <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">--strict</span> <span class="pre">claude</span> <span class="pre">--model</span> <span class="pre">opus</span></code>. They apply only when starting a
 session; t3-pod refuses them while one is running.</p>
-<p>The terminal that started the session owns it. When its command exits, the
-session stops: the container is stopped, or removed under <code class="docutils literal notranslate"><span class="pre">--strict</span></code>, and
-attached terminals are cut off. If other terminals are attached, t3-pod
-first asks:</p>
+<p>The terminal that starts a foreground session owns it. When its command
+exits, t3-pod stops the container or removes it under <code class="docutils literal notranslate"><span class="pre">--strict</span></code>. If other
+terminals are attached, t3-pod first asks before cutting them off.</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Stopping the session cuts off 1 attached terminal(s). Stop now? [y/N]
 </pre></div>
 </div>
 <p>Answer <code class="docutils literal notranslate"><span class="pre">n</span></code> to keep the session up until they exit; Ctrl-C then stops it at
 once. A closed owner terminal stops the session without asking.</p>
-<p>Plain <code class="docutils literal notranslate"><span class="pre">t3-pod</span></code> still opens the window and a launch shell that owns the
-session.</p>
 </section>
 </section>
 

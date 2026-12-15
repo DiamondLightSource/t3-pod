@@ -50,22 +50,19 @@ restricts projects that otherwise allow all public hosts. Use absolute or
 The launch summary lists everything. The question `Start with agent write
 access? [y/N]` is asked only when what the agent can reach differs from the
 last launch you approved for this project: the allowed HTTPS hosts, TCP
-grants, read-only and writable mounts, GitHub grants from saved options or
-defaults and the automatic `readonly` grant, `--strict`, the provider
-profile, the environment file, and the dedicated image or the devcontainer
-with its workspace mount (`--writable-parent`) and mounts. So dropping a
-protective option such as `--isolated`, `--strict` or `--no-gh-auth`, or
-switching between the dedicated image and the devcontainer, asks too. `--yes` approves without asking. A devcontainer's
+grants, mounts, `--strict`, the provider profile, the environment file and
+the choice of workspace. `--yes` approves without asking. A devcontainer's
 host commands are approved separately, as before.
 
 ## Keep live grants
 
-When you exit the shell, if the HTTPS hosts (`t3-pod https`), TCP grants
-(`t3-pod tcp`) or GitHub grants (`t3-pod gh-auth`) changed during the
-session, t3-pod lists what was added and removed and asks `Keep these for
-next time? [y/N]`. Yes saves them as the project's options (without the
-host-wide defaults) and approves them, so the next launch has them without
-asking. It asks only on an interactive
-terminal, and not when the session ends by a closed terminal or kill. A saved
-GitHub grant whose profile is missing from the keyring is reported at
-launch and is not offered as removed.
+[GitHub grants](github-access.md) update the project's remembered profile
+names immediately. Each new interactive session asks about those and any
+defaults separately. Replacing launch options preserves the names.
+`t3-pod reset` forgets them.
+
+Live HTTPS and TCP changes in a desktop session last until it stops.
+Use `--allow` and `--allow-ip` at launch for persistent rules. For an
+interactive foreground launch, t3-pod offers to save changed network rules
+when the owning command exits normally. Accepting saves and approves them
+without copying host-wide defaults.

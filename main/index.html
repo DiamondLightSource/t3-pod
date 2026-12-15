@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>t3-pod &#8212; t3-pod 0.1.0b6.dev7+g37bd45506 documentation</title>
+    <title>t3-pod &#8212; t3-pod 0.1.0b6.dev13+ge02a9843f documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="_static/documentation_options.js?v=beaa7b22"></script>
+    <script src="_static/documentation_options.js?v=f4a4b5d4"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -446,10 +446,10 @@ with loopback-only networking and the project mounted at
 kept per project, or <code class="docutils literal notranslate"><span class="pre">--strict</span></code> gives a read-only system that is removed at
 exit. Outbound HTTPS goes through a host broker with a live
 hostname policy, and the host keyring holds GitHub tokens. Each
-project’s launch options are remembered, so a plain <code class="docutils literal notranslate"><span class="pre">t3-pod</span></code> relaunches
-it the same way, and asks again only when what the agent can reach
-changes. A confined Chromium window on your desktop connects to the
-container without a published host port. In a project with a
+project’s launch options are remembered. Plain <code class="docutils literal notranslate"><span class="pre">t3-pod</span></code> opens a confined
+Chromium window without a published host port and returns the host prompt.
+You confirm proposed GitHub grants at each new interactive session.
+In a project with a
 python-copier-template devcontainer, t3-pod can launch that devcontainer
 with the same hardening.
 <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">claude</span></code>, <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">codex</span></code>, <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">shell</span></code> and <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">exec</span> <span class="pre">--</span> <span class="pre">CMD</span></code>

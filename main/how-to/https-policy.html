@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Control outbound HTTPS &#8212; t3-pod 0.1.0b6.dev7+g37bd45506 documentation</title>
+    <title>Control outbound HTTPS &#8212; t3-pod 0.1.0b6.dev13+ge02a9843f documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=beaa7b22"></script>
+    <script src="../_static/documentation_options.js?v=f4a4b5d4"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -529,7 +529,8 @@ access. To narrow unrestricted access, first use <code class="docutils literal n
 Removing the last rule denies all destinations. Invalid changes leave
 the previous policy in force. <code class="docutils literal notranslate"><span class="pre">--reset</span></code> restores the launch list, including
 unrestricted public IPv4 if launched without <code class="docutils literal notranslate"><span class="pre">--allow</span></code>.</p>
-<p>The launcher keeps these changes in memory for this session only. Its
+<p>Live changes last for the desktop session. Foreground launches can
+<a class="reference internal" href="remember-launch-options.html"><span class="std std-doc">save changes at exit</span></a>. The
 control socket lives outside the container mounts. CONNECT and GitHub
 share the policy. Withdrawal
 shuts down affected upstream sockets, including

@@ -34,11 +34,20 @@ are the file names in `~/.claude/projects/-workspaces-<name>/` in the pod.
 
 ## Sessions
 
-If a session is running for the project, the command attaches to its
-container. Any number of terminals can attach, and their exit never stops
-the session.
+Plain `t3-pod` starts a desktop session and returns your host prompt once
+the window is running. You can close the launching terminal. From the same
+project, `shell`, `claude`, `codex` and `exec` attach without another launch
+prompt. Each runs in the foreground. If the window closes unexpectedly,
+check `~/.local/share/t3-pod/<key>/desktop.log` for launcher errors. The
+next successful desktop launch replaces this log.
 
-If none is running, the command starts one first, with the usual summary,
+A desktop session stops when the window and the last attached host command
+have both exited. While a command remains attached, `t3-pod window` reopens
+the GUI. Integrated terminals do not count. Save before closing the window.
+Relaunching restores persistent state, but running processes and unsaved
+work are lost. `t3-pod stop` ends the session even with attachments.
+
+If no session is running, the command starts one with the usual summary,
 approval and prompts, then runs in the foreground. T3 starts too, without a
 window: `t3-pod window` opens it. The session uses the project's saved
 launch options, as plain `t3-pod` does. Launch options such as `--strict`
@@ -46,10 +55,9 @@ or `--allow` go before the command, for example
 `t3-pod --strict claude --model opus`. They apply only when starting a
 session; t3-pod refuses them while one is running.
 
-The terminal that started the session owns it. When its command exits, the
-session stops: the container is stopped, or removed under `--strict`, and
-attached terminals are cut off. If other terminals are attached, t3-pod
-first asks:
+The terminal that starts a foreground session owns it. When its command
+exits, t3-pod stops the container or removes it under `--strict`. If other
+terminals are attached, t3-pod first asks before cutting them off.
 
 ```text
 Stopping the session cuts off 1 attached terminal(s). Stop now? [y/N]
@@ -57,6 +65,3 @@ Stopping the session cuts off 1 attached terminal(s). Stop now? [y/N]
 
 Answer `n` to keep the session up until they exit; Ctrl-C then stops it at
 once. A closed owner terminal stops the session without asking.
-
-Plain `t3-pod` still opens the window and a launch shell that owns the
-session.

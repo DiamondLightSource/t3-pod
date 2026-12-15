@@ -16,19 +16,34 @@ lists saved token names in the host keyring. Use
 `t3-pod gh-auth --delete NAME` to delete a local entry. Revoke the PAT
 separately on GitHub.
 
-At startup the launcher automatically grants the profile named
-`readonly` if available. This works without a Git origin. Skip it
-with `--no-gh-auth`. The broker blocks writes via this profile.
-GitHub decides which repositories the token can read, including private
-ones if you enabled them. Other profiles are granted at launch only when
-kept from an earlier session or listed in `config.toml` (see
-[](remember-launch-options.md)).
+Tokens are global to your host account. Each project remembers only
+profile names. Each new interactive session asks separately about proposed
+grants, even when the launch options are unchanged. For example,
+
+```text
+GitHub access for t3-pod
+  readonly (global default)
+  edit (project)
+Grant these profiles to this session? [Y/n]
+```
+
+Press Enter to grant them or answer `n` to skip **all** grants for this
+session and keep the list. Attaching never asks again. `--yes` approves
+the list. Without a terminal, grants require `--yes`. The saved launch
+option `--no-gh-auth` skips all startup grants, even with `--yes`.
+
+The list includes host defaults from [config.toml](remember-launch-options.md)
+and project grants. If HTTPS permits GitHub and a `readonly` profile is
+available, t3-pod also proposes it automatically, even without a Git origin.
+The broker blocks writes via `readonly`. GitHub decides which repositories
+it can read, including private ones if you enabled them.
 
 ## Grant more profiles
 
-Name profiles to help agents choose among them. From another **host**
-terminal grant one or more saved profiles to the current workspace with
-`--grant`, or name them alone. `--list` shows the workspace's grants.
+After `t3-pod` opens the window, use the same host terminal. Granting
+applies immediately and remembers the names for this project, even if you
+later replace launch flags. You can omit `--grant`. Use `--list` to see
+active grants.
 Use `--project PATH` if running outside the project's directory.
 
 ```bash
@@ -68,8 +83,10 @@ Chunked uploads and Git LFS are unsupported.
 **Every process in the workspace can use every active grant.** Selecting
 a name is a convenience, not an approval prompt. Remove one profile grant with
 `t3-pod gh-auth --remove edit` or all with `t3-pod gh-auth --clear` on
-the host. Removal affects new requests. In-flight operations may complete
-and downloaded data may persist. Grants expire with the workspace.
+the host. This also forgets the corresponding project associations. It
+leaves tokens and global defaults intact, so defaults and automatic
+`readonly` can be proposed again. Removal affects new requests. In-flight
+operations may complete and downloaded data may persist. Grants expire with the workspace.
 
 A separate Unix socket in the existing read-only bridge carries these
 requests. The host constructs the upstream request and adds credentials
