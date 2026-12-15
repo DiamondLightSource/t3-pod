@@ -255,6 +255,9 @@ not an independent security audit.
 
 ## Development
 
+For a worked T3 issue-to-PR example and setup instructions, see the
+[repository-local pr-super-cycle skill](.agents/skills/pr-super-cycle/SKILL.md).
+
 ```bash
 uv sync
 uv run pytest
