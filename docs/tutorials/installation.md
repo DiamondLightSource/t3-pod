@@ -71,7 +71,8 @@ build needs network access for uncached dependencies.
 
 ## Upgrade
 
-Exit running workspace shells before changing the launcher. Install the
+Before upgrading, close workspace windows and exit attached shells, or
+run `t3-pod stop` for each running project. Install the
 new wheel with `uv tool install --force /path/to/new.whl` using the real
 wheel filename, check `t3-pod --version`, then repeat the build with that
 launcher, or let the next launch pull the new release. For checkout

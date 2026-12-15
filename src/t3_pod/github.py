@@ -3,6 +3,7 @@
 import argparse
 import base64
 import contextlib
+import fcntl
 import getpass
 import http.client
 import json
@@ -16,10 +17,14 @@ import threading
 import warnings
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
+from . import settings
 from .proxy import Policy, resolve
 from .tls import tls_context
+
+if TYPE_CHECKING:
+    from .runtime import Workspace
 
 NAME = r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}"
 REPO = r"[A-Za-z0-9-]+/[A-Za-z0-9_-][A-Za-z0-9_.-]*"
@@ -103,7 +108,7 @@ def grant_options(parser: argparse.ArgumentParser):
         "profiles",
         nargs="*",
         metavar="NAME",
-        help="grant these saved profiles to the running workspace",
+        help="grant saved profiles now and remember them for this project",
     )
     parser.add_argument(
         "--grant",
@@ -123,11 +128,13 @@ def grant_options(parser: argparse.ArgumentParser):
     action.add_argument(
         "--list", action="store_true", help="list active workspace grants"
     )
-    action.add_argument("--remove", metavar="NAME", help="withdraw a workspace grant")
+    action.add_argument(
+        "--remove", metavar="NAME", help="revoke a grant and forget it for this project"
+    )
     action.add_argument(
         "--clear",
         action="store_true",
-        help="withdraw all grants from the running workspace",
+        help="withdraw all grants and forget project profiles",
     )
 
 
@@ -143,30 +150,66 @@ def grant(folder: Path, profiles: list[str]):
         print(f"Granted {profile}")
 
 
-def manage(state: Path, cid: str, opts: argparse.Namespace):
-    folder = state / cid
+def manage(workspace: "Workspace", cid: str, opts: argparse.Namespace):
+    folder = workspace.state / cid
     if not folder.is_dir():
         raise ValueError("Restart the session with GitHub broker support")
     if opts.list:
         print("\n".join(active_profiles(folder)) or "No active profiles.")
-    elif opts.clear or opts.remove is not None:
-        names = active_profiles(folder) if opts.clear else [opts.remove]
-        for name in names:
-            if not re.fullmatch(NAME, name):
-                raise ValueError("invalid profile")
-            (folder / (name + ".grant")).unlink(missing_ok=True)
-    else:
-        grant(folder, opts.profiles)
+        return
+    with (workspace.state / "options.lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if opts.clear or opts.remove is not None:
+            # Revocation must work even if the saved options are unreadable.
+            names = active_profiles(folder) if opts.clear else [opts.remove]
+            for name in names:
+                if not re.fullmatch(NAME, name):
+                    raise ValueError("invalid profile")
+                (folder / (name + ".grant")).unlink(missing_ok=True)
+        record = settings.load(workspace)
+        if not record:
+            raise ValueError("Restart the session to restore its launch options")
+        own = settings.LaunchOptions(**record["options"])
+        if opts.clear or opts.remove is not None:
+            own.gh_auth = (
+                []
+                if opts.clear
+                else [name for name in own.gh_auth if name != opts.remove]
+            )
+        else:
+            grant(folder, opts.profiles)
+            own.gh_auth = list(dict.fromkeys([*own.gh_auth, *opts.profiles]))
+        settings.save(workspace, own, record["approved"])
 
 
-def grant_readonly(state: Path, cid: str):
-    try:
-        grant(state / cid, ["readonly"])
-    except (OSError, ValueError, subprocess.SubprocessError):
-        print(
-            "GitHub readonly profile unavailable. Starting without a grant.",
-            file=sys.stderr,
-        )
+def proposed(options: settings.LaunchOptions, automatic: bool, yes: bool) -> list[str]:
+    """Confirm this session's grants independently of persistent launch approval."""
+    if options.no_gh_auth:
+        return []
+    names = options.gh_auth.copy()
+    if automatic and "readonly" not in names:
+        with contextlib.suppress(OSError, ValueError, subprocess.SubprocessError):
+            if "readonly" in keyring("status").splitlines():
+                names.insert(0, "readonly")
+    if not names:
+        return []
+    print("GitHub access for t3-pod")
+    for name in names:
+        if not re.fullmatch(NAME, name):
+            raise ValueError("invalid GitHub profile name")
+        sources: list[str] = []
+        if name in options.global_profiles:
+            sources.append("global default")
+        if name in (options.own or options).gh_auth:
+            sources.append("project")
+        print(f"  {name} ({', '.join(sources) or 'automatic readonly'})")
+    if yes:
+        return names
+    if not sys.stdin.isatty():
+        print("Skipping GitHub grants without a terminal or --yes.")
+        return []
+    answer = input("Grant these profiles to this session? [Y/n] ")
+    return names if answer.lower() in ("", "y", "yes") else []
 
 
 def route(method: str, target: str, write: bool) -> tuple[str, str, str]:

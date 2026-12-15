@@ -236,9 +236,9 @@ rebuilding the kept container. Use `t3-pod reset` to force a rebuild.
 `t3-pod reset` removes the kept container. The T3 threads volume, the cache
 volumes and provider profiles stay. A `--strict` launch also removes a kept
 container, with a warning before you approve the launch, and its own
-container is removed at exit. Closing the terminal or stopping the launcher
-with `SIGTERM` stops (or with `--strict` removes) the container, as exiting
-the shell does.
+container is removed at exit. A desktop launch survives closing the
+launching terminal. A foreground launch ends when its owner terminal
+closes. See [](terminal.md) for session lifetime and attachments.
 
 **Switching profiles.** A devcontainer's virtual environments, such as
 `.tox`, built in one profile point at interpreters in that profile's home

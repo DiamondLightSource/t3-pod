@@ -113,12 +113,10 @@ def test_keep_live_grants(
     unchanged: dict[str, list[str] | None] = {
         "allow": options.allow,
         "allow_ip": [],
-        "gh_auth": [],
     }
     live: dict[str, list[str] | None] = {
         "allow": ["github.com", "pypi.org", "example.org"],
         "allow_ip": ["10.0.0.1:22"],
-        "gh_auth": ["edit"],
     }
     with (
         patch("sys.stdin.isatty", return_value=True),
@@ -126,6 +124,8 @@ def test_keep_live_grants(
     ):
         keep(space, options, unchanged, ["Dedicated image"])
         ask.assert_not_called()
+        # A grant made after launch survives the network save.
+        settings.save(space, LaunchOptions(gh_auth=["edit"]), [])
         keep(space, options, live, ["Dedicated image"])
         ask.assert_called_once_with("Keep these for next time? [y/N] ")
     out = capsys.readouterr().out
@@ -184,17 +184,17 @@ def test_plain_launch_reuses_saved_options(
         settings.save(space, LaunchOptions(**record["options"]), record["approved"])
         assert cli.main(["shell", "--project", "repo"]) == 0
         assert (settings.load(space) or {})["options"]["devcontainer"] is None
-        # Dropping --no-gh-auth adds the automatic readonly grant: asked.
+        # Dropping a mount needs approval independently of GitHub.
         assert cli.main(["shell", "--project", "repo", "--isolated"]) == 0
         assert ask.call_count == 2
-        assert "Automatic readonly GitHub grant" in str(settings.load(space))
+        assert "GitHub" not in str(settings.load(space))
         assert cli.main(["reset", "--project", "repo"]) == 0
         assert cli.main(["shell", "--project", "repo", "--isolated"]) == 0
         assert ask.call_count == 3
         assert mounts() == ()
 
 
-def test_missing_gh_grant_not_offered_as_removed(
+def test_missing_gh_grant_excluded_from_exit_prompt(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ):
     cid = "c" * 64
@@ -210,14 +210,14 @@ def test_missing_gh_grant_not_offered_as_removed(
 
     space.session = session
     options = LaunchOptions(gh_auth=["edit"])
-    prepared = cli.Prepared(options, None, (), None, None, (), False, [])
+    prepared = cli.Prepared(options, None, (), None, None, (), ["edit"], [])
     with (
         patch.object(cli, "grant_profiles", side_effect=ValueError("No token")),
         patch.object(cli.subprocess, "call", return_value=0),
         patch.object(cli, "keep") as offer,
     ):
         assert cli.launch(space, prepared, False, ["true"]) == 0
-    assert offer.call_args.args[2]["gh_auth"] == ["edit"]
+    assert "gh_auth" not in offer.call_args.args[2]
     assert "edit not applied (No token)" in capsys.readouterr().err
 
 

@@ -78,7 +78,8 @@ filterwarnings = "error"
 testpaths = "docs src tests"
 
 [tool.coverage.run]
-patch = ["subprocess"]
+# The detached desktop supervisor finishes with os._exit.
+patch = ["subprocess", "_exit"]
 data_file = "/tmp/t3_pod.coverage"
 
 [tool.coverage.paths]

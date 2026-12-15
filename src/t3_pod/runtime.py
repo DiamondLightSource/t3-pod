@@ -362,25 +362,29 @@ class Workspace:
         return False
 
     @contextlib.contextmanager
-    def attached(self):
+    def attached(self, kind: str = "terminals"):
         """Mark this terminal as attached to the session while it runs."""
-        folder = self.state / "terminals"
+        folder = self.state / kind
         folder.mkdir(mode=0o700, exist_ok=True)
         path = folder / str(os.getpid())
-        with path.open("w") as mark:
-            # The lock ends with the process, so a crashed terminal never counts.
+        # Publish only locked markers so a concurrent count cannot reap a
+        # new attachment as a crashed one.
+        pending = path.with_name("." + path.name)
+        with pending.open("w") as mark:
             fcntl.flock(mark, fcntl.LOCK_EX)
+            pending.replace(path)
             try:
                 yield
             finally:
                 path.unlink(missing_ok=True)
 
-    def terminals(self) -> int:
+    def terminals(self, kind: str = "terminals") -> int:
         """Count the attached terminals, forgetting any that crashed."""
         count = 0
-        for path in (self.state / "terminals").glob("[0-9]*"):
+        for path in (self.state / kind).glob("[0-9]*"):
             try:
-                with path.open() as mark:
+                # NFS requires a writable descriptor for an exclusive lock.
+                with path.open("r+") as mark:
                     fcntl.flock(mark, fcntl.LOCK_EX | fcntl.LOCK_NB)
                     path.unlink()
             except BlockingIOError:

@@ -7,6 +7,7 @@ to every launch.
 """
 
 import dataclasses
+import fcntl
 import json
 import sys
 import tomllib
@@ -22,7 +23,7 @@ if TYPE_CHECKING:
 # Host-wide defaults are lists, added to each launch's own.
 DEFAULTS = ("allow", "allow_ip", "mount", "mount_rw", "gh_auth")
 # What a session can change.
-GRANTS = {"allow": "HTTPS host", "allow_ip": "TCP grant", "gh_auth": "GitHub grant"}
+GRANTS = {"allow": "HTTPS host", "allow_ip": "TCP grant"}
 RECORD = "options.json"
 
 
@@ -43,6 +44,9 @@ class LaunchOptions:
     no_gh_auth: bool = False
     # Whether these came from the saved options, and the project's own
     # options without the host-wide defaults: what a launch saves.
+    global_profiles: list[str] = dataclasses.field(
+        default_factory=list[str], compare=False
+    )
     saved: bool = dataclasses.field(default=False, compare=False)
     own: Optional["LaunchOptions"] = dataclasses.field(default=None, compare=False)
 
@@ -131,7 +135,10 @@ def load(workspace: "Workspace") -> dict[str, Any] | None:
 def save(workspace: "Workspace", own: LaunchOptions, approved: list[str]) -> None:
     options = {name: getattr(own, name) for name in NAMES}
     record = {"options": options, "approved": approved}
-    (workspace.state / RECORD).write_text(json.dumps(record))
+    path = workspace.state / RECORD
+    new = path.with_suffix(".new")
+    new.write_text(json.dumps(record))
+    new.replace(path)
 
 
 def resolve_launch(opts: object, workspace: "Workspace") -> LaunchOptions:
@@ -153,8 +160,13 @@ def resolve_launch(opts: object, workspace: "Workspace") -> LaunchOptions:
         )
     elif record:
         print("Replacing this project's saved launch options")
+    if record:
+        # Project associations survive replacement of the launch flags.
+        given.gh_auth = record["options"].get("gh_auth", [])
     own = normalize(given)
-    options = merge(own, defaults())
+    base = defaults()
+    options = merge(own, base)
+    options.global_profiles = base.gh_auth
     options.saved = saved
     options.own = own
     return options
@@ -178,7 +190,6 @@ def access(options: LaunchOptions, context: list[str]) -> list[str]:
     lines += [f"TCP to {value}" for value in options.allow_ip]
     lines += [f"Read-only mount {value!r}" for value in options.mount]
     lines += [f"Writable mount {value!r}" for value in options.mount_rw]
-    lines += [f"GitHub grant {value}" for value in options.gh_auth]
     return lines
 
 
@@ -200,8 +211,17 @@ def confirm(
     # Remember the devcontainer answer too.
     own = dataclasses.replace(options.own or options, devcontainer=options.devcontainer)
     options.own = own
-    save(workspace, own, summary)
+    save_launch(workspace, own, summary)
     return True
+
+
+def save_launch(workspace: "Workspace", own: LaunchOptions, summary: list[str]):
+    # A host grant may have changed since the launch or the save prompt.
+    with (workspace.state / "options.lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if record := load(workspace):
+            own = dataclasses.replace(own, gh_auth=record["options"].get("gh_auth", []))
+        save(workspace, own, summary)
 
 
 def keep(
@@ -212,7 +232,7 @@ def keep(
 ) -> None:
     """Offer to save grants changed during the session for the next launch.
 
-    ``live`` has the session's ``allow``, ``allow_ip`` and ``gh_auth``.
+    Only HTTPS and TCP rules are saved here.
     """
     changes: list[str] = []
     for name, label in GRANTS.items():
@@ -235,4 +255,4 @@ def keep(
     own = normalize(own)
     print("Grants changed during this session:", *changes, sep="\n  ")
     if input("Keep these for next time? [y/N] ").lower() in ("y", "yes"):
-        save(workspace, own, access(merge(own, base), context))
+        save_launch(workspace, own, access(merge(own, base), context))
