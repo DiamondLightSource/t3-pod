@@ -128,8 +128,10 @@ CLICKS = r"""
     document.body.append(menu);
     menu.showPopover();
     const clamp = (x, max) => Math.max(0, Math.min(x, max)) + "px";
-    menu.style.left = clamp(e.clientX, innerWidth - menu.offsetWidth);
-    menu.style.top = clamp(e.clientY, innerHeight - menu.offsetHeight);
+    // Integer offsetWidth can wrap a label at the right edge.
+    const {width, height} = menu.getBoundingClientRect();
+    menu.style.left = clamp(e.clientX, innerWidth - width);
+    menu.style.top = clamp(e.clientY, innerHeight - height);
   }
   addEventListener("contextmenu", contextMenu, true);
   addEventListener("contextmenu", contextMenu);

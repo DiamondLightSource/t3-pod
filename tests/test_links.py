@@ -293,8 +293,68 @@ assert.deepEqual(reports, []);
 """)
 
 
+def test_linked_items_menu_preserves_the_clicked_destination():
+    run_listener("""
+const innerWidth = 800, innerHeight = 600, copies = [];
+const navigator = {clipboard:{async writeText(url) { copies.push(url); }}};
+let menu;
+const document = {
+  body: {append(node) { menu = node; }},
+  createElement(tag) {
+    if (tag === 'button') return Object.assign(new HTMLButtonElement(), {style:{}});
+    return {
+      style:{}, append(button) { this.firstChild ??= button; this.lastChild = button; },
+      addEventListener() {}, matches() { return this.visible; },
+      showPopover() { this.visible = true; }, hidePopover() { this.visible = false; },
+      getBoundingClientRect() { return {width:174.25, height:72}; }
+    };
+  }
+};
+const url = 'https://example.org/pull/65';
+a.href = url;
+function context(phase, options = {}) {
+  const eventPhase = phase === capture ? Event.CAPTURING_PHASE : Event.BUBBLING_PHASE;
+  const e = {eventPhase, isTrusted:true, cancelable:true, composedPath:()=>[a],
+             clientX:799, clientY:599, preventDefault() { this.prevented = true; },
+             stopPropagation() { this.stopped = true; }, ...options};
+  phase.contextmenu(e);
+  assert.equal(e.prevented, e.stopped);
+  return !!e.prevented;
+}
+function choose(button, isTrusted = true) {
+  capture.pointerdown({button:0, isTrusted:true});
+  capture.click({isTrusted, button:0, composedPath:()=>[button], stopPropagation() {}});
+}
+assert(!context(capture)); // Ordinary links give T3 first refusal.
+assert(!context(bubble, {defaultPrevented:true}));
+assert(!context(bubble, {isTrusted:false}));
+assert(!menu);
+assert(context(bubble));
+assert.equal(menu.style.left, '625.75px');
+assert.equal(menu.style.top, '528px');
+a.href = 'https://example.org/changed';
+choose(menu.lastChild);
+assert.deepEqual(copies, [url]);
+assert.deepEqual(reports, []);
+assert(!context(bubble)); // Unrelated link.
+a.parentElement = {querySelector:s => s.includes('Actions for #')};
+assert(!context(capture, {isTrusted:false}));
+assert(context(capture)); // Linked Items intercepts before the row handler.
+a.href = url;
+choose(menu.firstChild, false);
+assert(menu.visible);
+assert.deepEqual(reports, []);
+choose(menu.firstChild);
+assert(!menu.visible);
+assert.deepEqual(reports, ['!https://example.org/changed']);
+assert.deepEqual(copies, [url]);
+""")
+
+
 def test_blank_window_requires_an_intentional_activation():
     run_listener("""
+let now = 0;
+const performance = {now: () => now};
 class HTMLCanvasElement {
   style = {cursor:"pointer"};
   nextElementSibling = {matches: selector => selector === "textarea.t3-ghostty-input"};
@@ -361,8 +421,15 @@ location.pathname = '/';
 const auth = press('Open browser');
 const finish = blank();
 auth.eventPhase = 0;
+now += 4999;
 finish.location.href = 'https://example.org/';
 assert.deepEqual(reports.splice(0), ['!https://example.org/']);
+const consent = press('Open browser');
+const expired = blank();
+consent.eventPhase = 0;
+now += 5001;
+expired.location.href = 'https://example.org/';
+assert.deepEqual(reports, []);
 press('Open browser');
 const interrupted = blank();
 press('Copy link');
