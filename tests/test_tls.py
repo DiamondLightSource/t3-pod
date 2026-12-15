@@ -1,3 +1,4 @@
+import ssl
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -47,3 +48,9 @@ def test_populated_default_is_left_alone():
     with patch("ssl.create_default_context", return_value=context):
         tls.tls_context()
     context.load_verify_locations.assert_not_called()
+
+
+def test_real_context_keeps_verification():
+    context = tls.tls_context()
+    assert context.verify_mode == ssl.CERT_REQUIRED
+    assert context.check_hostname
