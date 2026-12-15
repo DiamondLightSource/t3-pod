@@ -434,6 +434,18 @@ def main(args: Sequence[str] | None = None) -> int:
         group.add_argument(
             "--remove", nargs="+", metavar="DOMAIN", help="remove exact rules"
         )
+        group.add_argument(
+            "--agents-only",
+            dest="set",
+            action="store_const",
+            const=[
+                "api.anthropic.com",
+                "platform.claude.com",
+                "chatgpt.com",
+                "auth.openai.com",
+            ],
+            help="replace rules with signed-in Claude Code and Codex hosts",
+        )
         group.add_argument("--deny-all", action="store_true")
         group.add_argument("--reset", action="store_true", help="restore launch rules")
         group.add_argument("--list", action="store_true", help="show rules (default)")
