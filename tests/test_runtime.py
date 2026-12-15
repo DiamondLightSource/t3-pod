@@ -124,6 +124,7 @@ def test_installed_image():
         "Containerfile",
         "install-tools",
         "gh-auth",
+        "gh-auth.md",
         "verify-sandbox",
         "start",
         "policy.json",

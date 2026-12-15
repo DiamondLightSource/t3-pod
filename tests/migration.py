@@ -64,8 +64,11 @@ def migrate(previous: str, home: Path) -> None:
         shared = runtime.profile_path(None)
         named = runtime.profile_path("work")
     with disposable_workspace() as original, disposable_workspace() as other:
+        # Only the trusted pre-sharing fixture predates version labels.
+        # Resolve it locally and pin its ID for the first session alone.
+        legacy_id = podman("image", "inspect", "-f", "{{.Id}}", previous)
         with (
-            patch.object(runtime, "IMAGE", previous),
+            patch.object(runtime, "workspace_image", return_value=legacy_id),
             original.session(set()) as (cid, _),
         ):
             codex_turn(cid)

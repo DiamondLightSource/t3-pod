@@ -1,37 +1,45 @@
 on:
   workflow_call:
 
+permissions:
+  contents: read
+
 jobs:
   build:
-    runs-on: "ubuntu-latest"
-
+    runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
-          # Need this to get version number from last tag
           fetch-depth: 0
+          persist-credentials: false
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@v10.3.2
+      - uses: astral-sh/setup-uv@v10.3.2
 
-      - name: Build sdist and wheel
-        run: >
-          export SOURCE_DATE_EPOCH=$(git log -1 --pretty=%ct) &&
-          uvx --from build pyproject-build
+      - name: Build sdist and reproduce wheel
+        run: |
+          export SOURCE_DATE_EPOCH=$(git log -1 --pretty=%ct)
+          uv build
+          uv build --out-dir "$RUNNER_TEMP/rebuilt"
+          cmp dist/*.whl "$RUNNER_TEMP"/rebuilt/*.whl
+          uvx twine check --strict dist/*
 
-      - name: Upload sdist and wheel as artifacts
-        uses: actions/upload-artifact@v7
+      - name: Check installed version and bundled workspace files
+        run: |
+          uv venv "$RUNNER_TEMP/installed"
+          source "$RUNNER_TEMP/installed/bin/activate"
+          uv pip install dist/*.whl
+          cd "$RUNNER_TEMP"
+          version=$(python -c 'from importlib.metadata import version; print(version("t3-pod"))')
+          test "$(t3-pod --version)" = "$version"
+          test "$(python -m t3_pod --version)" = "$version"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "${GITHUB_REF_NAME#v}" = "$version"
+          fi
+          assets=$(python -c 'import t3_pod; from pathlib import Path; print(Path(t3_pod.__file__).parent / "image")')
+          diff -r "$GITHUB_WORKSPACE/src/t3_pod/image" "$assets"
+          t3-pod build
+
+      - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist
-
-      - name: Check for packaging errors
-        run: uvx twine check --strict dist/*
-
-      - name: Install produced wheel
-        run: python -m pip install dist/*.whl
-
-      - name: Test module --version works using the installed wheel
-        # If more than one module in src/ replace with module name to test
-        run: python -m $(ls --hide='*.egg-info' src | head -1) --version

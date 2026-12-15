@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from t3_pod import window
-from t3_pod.runtime import IMAGE
+from t3_pod.runtime import workspace_image
 
 # Run the image's loopback forwarding command against a one-shot Unix
 # listener. After the control succeeds the listener is gone.
@@ -46,6 +46,7 @@ assert relay.poll() is None
 
 
 def check_container(project: Path, root: Path):
+    image = workspace_image()
     bridge = root / "bridge"
     bridge.mkdir()
     (project / "input").write_text("host")
@@ -82,7 +83,7 @@ def check_container(project: Path, root: Path):
                 "--mount",
                 f"type=bind,src={bridge},dst=/egress,ro,bind-nonrecursive",
                 "--entrypoint=python3",
-                IMAGE,
+                image,
                 "-I",
                 "-c",
                 PROBE,

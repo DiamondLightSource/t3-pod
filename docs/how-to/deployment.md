@@ -1,9 +1,11 @@
 # Check a prospective deployment
 
 Run on an isolated test host as the intended ordinary user. Use local
-Podman, a trusted prebuilt `localhost/t3-pod:dev` image, a Chromium browser
+Podman, a trusted matching image, a Chromium browser
 and a synced development checkout. Use a disposable account with no
 credentials or existing sessions. Do not point these tests at equipment.
+Prepare the versioned image with `uv run --locked t3-pod build` before
+the offline checks. The probe verifies its label and runs by image ID.
 From the checkout run
 
 ```bash

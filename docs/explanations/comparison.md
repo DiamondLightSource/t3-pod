@@ -26,7 +26,7 @@ which processes share the network restrictions.
 | GitHub access | Project container stores forge credentials | Host keyring and named grants per session |
 | Verification | `claude-sandbox verify` | `t3-pod verify` or `verify-sandbox` in the pod |
 | Linux image architectures | x86-64 and ARM64 | x86-64 and ARM64 (experimental) |
-| Distribution | PyPI and prebuilt image | Source checkout or locally built wheel and image |
+| Distribution | PyPI and prebuilt image | Checkout or wheel with local build or matching prebuilt image when available |
 
 ## Where network restrictions apply
 

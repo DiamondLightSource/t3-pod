@@ -15,16 +15,39 @@ import threading
 from pathlib import Path
 from typing import Any
 
+from . import __version__
 from .github import GitHub
 from .proxy import Broker, destination
 
 ROOT = Path(__file__).resolve().parent.parent
-IMAGE = "localhost/t3-pod:dev"
+IMAGE = "localhost/t3-pod:" + __version__.replace("+", "_")
+REGISTRY = "ghcr.io/diamondlightsource/t3-pod"
+VERSION_LABEL = "org.opencontainers.image.version"
 STATE = Path.home() / ".local/share/t3-pod"
 
 
 def podman(*args: str) -> str:
     return subprocess.check_output(["podman", *args], text=True).strip()
+
+
+def workspace_image(reference: str = IMAGE) -> str:
+    """Check the label and return the immutable ID from the same inspection."""
+    try:
+        info = json.loads(podman("image", "inspect", reference))[0]
+    except subprocess.CalledProcessError as error:
+        raise ValueError(f"Cannot inspect {reference}. Run t3-pod build.") from error
+    labels: dict[str, str] = info.get("Labels") or {}
+    if labels.get(VERSION_LABEL) != __version__:
+        raise ValueError(f"Expected workspace version {__version__}. Run t3-pod build.")
+    return info["Id"]
+
+
+def pull_image() -> None:
+    if "+" in __version__ or ".dev" in __version__:
+        raise ValueError("Use t3-pod build for development versions")
+    reference = f"{REGISTRY}:{__version__}"
+    image = podman("pull", "--quiet", reference)
+    podman("tag", workspace_image(image), IMAGE)
 
 
 def check_project(project: Path) -> None:
@@ -280,7 +303,7 @@ class Workspace:
         env_file: Path | None,
         mounts: tuple[tuple[Path, bool], ...],
     ):
-        image = podman("image", "inspect", "-f", "{{.Id}}", IMAGE)
+        image = workspace_image()
         sentinel = self.state / "host-only"
         sentinel.touch()
         control = "allow" if destination("pypi.org:443", allowed) else "deny"
