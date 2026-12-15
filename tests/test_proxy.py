@@ -63,3 +63,54 @@ class Policy(unittest.TestCase):
         self.assertIsNone(proxy.resolve("example.org"))
         self.assertIsNone(proxy.resolve("redirect.example.org"))
         self.assertIsNone(proxy.resolve("ipv6.example.org"))
+
+    @patch("t3_pod.proxy.subprocess.check_output")
+    @patch("t3_pod.proxy.socket.getaddrinfo")
+    def test_global_site_service(self, lookup: Mock, table: Mock):
+        # Synthetic DNS and routing only. The same service can disappear
+        # behind the default gateway when a more specific route is removed.
+        address = ("9.9.9.9", 443)
+        lookup.return_value = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", address)]
+        table.side_effect = [
+            b'[{"dst":"default"},{"dst":"9.9.9.0/24","table":200}]',
+            b'[{"dst":"default"}]',
+        ]
+        self.assertIsNone(proxy.resolve("instrument.example.org"))
+        self.assertEqual(proxy.resolve("instrument.example.org"), address)
+
+    @patch("t3_pod.proxy.socket.socket")
+    @patch("t3_pod.proxy.resolve")
+    @patch("t3_pod.proxy.tunnel")
+    def test_shared_hosting(self, tunnel: Mock, resolve: Mock, factory: Mock):
+        # Only the CONNECT name is checked. Both tenants use one endpoint.
+        from io import BytesIO
+
+        server = Mock(allowed={"approved.example.org"})
+        resolve.return_value = ("9.9.9.9", 443)
+        client = Mock()
+        for tenant in ("other", "approved"):
+            request = f"CONNECT {tenant}.example.org:443 HTTP/1.1\r\n\r\n"
+            client.makefile.return_value = BytesIO(request.encode())
+            proxy.Connect(client, None, server)
+            if tenant == "other":
+                factory.assert_not_called()
+                client.sendall.assert_called_once_with(
+                    b"HTTP/1.1 403 Forbidden\r\n\r\n"
+                )
+        resolve.assert_called_once_with("approved.example.org")
+        upstream = factory.return_value.__enter__.return_value
+        upstream.connect.assert_called_once_with(("9.9.9.9", 443))
+        tunnel.assert_called_once_with(client, upstream)
+
+    def test_shared_endpoint_receives_unchecked_tenant(self):
+        # Stand in for a shared backend after CONNECT succeeds. No DNS,
+        # external TCP, or TLS required to demonstrate opaque forwarding.
+        client, inbound = socket.socketpair()
+        outbound, backend = socket.socketpair()
+        with client, inbound, outbound, backend:
+            payload = b"tenant=other.example.org"
+            client.sendall(payload)
+            client.shutdown(socket.SHUT_WR)
+            proxy.tunnel(inbound, outbound)
+            outbound.close()
+            self.assertEqual(backend.makefile("rb").read(), payload)
