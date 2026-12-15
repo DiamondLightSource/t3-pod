@@ -104,6 +104,13 @@ def check_tree(path: Path) -> None:
             raise ValueError(f"Unsafe mount entry: {str(entry)!r}")
 
 
+def container_storage() -> list[Path]:
+    """Podman's storage and configuration, which no mount may overlap."""
+    store = json.loads(podman("info", "--format", "{{json .Store}}"))
+    paths = [Path(store[key]) for key in ("graphRoot", "runRoot", "volumePath")]
+    return [*paths, Path.home() / ".config/containers"]
+
+
 def extra_mounts(
     requests: tuple[tuple[Path, bool], ...],
     project: Path,
@@ -129,10 +136,7 @@ def extra_mounts(
         Path("/usr/bin/python3"),
     ]
     protected.extend(p for p in (profile, env_file) if p is not None)
-    storage = json.loads(podman("info", "--format", "{{json .Store}}"))
-    protected.extend(
-        Path(storage[key]) for key in ("graphRoot", "runRoot", "volumePath")
-    )
+    protected.extend(container_storage())
     excluded = [p.resolve() for p in protected]
     mounts: list[Mount] = []
     names: set[str] = set()

@@ -338,6 +338,8 @@ def test_parse_mount_rejects(value: object):
 def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(runtime, "STATE", tmp_path / "state")
     monkeypatch.setattr(devcontainer, "STATE", tmp_path / "state")
+    storage = [tmp_path / "storage"]
+    monkeypatch.setattr(devcontainer, "container_storage", lambda: storage)
     folder = tmp_path / "work" / "ibek"
     (folder / ".devcontainer").mkdir(parents=True)
     (folder / ".devcontainer/devcontainer.json").write_text("{}")
@@ -423,7 +425,8 @@ def test_writable_parent_flag(project: Path, capsys: pytest.CaptureFixture[str])
         f"type=bind,source={project.parent},target=/workspaces,bind-nonrecursive"
     )
     plan.summary()
-    plan.approve(True)
+    with patch("builtins.input", return_value="y"):
+        plan.approve(False)
     out = capsys.readouterr().out
     assert "every sibling folder is writable" in out and ".git/hooks" in out
     plan.approve(True)
@@ -435,13 +438,16 @@ def test_summary_lists_parent_mount_and_dropped_args(
 ):
     _, plan = make_plan(project)
     plan.summary()
-    plan.approve(True)
     out = capsys.readouterr().out
     assert f"Read-only parent workspace {str(project.parent)!r}" in out
     assert ".git/hooks" not in out
     assert "Dropped runArgs: --net=host" in out
     assert "EPICS Channel Access" in out and "#33" in out
     assert "postCreateCommand" in out
+    plan.workspace = (project.parent.parent / "other", "/workspaces", True)
+    plan.summary()
+    out = capsys.readouterr().out
+    assert "Writable workspace mount" in out and "--writable-parent" not in out
 
 
 def test_writable_parent_must_exclude_launcher(project: Path):
@@ -496,12 +502,14 @@ def test_approval_is_remembered_until_inputs_change(
             plan.approve(False)
 
 
-def test_yes_approves_without_prompt(project: Path):
+def test_yes_refuses_a_first_launch(project: Path):
     _, plan = make_plan(project)
-    with patch("builtins.input") as ask:
+    with pytest.raises(ValueError, match="approved interactively once"):
         plan.approve(True)
+    with patch("builtins.input", return_value="y") as ask:
         plan.approve(False)
-    ask.assert_not_called()
+        plan.approve(True)
+    ask.assert_called_once()
 
 
 def test_cli_archive_is_verified(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -653,7 +661,8 @@ def test_fingerprint_ignores_resolved_host_values(project: Path):
 
 def test_yes_refuses_changed_inputs(project: Path):
     _, plan = make_plan(project)
-    plan.approve(True)
+    with patch("builtins.input", return_value="y"):
+        plan.approve(False)
     record = plan.state / "devcontainer-approval"
     approved = record.read_text()
     (project / "Dockerfile").write_text("FROM other\n")
@@ -969,4 +978,12 @@ def test_mounts_containing_home_are_refused(
     data = configuration(project)
     data["configuration"]["mounts"][0]["source"] = str(devcontainer.STATE)
     with pytest.raises(ValueError, match="even read-only"):
+        make_plan(project, data)
+
+
+def test_mounts_overlapping_podman_storage_are_refused(project: Path):
+    data = configuration(project)
+    storage = devcontainer.container_storage()[0]
+    data["configuration"]["mounts"][0]["source"] = str(storage / "volumes")
+    with pytest.raises(ValueError, match="Podman's storage"):
         make_plan(project, data)

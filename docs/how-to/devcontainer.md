@@ -28,10 +28,11 @@ exactly as before. To decide without the question:
 - `--devcontainer` launches the devcontainer, and fails if the project has none.
 - `--dedicated` launches the dedicated image.
 - `--strict` uses the strict profile (see [Profiles](#profiles)) with either image.
-- `-y`/`--yes` answers every prompt with yes, so it also picks the devcontainer
-  and approves its host-side code. Once you have approved a configuration,
-  `-y` refuses to launch if any of its input files have changed. Launch
-  without `-y` to review the change.
+- `-y`/`--yes` answers every prompt with yes, so it also picks the
+  devcontainer. It never approves host-side code: the first launch of a
+  devcontainer, and any launch after its input files change, must be
+  approved interactively, so `-y` refuses them. Launch without `-y` once to
+  review and approve.
 - `--dedicated --strict -y` gives the earlier unattended behaviour: the
   dedicated image, read-only and removed at exit.
 
@@ -52,8 +53,10 @@ exactly as before. To decide without the question:
 3. **Approval.** `initializeCommand` and the image build (the Dockerfile, its
    build context and any features) run **on the host with network access**,
    as they do in VS Code. The first time, and whenever an input file changes,
-   t3-pod lists them and asks
-   `Approve this devcontainer's host commands and build? [y/N]`.
+   t3-pod lists them, with any Podman build options and the host
+   environment variables (`${localEnv:...}`) the configuration copies, and
+   asks `Approve this devcontainer's host commands and build? [y/N]`.
+   `--yes` cannot answer this question.
    The input files are `devcontainer.json`, every other file under
    `.devcontainer/` (including `devcontainer-lock.json`) and the Dockerfile.
    Values resolved from your environment, such as `${localEnv:DISPLAY}`, do

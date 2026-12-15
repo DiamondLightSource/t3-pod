@@ -35,6 +35,7 @@ from .runtime import (
     IMAGE,
     STATE,
     Mount,
+    container_storage,
     extra_mounts,
     profile_path,
     provider_mounts,
@@ -348,6 +349,9 @@ class Plan:
         print(f"Project devcontainer: {str(self.file)!r}")
         if source == self.project:
             print(f"Writable workspace {str(source)!r} -> {target!r}")
+        elif not self.project.is_relative_to(source):
+            access = "Writable" if writable else "Read-only"
+            print(f"{access} workspace mount {str(source)!r} -> {target!r}")
         elif writable:
             print(
                 f"Writable parent workspace {str(source)!r} -> {target!r} "
@@ -394,10 +398,14 @@ class Plan:
         previous = record.read_text() if record.exists() else ""
         if previous == digest:
             return
-        if previous and yes:
+        if yes:
+            # An agent-planted configuration never runs unattended.
             raise ValueError(
                 f"{self.file} or its build inputs changed since you approved them. "
                 "Launch without --yes to review the changes."
+                if previous
+                else "The first launch of a devcontainer must be approved "
+                "interactively once. Launch without --yes."
             )
         status = "Changed" if previous else "New"
         print(f"{status} devcontainer. These run ON THIS HOST with network access:")
@@ -708,7 +716,13 @@ def plan(workspace: "Workspace", writable_parent: bool = False) -> Plan:
     guarded = protected()
     runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
     private = [Path.home(), login, STATE, Path.home() / ".config/t3-pod", runtime]
+    storage = [p.resolve() for p in container_storage()]
     for source, _, writable in [result_plan.workspace, *result_plan.binds]:
+        if any(p.is_relative_to(source) or source.is_relative_to(p) for p in storage):
+            raise ValueError(
+                f"Devcontainer mount {str(source)!r} overlaps Podman's storage or "
+                "configuration."
+            )
         if any(Path(p).resolve().is_relative_to(source) for p in private):
             raise ValueError(
                 f"Devcontainer mount {str(source)!r} contains your home, "

@@ -165,7 +165,10 @@ Risks to accept before using it:
     `initializeCommand` is only a `mkdir`);
   - other files in the build context.
 
-  Review those yourself, and approve only trusted projects.
+  Review those yourself, and approve only trusted projects. `--yes` never
+  gives this approval: a new or changed configuration must be approved
+  interactively, so a `devcontainer.json` the agent plants or edits cannot
+  run on the host unattended.
 - **Parent workspace mounts.** A `workspaceMount` of the parent folder, as in
   ibek, is mounted read-only, and only the project is writable. With
   `--writable-parent`, every sibling folder becomes writable by the agent.
