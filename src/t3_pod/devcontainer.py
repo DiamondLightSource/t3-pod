@@ -32,7 +32,6 @@ from typing import TYPE_CHECKING, Any, cast
 
 from . import engine, hardening
 from .runtime import (
-    IMAGE,
     STATE,
     Mount,
     container_storage,
@@ -518,7 +517,7 @@ class Plan:
         env_file: Path | None,
         mounts: tuple[tuple[Path, bool], ...],
     ) -> Generator[str]:
-        image = workspace_image(IMAGE)
+        image = workspace_image()
         binds = extra_mounts(mounts, self.workspace[0], profile, env_file)
         # As in the dedicated image: provider homes, .env read-only.
         for source, target, writable in provider_mounts(

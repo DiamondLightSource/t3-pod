@@ -715,6 +715,7 @@ def test_extra_mount_inside_parent_refused_before_approval(
     with (
         patch.object(cli, "podman", return_value="true"),
         patch.object(plan, "approve") as approve,
+        patch.object(cli, "workspace_image"),
     ):
         status = cli.main(
             ["shell", "--devcontainer", "--isolated", "--mount", str(sibling)]
