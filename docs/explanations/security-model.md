@@ -126,8 +126,32 @@ has been checked on a DLS RHEL 8 workstation with enforcing SELinux, but
 full deployment validation there and on production networks is still
 outstanding. See [](../how-to/deployment.md).
 
-The optional [TCP device relay](../how-to/tcp-relay.md) is a separate,
-host-granted path that applies independently of the HTTPS allowlist.
+### TCP grants to private addresses
+
+[TCP grants](../how-to/tcp-relay.md) (`--allow-ip`, `t3-pod tcp`) are a
+separate path, approved per session and independent of the HTTPS
+allowlist. The broker still refuses every private, literal or non-global
+destination; a grant never widens it.
+
+For each grant the launcher, from outside the container through Podman's
+user namespace, adds the approved addresses to the container's loopback
+interface and an nftables redirect from them to a listener that the host
+holds in the container's network namespace. The host reads each
+connection's original destination, checks it against the current grants and
+connects from its own network identity. The container gets no route, no
+capability, no device and no socket that could add a grant, and its
+validation is unchanged. Revoking a grant removes its addresses and rules
+and closes its open connections.
+
+What a grant opens: any process in the workspace can send arbitrary TCP
+traffic to every granted address and port, as the host. Granting a range
+grants every address in it. Granting the host's own address, or a forwarding
+service, gives the workspace whatever those reach. Host names are resolved
+once, on the host, when granted, and written to the workspace's
+`/etc/hosts`; in the default profile the agent can edit that file, which
+changes only which granted address a name reaches. Loopback, link-local,
+multicast and reserved addresses, and ranges overlapping them, are refused.
+UDP is not relayed.
 
 ## Project devcontainers
 
@@ -194,7 +218,6 @@ Known limitations:
 - With `--strict`, the uv-managed Python lives in the tmpfs home and is
   downloaded again by the setup hooks at each launch.
 - The `gh` and `gh-auth` clients need `/usr/bin/python3` in the project image.
-- TCP grants need the workspace image's `socat`, run through its loader.
 - `t3-pod verify` checks only the dedicated image.
 - The T3 log in the state directory is rewritten at each launch, but grows
   without limit during a session.

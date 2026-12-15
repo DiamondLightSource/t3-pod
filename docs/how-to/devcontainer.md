@@ -187,14 +187,8 @@ installed next to the project. Install it with `uv tool install`.
 - The tools come from the workspace image, mounted read-only at `/t3pod`.
 - The `gh` and `gh-auth` broker clients need `/usr/bin/python3` in the
   devcontainer image. python-copier-template images have it.
-- The project image has no `socat` for [TCP grants](tcp-relay.md). Run the
-  workspace image's copy through its own loader instead:
-
-  ```bash
-  /t3pod/lib64/ld-linux-x86-64.so.2 --library-path /t3pod/usr/lib/x86_64-linux-gnu \
-      /t3pod/usr/bin/socat TCP-LISTEN:9500,bind=127.0.0.1,reuseaddr,fork \
-      UNIX-CONNECT:/egress/tcp-192.0.2.1-5000
-  ```
+- [TCP grants](tcp-relay.md) work as in the dedicated image, with the
+  project image's own `ssh`, `telnet` or IOC.
 
 ## Profiles
 

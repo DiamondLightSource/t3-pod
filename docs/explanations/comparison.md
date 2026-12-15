@@ -38,7 +38,7 @@ which processes share the network restrictions.
 | Tunnel device | Requires `/dev/net/tun` | No tunnel device |
 | Public internet | General internet access from the jail | Proxy-aware clients can request public IPv4 destinations on port 443 |
 | Internet controls | Route filtering | Live HTTPS hostname policy, subject to address and route checks |
-| Explicit LAN device access | `allow-ip` grants access to an individual IP | Host-granted TCP relay per IPv4 address and port (prototype) |
+| Explicit LAN device access | `allow-ip` grants access to an individual IP | `--allow-ip` grants transparent TCP to an IPv4 address, range or host name, optionally by port |
 
 For example, a tool that opens a direct SSH connection to a public Git
 server can use the general internet path in the claude-sandbox jail.
@@ -61,12 +61,13 @@ other LAN devices remain unreachable. The
 supports a whole-device exception by IP address. In t3-pod, adding a
 hostname to `--allow` still applies the LAN exclusions.
 
-The prototype uses a separate host-authorised Unix socket per approved
-IPv4 address and TCP port. Configurable clients can use a loopback listener
-without giving the pod a LAN route. The host can withdraw a grant during
-a session. Site validation remains open. Do clients need whole-IP access
-across multiple ports, the original device address, UDP, or broadcast or
-multicast discovery? The prototype provides none of those capabilities.
+t3-pod's `--allow-ip` grants TCP to approved IPv4 addresses, ranges or
+host names, optionally limited to ports. Clients use the device's real
+address or name unchanged; the host checks each connection against the
+grants and makes it, so the pod still has no LAN route. The host can grant
+and withdraw access during a session. UDP, broadcast and multicast
+discovery, such as EPICS Channel Access name searches, are not covered. See
+[](../how-to/tcp-relay.md).
 
 ## What persists across projects
 
