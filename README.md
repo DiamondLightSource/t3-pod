@@ -13,10 +13,10 @@ with loopback-only networking and the project mounted at
 kept per project, or `--strict` gives a read-only system that is removed at
 exit. Outbound HTTPS goes through a host broker with a live
 hostname policy, and the host keyring holds GitHub tokens. Each
-project's launch options are remembered, so a plain `t3-pod` relaunches
-it the same way, and asks again only when what the agent can reach
-changes. A confined Chromium window on your desktop connects to the
-container without a published host port. In a project with a
+project's launch options are remembered. Plain `t3-pod` opens a confined
+Chromium window without a published host port and returns the host prompt.
+You confirm proposed GitHub grants at each new interactive session.
+In a project with a
 python-copier-template devcontainer, t3-pod can launch that devcontainer
 with the same hardening.
 `t3-pod claude`, `t3-pod codex`, `t3-pod shell` and `t3-pod exec -- CMD`

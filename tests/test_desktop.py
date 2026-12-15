@@ -1,0 +1,114 @@
+"""Run the desktop supervisor and brokers with a stand-in container and browser."""
+
+import contextlib
+import os
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from typing import Any
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from t3_pod import cli, control, github, relay, runtime, settings
+from t3_pod.endpoint import Endpoint
+
+CID = "c" * 64
+
+
+def desktop(project: Path, mode: str) -> int:
+    runtime.STATE = project.parent / "state"
+    space = runtime.Workspace(project)
+    settings.save(space, settings.LaunchOptions(), [])
+    prepared = cli.Prepared(settings.LaunchOptions(), None, (), None, None, (), [], [])
+    if mode == "devcontainer":
+        space.devcontainer = MagicMock()
+        space.devcontainer.container.return_value = contextlib.nullcontext(CID)
+
+    def browser(*args: Any, **kwargs: Any):
+        if mode == "failure":
+            return 2
+        (project / "supervisor").write_text(str(os.getsid(0)))
+        assert not kwargs["until"]()
+        for _ in range(500):
+            if (project / "close").exists():
+                return 0
+            time.sleep(0.02)
+        raise TimeoutError
+
+    with (
+        patch.object(space, "container", return_value=contextlib.nullcontext(CID)),
+        patch.object(space, "current", return_value=CID),
+        patch.object(Endpoint, "state", return_value=b"started"),
+        patch.object(cli.window, "check"),
+        patch.object(cli.window, "find_browser", return_value="chromium"),
+        patch.object(cli.window, "window_open", side_effect=[False, True]),
+        patch.object(cli.window.Confined, "run", browser),
+        patch.object(cli, "browser_url", return_value="http://127.0.0.1"),
+        patch.object(cli, "keep", side_effect=AssertionError),
+        patch.object(cli, "in_pod", side_effect=AssertionError),
+    ):
+        return cli.launch(space, prepared, True, None)
+
+
+if __name__ == "__main__":
+    sys.exit(desktop(Path(sys.argv[1]), sys.argv[2]))
+
+
+@pytest.mark.parametrize("mode", ["dedicated", "devcontainer", "failure"])
+def test_desktop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str):
+    monkeypatch.setattr(runtime, "STATE", tmp_path / "state")
+    project = tmp_path / "project"
+    project.mkdir()
+    space = runtime.Workspace(project)
+    folder = space.state / CID
+    with tempfile.TemporaryDirectory() as runtime_dir:
+        # communicate() also waits for inherited output pipes to close.
+        result = subprocess.run(
+            [sys.executable, __file__, str(project), mode],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            env={**os.environ, "XDG_RUNTIME_DIR": runtime_dir},
+        )
+        if mode == "failure":
+            assert result.returncode == 1
+            assert "browser exited with status 2" in result.stderr
+        else:
+            assert result.returncode == 0, result.stderr
+            assert int((project / "supervisor").read_text()) != os.getsid(0)
+            assert (folder / "devcontainer").exists() == (mode == "devcontainer")
+            with (
+                patch.object(cli, "podman", return_value="true"),
+                patch.object(runtime.Workspace, "current", return_value=CID),
+                patch.object(github, "credential", return_value="fixture-secret"),
+            ):
+                assert (
+                    cli.main(["gh-auth", "--project", str(project), "--grant", "edit"])
+                    == 0
+                )
+            assert github.active_profiles(folder) == ["edit"]
+            assert control.command(folder, "set", []) == set()
+            assert relay.request(folder, "list").startswith("TCP grants:")
+            with contextlib.ExitStack() as window:
+                if mode == "devcontainer":
+                    with space.attached():
+                        (project / "close").touch()
+                        time.sleep(1.2)
+                        assert control.command(folder, "list", []) == set()
+                        window.enter_context(space.attached("windows"))
+                    time.sleep(1.2)
+                    assert control.command(folder, "list", []) == set()
+                else:
+                    (project / "close").touch()
+            for _ in range(100):
+                if not space.running():
+                    break
+                time.sleep(0.05)
+        if mode != "failure":
+            assert (settings.load(space) or {})["options"]["gh_auth"] == ["edit"]
+        assert not space.running()
+        assert not folder.exists()
+        assert not (Path(runtime_dir) / "t3-pod" / space.state.name).exists()

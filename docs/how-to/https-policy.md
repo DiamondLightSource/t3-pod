@@ -36,7 +36,8 @@ Removing the last rule denies all destinations. Invalid changes leave
 the previous policy in force. `--reset` restores the launch list, including
 unrestricted public IPv4 if launched without `--allow`.
 
-The launcher keeps these changes in memory for this session only. Its
+Live changes last for the desktop session. Foreground launches can
+[save changes at exit](remember-launch-options.md). The
 control socket lives outside the container mounts. CONNECT and GitHub
 share the policy. Withdrawal
 shuts down affected upstream sockets, including

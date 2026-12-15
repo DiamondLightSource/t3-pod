@@ -18,8 +18,8 @@ t3-pod --allow-ip pmac-01 --allow-ip 172.23.10.0/24:22,23
 
 The launch summary lists each grant before you approve the launch, with the
 addresses that a host name resolved to on the host. A plain relaunch
-grants them again, and grants changed during a session can be kept for the
-next one (see [](remember-launch-options.md)).
+grants them again. Live changes last for the desktop session. Foreground
+launches can [save changes at exit](remember-launch-options.md).
 
 ## Grant and revoke during a session
 

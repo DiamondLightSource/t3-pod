@@ -12,8 +12,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from t3_pod import github, proxy
-from t3_pod.runtime import grant_directory, serving
+from t3_pod import github, proxy, settings
+from t3_pod.runtime import Workspace, grant_directory, serving
 
 
 def request(path: Path, target: str, method: str = "GET", framing: str = "") -> bytes:
@@ -38,8 +38,12 @@ def test_grants(tmp_path: Path):
     parser = argparse.ArgumentParser()
     github.grant_options(parser)
 
+    space = Workspace.__new__(Workspace)
+    space.state = tmp_path
+    settings.save(space, settings.LaunchOptions(), [])
+
     def manage(*args: str):
-        github.manage(tmp_path, "session", parser.parse_args(args))
+        github.manage(space, "session", parser.parse_args(args))
 
     folder = tmp_path / "session"
     path = tmp_path / "github"
@@ -148,18 +152,69 @@ def test_git(service: str):
             assert github.route(method, path, False)[2] == service
 
 
-def test_launch_grant(tmp_path: Path):
+def test_launch_grants(
+    tmp_path: Path, host_config: Path, capsys: pytest.CaptureFixture[str]
+):
+    parser = argparse.ArgumentParser()
+    github.grant_options(parser)
+    host_config.write_text('gh-auth = ["readonly", "shared"]')
+    one, two = Workspace.__new__(Workspace), Workspace.__new__(Workspace)
+    for space, name in [(one, "one"), (two, "two")]:
+        space.state = tmp_path / name
+        (space.state / "session").mkdir(parents=True)
+        settings.save(space, settings.LaunchOptions(), ["mounts"])
+
+    def manage(space: Workspace, *args: str):
+        github.manage(space, "session", parser.parse_args(args))
+
+    def launch(space: Workspace, **flags: bool):
+        return settings.resolve_launch(argparse.Namespace(**flags), space)
+
     with (
-        grant_directory(tmp_path / "session") as folder,
-        patch.object(github, "credential") as token,
+        patch.object(github, "credential", return_value="fixture-secret"),
+        patch("sys.stdin.isatty", return_value=True),
+        patch("builtins.input", side_effect=["n", ""]) as ask,
     ):
-        token.side_effect = ValueError
-        github.grant_readonly(tmp_path, "session")
-        assert not github.active_profiles(folder)
-        token.side_effect = None
-        github.grant_readonly(tmp_path, "session")
-        assert github.active_profiles(folder) == ["readonly"]
-        token.assert_called_with("readonly")
+        manage(one, "edit", "shared")
+        manage(two, "edit")
+        options = launch(one, strict=True)
+        assert github.proposed(options, True, False) == []
+        assert github.proposed(launch(one), True, False) == [
+            "readonly",
+            "shared",
+            "edit",
+        ]
+        out = capsys.readouterr().out
+        assert "fixture-secret" not in out
+        assert out.count("readonly (global default)") == 2
+        assert out.count("edit (project)") == 2
+        assert out.count("shared (global default, project)") == 2
+        assert github.proposed(launch(one, no_gh_auth=True), True, True) == []
+        assert github.proposed(launch(one), True, True) == options.gh_auth
+        assert ask.call_count == 2
+        manage(one, "--remove", "edit")
+        assert "edit" not in launch(one).gh_auth
+        assert "edit" in launch(two).gh_auth
+        manage(one, "--clear")
+        assert not github.active_profiles(one.state / "session")
+        assert launch(one).gh_auth == ["readonly", "shared"]
+        assert (settings.load(one) or {})["options"]["gh_auth"] == []
+        assert (settings.load(one) or {})["approved"] == ["mounts"]
+
+
+def test_automatic_readonly():
+    options = settings.LaunchOptions()
+    with (
+        patch.object(github, "keyring", return_value="readonly\n") as keyring,
+        patch("sys.stdin.isatty", return_value=False),
+    ):
+        assert github.proposed(options, False, True) == []
+        keyring.assert_not_called()
+        assert github.proposed(options, True, False) == []
+        assert github.proposed(options, True, True) == ["readonly"]
+        keyring.assert_called_with("status")
+        keyring.side_effect = ValueError
+        assert github.proposed(options, True, True) == []
 
 
 def test_keyring_verbs(capsys: pytest.CaptureFixture[str]):
@@ -245,7 +300,7 @@ def test_pr_snapshot(tmp_path: Path):
         patch("ssl.create_default_context"),
         patch("http.client.HTTPSConnection") as conn,
     ):
-        github.grant_readonly(tmp_path, "session")
+        github.grant(folder, ["readonly"])
         token.reset_mock()
         prefix = "readonly/repos/org/repo/"
         for endpoint in [
@@ -349,7 +404,7 @@ def test_certificate_failure(tmp_path: Path):
         )
         target = "readonly/repos/octocat/Hello-World"
         assert b"403" in request(path, target)
-        github.grant_readonly(tmp_path, "session")
+        github.grant(folder, ["readonly"])
         error = request(path, target)
         assert b"502" in error and b"CA certificates" in error
         assert b"403" not in error and b"fixture-secret" not in error

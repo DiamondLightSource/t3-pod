@@ -10,19 +10,13 @@ import signal
 import subprocess
 import sys
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from . import __version__, control, devcontainer, engine, relay, window
 from .endpoint import Endpoint
-from .github import (
-    active_profiles,
-    grant_options,
-    grant_readonly,
-    manage,
-    manage_profiles,
-)
 from .github import grant as grant_profiles
+from .github import grant_options, manage, manage_profiles, proposed
 from .pairing import browser_url
 from .proxy import destination, parse_allowed
 from .runtime import (
@@ -38,7 +32,7 @@ from .settings import LaunchOptions, confirm, keep, resolve_launch
 from .settings import access as access_summary
 
 
-def open_window(workspace: Workspace) -> int:
+def open_window(workspace: Workspace, ready: Callable[[], None] | None = None) -> int:
     cid = workspace.current()
     log = None
     if (workspace.state / cid / "devcontainer").exists():
@@ -58,17 +52,25 @@ def open_window(workspace: Workspace) -> int:
         command = window.browser_command(browser, profile, 3773)
         command[-1] = "--app=" + browser_url(endpoint, profile, log)
 
-        # Let Confined.run reap Chrome and its process group on shell exit.
+        # Let Confined.run reap Chrome and its process group on termination.
         def terminate(_signum: int, _frame: object) -> None:
             raise SystemExit(0)
 
-        signal.signal(signal.SIGTERM, terminate)
-        signal.signal(signal.SIGHUP, terminate)
+        if ready is None:
+            signal.signal(signal.SIGTERM, terminate)
+            signal.signal(signal.SIGHUP, terminate)
+        deadline = time.monotonic() + 30
         reason = None
 
         def ended() -> bool:
-            nonlocal reason
+            nonlocal reason, ready
             reason = endpoint.ended()
+            if ready and not reason:
+                if window.window_open(profile):
+                    ready()
+                    ready = None
+                elif time.monotonic() >= deadline:
+                    raise window.BrowserError("Timed out waiting for the browser")
             return reason is not None
 
         status = confined.run(command, quiet=True, until=ended)
@@ -79,6 +81,8 @@ def open_window(workspace: Workspace) -> int:
         print(f"t3-pod: window closed: {reason}{found}", file=sys.stderr)
     elif status:
         print(f"t3-pod: the browser exited with status {status}", file=sys.stderr)
+    if ready:
+        raise window.BrowserError("Browser exited before opening the window")
     return status
 
 
@@ -146,7 +150,7 @@ class Prepared:
     profile: Path | None
     env_file: Path | None
     mounts: tuple[tuple[Path, bool], ...]
-    auto_auth: bool
+    profiles: list[str]
     context: list[str]  # Approved summary lines derived at launch.
 
 
@@ -219,10 +223,6 @@ def prepare(workspace: Workspace, opts: object, yes: bool) -> Prepared | None:
     auto_auth = not options.no_gh_auth and any(
         destination(host + ":443", allowed) for host in ("github.com", "api.github.com")
     )
-    if auto_auth:
-        print("GitHub reads will use the readonly profile if available.")
-    for name in options.gh_auth:
-        print(f"GitHub grant {name}, which may write")
     if dev:
         dev.approve(yes)
     context = [f"Provider profile {profile}" if profile else "Temporary provider homes"]
@@ -238,55 +238,98 @@ def prepare(workspace: Workspace, opts: object, yes: bool) -> Prepared | None:
         ]
     else:
         context.append("Dedicated image")
-    if auto_auth:
-        context.append("Automatic readonly GitHub grant")
     if not confirm(workspace, options, access_summary(options, context), yes):
         return None
+    profiles = proposed(options, auto_auth, yes)
     mounts = tuple((src, rw) for src, _, rw in binds)
-    return Prepared(
-        options, allowed, tcp, profile, env_file, mounts, auto_auth, context
-    )
+    return Prepared(options, allowed, tcp, profile, env_file, mounts, profiles, context)
+
+
+def desktop_session(run: Callable[[Callable[[], None]], int]) -> int:
+    """Fork after approval, before any broker threads or container resources.
+    Keep startup output on the terminal until the child signals readiness.
+    """
+    sys.stdout.flush()
+    sys.stderr.flush()
+    read, write = os.pipe()
+    pid = os.fork()
+    if pid:
+        os.close(write)
+        try:
+            if os.read(read, 1):
+                print("T3 is ready. Run t3-pod stop to end the session.")
+                return 0
+        except BaseException:
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGTERM)
+            os.waitpid(pid, 0)
+            raise
+        finally:
+            os.close(read)
+        os.waitpid(pid, 0)  # Startup failed. Wait for session cleanup.
+        print("t3-pod: desktop startup failed", file=sys.stderr)
+        return 1
+
+    def ready() -> None:
+        sys.stdout.flush()
+        sys.stderr.flush()
+        with open(os.devnull, "wb") as sink:
+            os.dup2(sink.fileno(), 1)
+            os.dup2(sink.fileno(), 2)
+        os.write(write, b"1")
+        os.close(write)
+
+    status = 1
+    try:
+        os.close(read)
+        os.setsid()
+        with open(os.devnull, "rb") as source:
+            os.dup2(source.fileno(), 0)
+        status = run(ready)
+    except Exception as error:
+        print(f"t3-pod: {error}", file=sys.stderr, flush=True)
+    finally:
+        os._exit(status)
 
 
 def launch(
     workspace: Workspace, prepared: Prepared, desktop: bool, command: list[str] | None
 ) -> int:
-    """Run the session until its command exits, then offer to keep changed
-    grants. Install the SIGHUP and SIGTERM handlers (stop) first."""
-    p = prepared
+    if desktop:
+        return desktop_session(
+            lambda ready: supervise(workspace, prepared, None, ready)
+        )
+    return supervise(workspace, prepared, command)
+
+
+def supervise(
+    workspace: Workspace,
+    p: Prepared,
+    command: list[str] | None,
+    ready: Callable[[], None] | None = None,
+) -> int:
     with workspace.session(p.allowed, p.profile, p.env_file, p.mounts, p.tcp) as (
         cid,
         broker,
         tcp,
     ):
-        folder = workspace.state / cid
-        if p.auto_auth:
-            grant_readonly(workspace.state, cid)
-        granted = True
-        if p.options.gh_auth:
+        for name in p.profiles:
             try:
-                grant_profiles(folder, p.options.gh_auth)
+                grant_profiles(workspace.state / cid, [name])
             except (OSError, ValueError, subprocess.SubprocessError) as error:
-                granted = False
-                names = ", ".join(p.options.gh_auth)
                 print(
-                    f"t3-pod: GitHub grants {names} not applied ({error}). Add a "
+                    f"t3-pod: GitHub grant {name} not applied ({error}). Add a "
                     "missing profile with t3-pod gh-auth --add NAME.",
                     file=sys.stderr,
                 )
-        proc = None
-        if desktop:
-            proc = subprocess.Popen(
-                [
-                    sys.executable,
-                    "-I",
-                    str(Path(__file__).with_name("__main__.py")),
-                    "window",
-                    "--project",
-                    str(workspace.project),
-                ],
-                start_new_session=True,
-            )
+        if ready:
+            endpoint = Endpoint(cid)
+            status = open_window(workspace, ready)
+            while workspace.terminals() or workspace.terminals("windows"):
+                if endpoint.ended():
+                    break
+                time.sleep(1)
+            return status
         where = " in the devcontainer" if workspace.devcontainer else ""
         if command:
             print(
@@ -297,26 +340,15 @@ def launch(
             print("T3 is ready in the devcontainer. Exit this shell to stop.")
         else:
             print("T3 is ready. Run verify-sandbox here. Exit this shell to stop.")
-        try:
-            status = subprocess.call(in_pod(workspace, cid, command))
-            release(workspace)
-            # Not after a closed terminal or kill: stop() raises instead.
-            profiles = set(active_profiles(folder))
-            if p.auto_auth and "readonly" not in p.options.gh_auth:
-                profiles.discard("readonly")
-            rules = broker.policy.rules
-            live: dict[str, list[str] | None] = {
-                "allow": None if rules is None else sorted(rules),
-                "allow_ip": list(tcp.grants),
-                # Not offered as removed when the launch could not grant them.
-                "gh_auth": sorted(profiles) if granted else p.options.gh_auth,
-            }
-            keep(workspace, p.options, live, p.context)
-            return status
-        finally:
-            if proc is not None and proc.poll() is None:
-                proc.terminate()
-                proc.wait()
+        status = subprocess.call(in_pod(workspace, cid, command))
+        release(workspace)
+        rules = broker.policy.rules
+        live: dict[str, list[str] | None] = {
+            "allow": None if rules is None else sorted(rules),
+            "allow_ip": list(tcp.grants),
+        }
+        keep(workspace, p.options, live, p.context)
+        return status
 
 
 def stop(_signum: int, _frame: object) -> None:
@@ -461,7 +493,7 @@ def main(args: Sequence[str] | None = None) -> int:
         parser.add_argument(
             "--no-gh-auth",
             action="store_true",
-            help="skip the automatic read-only GitHub grant",
+            help="skip all GitHub grants at startup",
         )
         for flag, access in (("--mount", "read-only"), ("--mount-rw", "read/write")):
             parser.add_argument(
@@ -600,7 +632,7 @@ def main(args: Sequence[str] | None = None) -> int:
                     command[2:2] = ["--project", str(opts.project)]
                 print("Granting needs a running session:", shlex.join(command))
                 return 0
-            manage(workspace.state, workspace.current(), opts)
+            manage(workspace, workspace.current(), opts)
             return 0
         if opts.command == "reset":
             workspace.reset()
@@ -610,7 +642,8 @@ def main(args: Sequence[str] | None = None) -> int:
             )
             return 0
         if opts.command == "window":
-            return open_window(workspace)
+            with workspace.attached("windows"):
+                return open_window(workspace)
         if opts.command == "stop":
             podman("stop", "-t", "5", workspace.current())
             return 0
@@ -649,7 +682,9 @@ def main(args: Sequence[str] | None = None) -> int:
             "codex": ["codex", *rest],
             "exec": rest,
         }.get(opts.command)
-        if opts.command != "start" and workspace.running():
+        if workspace.running():
+            if opts.command == "start":
+                raise ValueError("Session running. Use shell, window, verify or stop.")
             changed = [
                 key
                 for key, value in vars(opts).items()
@@ -661,7 +696,7 @@ def main(args: Sequence[str] | None = None) -> int:
         prepared = prepare(workspace, opts, opts.yes)
         if prepared is None:
             return 1
-        # A closed terminal or kill stops or removes the container as an exit.
+        # A foreground owner must unwind its session on terminal close.
         for number in (signal.SIGHUP, signal.SIGTERM):
             signal.signal(number, stop)
         return launch(workspace, prepared, opts.command == "start", argv)

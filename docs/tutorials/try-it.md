@@ -44,19 +44,24 @@ t3-pod build
 
 The launcher asks before mounting the project.
 The first window uses T3's one-time pairing URL. Its fragment can appear
-in the browser process arguments. You can close the window without
-stopping the server. Exit the original shell to stop the container. The
-next launch in the same project starts it again, with anything installed
-in it; `t3-pod reset` discards it, and `--strict` uses a read-only container
-that is removed at exit. Run these commands in another terminal with the
-same project path.
+in the browser process arguments. Once the window opens, you get your
+host prompt back. You can close this terminal or run commands here.
 
 ```bash
 t3-pod verify --project "$project"
-t3-pod window --project "$project"
-t3-pod stop --project "$project"
-t3-pod reset --project "$project"
+t3-pod shell --project "$project"
 ```
+
+Close the window while that shell stays open. From another host terminal
+you can reopen it with `t3-pod window --project "$project"`. With the window
+closed, exit the last attached shell to stop the session. T3's integrated
+terminals do not keep it running. To force a stop, use
+`t3-pod stop --project "$project"`.
+
+Save your work before closing. Relaunching restores persistent files and
+threads, but cannot recover running processes or unsaved work. The default
+container keeps installed packages until recreation or `t3-pod reset`.
+A `--strict` container is removed at exit.
 
 The project defaults to the current directory. Use `shell` to skip the
 window, or to open more shells in a running session; see
