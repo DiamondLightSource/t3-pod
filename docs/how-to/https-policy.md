@@ -2,7 +2,8 @@
 
 The container has loopback only. Applications that support `HTTPS_PROXY`
 can request a tunnel to a public IPv4 destination on port 443. To narrow
-this to specific DNS names at launch, use an allowlist.
+this to specific DNS names at launch, use an allowlist. Loopback is in
+`NO_PROXY`, so local servers such as T3's own are reached directly.
 
 ```bash
 t3-pod shell --project "$project" \

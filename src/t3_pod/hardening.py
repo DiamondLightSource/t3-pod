@@ -21,6 +21,7 @@ LOADER = (
     "--library-path",
     f"/t3pod/usr/lib/{'aarch64' if ARM else 'x86_64'}-linux-gnu",
 )
+LOOPBACK = "127.0.0.1,localhost,::1"
 BASE = (
     "--pull=never",
     "--network=none",
@@ -37,9 +38,9 @@ BASE = (
     # Claude Code sends plain http:// requests through HTTPS_PROXY too. Without
     # these, T3's own MCP server on loopback gets the broker's 403.
     "-e",
-    "NO_PROXY=127.0.0.1,localhost,::1",
+    f"NO_PROXY={LOOPBACK}",
     "-e",
-    "no_proxy=127.0.0.1,localhost,::1",
+    f"no_proxy={LOOPBACK}",
 )
 
 

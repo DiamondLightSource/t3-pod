@@ -93,7 +93,8 @@ These are replaced:
 - **`runArgs`** are merged with the [profile](#profiles)'s hardening, the
   same as the dedicated image's:
   - no network: HTTPS goes through the host broker via `HTTPS_PROXY`, and
-    `NO_PROXY` keeps loopback, where T3 serves its MCP tools, direct;
+    `NO_PROXY` keeps loopback, where T3 serves its MCP tools, direct (a
+    project's own `NO_PROXY` or `no_proxy` is kept, with loopback added);
   - `no-new-privileges`, private IPC and PID namespaces;
   - by default, root with six capabilities and a writable system; with
     `--strict`, user `ubuntu` (uid 1000) with no capabilities, a read-only

@@ -987,6 +987,19 @@ def test_run_args_mounts_are_reviewed(project: Path, monkeypatch: pytest.MonkeyP
         make_plan(project, data)
 
 
+def test_project_no_proxy_keeps_loopback(project: Path):
+    """A project's own NO_PROXY would replace t3-pod's and send T3's MCP
+    requests to the broker."""
+    data = configuration(project)
+    data["configuration"]["containerEnv"] = {"NO_PROXY": ".diamond.ac.uk"}
+    data["configuration"]["runArgs"] = ["-e", "no_proxy="]
+    _, plan = make_plan(project, data)
+    assert plan.override([])["containerEnv"] == {
+        "NO_PROXY": ".diamond.ac.uk,127.0.0.1,localhost,::1",
+        "no_proxy": "127.0.0.1,localhost,::1",
+    }
+
+
 def test_mounts_containing_home_are_refused(
     project: Path, monkeypatch: pytest.MonkeyPatch
 ):

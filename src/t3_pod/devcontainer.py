@@ -464,8 +464,13 @@ class Plan:
             mount_string("bind", str(s), t, w) for s, t, w in self.binds
         ] + [mount_string("volume", n, t, True) for t, n in renamed.items()]
         config["runArgs"] = run
-        if self.env:
-            config["containerEnv"] = {**(config.get("containerEnv") or {}), **self.env}
+        env: dict[str, Any] = {**(config.get("containerEnv") or {}), **self.env}
+        for name in ("NO_PROXY", "no_proxy"):
+            # The project's own exceptions replace ours: keep loopback in them.
+            if name in env:
+                env[name] = f"{env[name]},{hardening.LOOPBACK}".lstrip(",")
+        if env:
+            config["containerEnv"] = env
         config["containerUser"] = config["remoteUser"] = self.user
         config["updateRemoteUserUID"] = False
         return config
