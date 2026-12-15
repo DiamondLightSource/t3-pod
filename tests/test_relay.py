@@ -244,6 +244,7 @@ def test_removed_container_ends_the_window_at_once():
     "display, port",
     [
         ("localhost:10.0", 6010),
+        ("localhost:10", 6010),
         ("127.0.0.1:21", 6021),
         (":0", None),
         ("unix:0", None),
