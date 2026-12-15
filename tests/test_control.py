@@ -2,6 +2,7 @@
 
 import socket
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from io import BytesIO
 from pathlib import Path
 from threading import Event
@@ -81,6 +82,69 @@ def test_live(tmp_path: Path):
         connect(path, "other.org", 403).close()
 
 
+@contextmanager
+def live_policy(folder: Path, policy: proxy.Policy):
+    with (
+        grant_directory(folder),
+        control.address(folder) as address,
+        control.Control(address, policy) as server,
+        serving(server),
+    ):
+        yield
+
+
+def test_agents_only(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    folder = tmp_path / "session"
+    other = tmp_path / "other"
+    path = tmp_path / "proxy"
+    policy = proxy.Policy({"pypi.org", "chatgpt.com"})
+    hosts = [
+        "api.anthropic.com",
+        "auth.openai.com",
+        "chatgpt.com",
+        "platform.claude.com",
+    ]
+    with (
+        patch.object(cli, "Workspace") as workspace,
+        patch.object(cli, "podman", return_value="true"),
+        live_policy(folder, policy),
+        live_policy(other, proxy.Policy(None)),
+        proxy.Broker(path, policy) as broker,
+        serving(broker),
+        socket.create_server(("127.0.0.1", 0)) as listener,
+        patch.object(proxy, "resolve", return_value=listener.getsockname()),
+    ):
+        workspace.return_value.state = tmp_path
+        workspace.return_value.current.return_value = folder.name
+        listener.settimeout(3)
+        with (
+            connect(path, "pypi.org", 200) as package,
+            listener.accept()[0] as upstream,
+            connect(path, "chatgpt.com", 200) as agent,
+            listener.accept()[0] as retained,
+        ):
+            upstream.settimeout(3)
+            retained.settimeout(3)
+            for action in ("--agents-only", "--list"):
+                assert cli.main(["https", action]) == 0
+                assert capsys.readouterr().out.splitlines() == hosts
+            assert command(other, "list", []) is None
+            assert package.recv(1) == upstream.recv(1) == b""
+            agent.sendall(b"x")
+            assert retained.recv(1) == b"x"
+            for host in ("pypi.org", "github.com", "api.github.com", "sub.chatgpt.com"):
+                connect(path, host, 403).close()
+            for host in hosts:
+                with connect(path, host, 200), listener.accept()[0]:
+                    pass
+            assert cli.main(["https", "--deny-all"]) == 0
+            assert agent.recv(1) == b""
+            for host in hosts:
+                connect(path, host, 403).close()
+            assert cli.main(["https", "--reset"]) == 0
+            assert command(folder, "list", []) == {"pypi.org", "chatgpt.com"}
+
+
 def test_concurrent_withdrawal(tmp_path: Path):
     path = tmp_path / "proxy"
     policy = proxy.Policy({"example.org"})
@@ -107,14 +171,8 @@ def test_concurrent_withdrawal(tmp_path: Path):
 def test_session_scope(tmp_path: Path):
     a, b = tmp_path / "a", tmp_path / "b"
     with (
-        grant_directory(a),
-        grant_directory(b),
-        control.address(a) as left,
-        control.address(b) as right,
-        control.Control(left, proxy.Policy({"example.org"})) as first,
-        control.Control(right, proxy.Policy(None)) as second,
-        serving(first),
-        serving(second),
+        live_policy(a, proxy.Policy({"example.org"})),
+        live_policy(b, proxy.Policy(None)),
     ):
         assert command(a, "set", []) == set()
         assert command(b, "list", []) is None
@@ -222,6 +280,8 @@ def test_https_cli_and_verify(
             assert capsys.readouterr().out.strip() == "TCP grants: " + target
             verify("allow")
             assert https("--remove", "*.example.org") == "pypi.org"
+            https("--agents-only")
+            verify("deny")
             assert https("--deny-all") == "Deny all"
             verify("deny")
             assert cli.main(["tcp", "--revoke", target, *args]) == 0
