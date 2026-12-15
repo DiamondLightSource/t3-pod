@@ -51,3 +51,37 @@ Use the host `verify` command for the current PyPI expectation. Running
 
 See [](../explanations/security-model.md) for how the broker checks
 destinations and what an allowlist cannot prevent.
+
+## Keep signed-in agents connected
+
+From the host, replace the running workspace's HTTPS rules and check the
+exact names in effect.
+
+```bash
+t3-pod https --project "$project" --agents-only
+t3-pod https --project "$project" --list
+```
+
+| Signed-in client | Model requests | OAuth refresh |
+| --- | --- | --- |
+| Claude Code (Claude account) | `api.anthropic.com` | `platform.claude.com` |
+| Codex (ChatGPT account) | `chatgpt.com` | `auth.openai.com` |
+
+A local proxy rejecting CONNECT saw the model hosts with unexpired
+synthetic profiles and the additional refresh hosts with expired profiles
+in Claude Code 2.1.346 and Codex CLI 0.177.4. This checks destinations
+only. Sign in before restricting access. Other versions, initial login,
+API keys, custom providers and tools may need different hosts.
+
+Any process in the pod can reach these names. The proxy cannot restrict
+access by process or API path. Public IPv4 and route checks still apply.
+The preset closes disallowed tunnels and blocks PyPI and GitHub through
+the broker. Separate TCP grants are unaffected by all HTTPS controls.
+Launch `--allow` and live `--set` grant only the rules you supply. Include
+the names above explicitly if you need them alongside other hosts.
+
+Use `t3-pod https --project "$project" --deny-all` as an emergency stop
+for all brokered HTTPS, including both agents. If agents lose access,
+run `t3-pod https --project "$project" --agents-only` from the host and
+retry the prompt. Use `--reset` instead to restore the launch policy,
+which may block the agents or allow unrestricted public access.

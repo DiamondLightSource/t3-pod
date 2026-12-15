@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Control outbound HTTPS &#8212; t3-pod 0.1.0b8.dev2+gcd845b8a4 documentation</title>
+    <title>Control outbound HTTPS &#8212; t3-pod 0.1.0b8.dev4+g8ca223b8f documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=1e33f31a"></script>
+    <script src="../_static/documentation_options.js?v=dc10ef34"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -544,6 +544,50 @@ Use the host <code class="docutils literal notranslate"><span class="pre">verify
 <p>See <a class="reference internal" href="../explanations/security-model.html"><span class="std std-doc">Security model and limits</span></a> for how the broker checks
 destinations and what an allowlist cannot prevent.</p>
 </section>
+<section id="keep-signed-in-agents-connected">
+<h2>Keep signed-in agents connected<a class="headerlink" href="#keep-signed-in-agents-connected" title="Link to this heading">#</a></h2>
+<p>From the host, replace the running workspace’s HTTPS rules and check the
+exact names in effect.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>https<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--agents-only
+t3-pod<span class="w"> </span>https<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--list
+</pre></div>
+</div>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Signed-in client</p></th>
+<th class="head"><p>Model requests</p></th>
+<th class="head"><p>OAuth refresh</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Claude Code (Claude account)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">api.anthropic.com</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">platform.claude.com</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Codex (ChatGPT account)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">chatgpt.com</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">auth.openai.com</span></code></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>A local proxy rejecting CONNECT saw the model hosts with unexpired
+synthetic profiles and the additional refresh hosts with expired profiles
+in Claude Code 2.1.346 and Codex CLI 0.177.4. This checks destinations
+only. Sign in before restricting access. Other versions, initial login,
+API keys, custom providers and tools may need different hosts.</p>
+<p>Any process in the pod can reach these names. The proxy cannot restrict
+access by process or API path. Public IPv4 and route checks still apply.
+The preset closes disallowed tunnels and blocks PyPI and GitHub through
+the broker. Separate TCP grants are unaffected by all HTTPS controls.
+Launch <code class="docutils literal notranslate"><span class="pre">--allow</span></code> and live <code class="docutils literal notranslate"><span class="pre">--set</span></code> grant only the rules you supply. Include
+the names above explicitly if you need them alongside other hosts.</p>
+<p>Use <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">https</span> <span class="pre">--project</span> <span class="pre">&quot;$project&quot;</span> <span class="pre">--deny-all</span></code> as an emergency stop
+for all brokered HTTPS, including both agents. If agents lose access,
+run <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">https</span> <span class="pre">--project</span> <span class="pre">&quot;$project&quot;</span> <span class="pre">--agents-only</span></code> from the host and
+retry the prompt. Use <code class="docutils literal notranslate"><span class="pre">--reset</span></code> instead to restore the launch policy,
+which may block the agents or allow unrestricted public access.</p>
+</section>
 </section>
 
 
@@ -594,6 +638,7 @@ destinations and what an allowlist cannot prevent.</p>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#change-the-policy-of-a-running-workspace">Change the policy of a running workspace</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#keep-signed-in-agents-connected">Keep signed-in agents connected</a></li>
 </ul>
   </nav></div>
 
