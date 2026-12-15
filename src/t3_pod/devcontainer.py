@@ -550,6 +550,7 @@ class Plan:
                 }
             )
         )
+        self.env |= workspace.git
         (self.folder / "override.json").write_text(json.dumps(self.override(run)))
         for name in ("checked", "relays", "refusal"):
             (self.folder / name).unlink(missing_ok=True)

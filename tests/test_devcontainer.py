@@ -362,6 +362,7 @@ def make_plan(
     strict: bool = False,
 ):
     workspace = Workspace(project)
+    workspace.git = {"GIT_AUTHOR_NAME": "Ada"}
     output = json.dumps(data or configuration(project))
     result = subprocess.CompletedProcess([], 0, output, "")
     with (
@@ -769,6 +770,7 @@ def test_container_lifecycle(project: Path):
     assert "--userns=keep-id:uid=1000,gid=1000" in run and "--user=1000:1000" in run
     assert f"--tmpfs={HOME}:rw,mode=700,U" in run and "IS_SANDBOX=1" not in run
     assert override["remoteUser"] == "ubuntu"
+    assert override["containerEnv"] == {"GIT_AUTHOR_NAME": "Ada"}
     expected = json.loads((plan.folder / "expected.json").read_text())
     assert ["/t3pod", "image", "imageid", False] in expected["mounts"]
 

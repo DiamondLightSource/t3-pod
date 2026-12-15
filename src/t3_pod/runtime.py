@@ -2,6 +2,7 @@
 
 import contextlib
 import fcntl
+import functools
 import hashlib
 import json
 import os
@@ -221,7 +222,7 @@ def validate(
     ):
         raise ValueError("Unsafe container configuration")
     expected = {
-        ("/workspace", "bind", str(project), True),
+        (f"/workspaces/{project.name}", "bind", str(project), True),
         ("/egress", "bind", str(bridge), False),
         ("/root/.t3", "volume", volume, True),
     }
@@ -268,6 +269,8 @@ class Workspace:
         # --strict, for both the dedicated image and devcontainers.
         self.strict = False
         self.volume = self.name + "-threads"
+        # As in VS Code: same-named clones share T3 and provider history.
+        self.folder = f"/workspaces/{self.project.name}"
         self.state = STATE / key
         self.state.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.record = self.state / "container"
@@ -283,9 +286,28 @@ class Workspace:
             raise ValueError("Container identity changed")
         return cid
 
+    @functools.cached_property
+    def git(self) -> dict[str, str]:
+        """The host's global Git author, and nothing else from its config."""
+        env: dict[str, str] = {}
+        for key in ("name", "email"):
+            try:
+                value = subprocess.run(
+                    ["git", "config", "--global", "--get", "user." + key],
+                    capture_output=True,
+                    text=True,
+                ).stdout.strip()
+            except OSError:
+                continue
+            if value:
+                env[f"GIT_AUTHOR_{key.upper()}"] = value
+                env[f"GIT_COMMITTER_{key.upper()}"] = value
+        return env
+
     def reuse(self, launch: dict[str, Any]) -> bool:
         """Keep the saved container if this launch matches it, else remove it."""
-        launch = json.loads(json.dumps(launch | {"t3-pod version": __version__}))
+        launch |= {"t3-pod version": __version__, "git identity": self.git}
+        launch = json.loads(json.dumps(launch))
         record = self.state / "launch.json"
         saved = json.loads(record.read_text()) if record.exists() else {}
         exists = subprocess.run(["podman", "container", "exists", self.name])
@@ -378,6 +400,8 @@ class Workspace:
         binds = extra_mounts(mounts, self.project, profile, env_file)
         binds.extend(provider_mounts(profile, self.project, env_file))
         extra = hardening.run_args(self.strict)
+        for name, value in self.git.items():
+            extra += ["-e", f"{name}={value}"]
         if self.strict:
             extra += ["--tmpfs", "/root:rw,mode=700,U,notmpcopyup"]
         for source, dest, rw in binds:
@@ -401,7 +425,8 @@ class Workspace:
                 "HOME=/root",
                 "--log-driver=k8s-file",
                 "--mount",
-                f"type=bind,src={self.project},dst=/workspace,bind-nonrecursive",
+                f"type=bind,src={self.project},dst={self.folder},bind-nonrecursive",
+                f"--workdir={self.folder}",
                 "--mount",
                 f"type=bind,src={bridge},dst=/egress,ro,bind-nonrecursive",
                 "-v",

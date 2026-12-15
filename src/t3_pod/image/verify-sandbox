@@ -148,7 +148,8 @@ system = ("/", "/usr/bin", "/etc/t3code/policy.json", "/usr/local/bin/verify-san
 for p in (*system, "/egress") if strict else ("/egress",):
     check("read-only " + p, lambda: readonly(p))
 nested = os.getenv("CODEX_SANDBOX_NETWORK_DISABLED") == "1"
-paths = (".", "/tmp") if nested else ("/workspace", "/root/.t3", "/tmp")
+workspace = [str(p) for p in Path("/workspaces").iterdir()]
+paths = (".", "/tmp") if nested else (*workspace, "/root/.t3", "/tmp")
 for p in paths:
     check("scratch file " + p, lambda: scratch(p))
 check(

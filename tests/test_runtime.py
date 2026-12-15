@@ -39,7 +39,7 @@ def config() -> dict[str, Any]:
         },
         "Mounts": [
             {
-                "Destination": "/workspace",
+                "Destination": "/workspaces/repo",
                 "Type": "bind",
                 "Source": "/repo",
                 "RW": True,
@@ -311,7 +311,9 @@ def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
     monkeypatch.setattr(runtime, "STATE", tmp_path / "state")
     (tmp_path / "work/project").mkdir(parents=True)
-    return runtime.Workspace(tmp_path / "work/project")
+    workspace = runtime.Workspace(tmp_path / "work/project")
+    workspace.git = {}
+    return workspace
 
 
 def test_container_reused_until_launch_changes(
@@ -375,3 +377,19 @@ def test_apt_setup_rewrites_archive_sources(tmp_path: Path):
     assert "https://ppa." in (tmp_path / "sources.list").read_text()
     conf = (tmp_path / "apt.conf.d/99t3-pod").read_text()
     assert conf == 'Acquire::https::Proxy "http://127.0.0.1:8181/";\n'
+
+
+def test_git_identity_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    from t3_pod import runtime
+
+    monkeypatch.setattr(runtime, "STATE", tmp_path / "state")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    (tmp_path / ".gitconfig").write_text(
+        "[user]\n\tname = Ada Lovelace\n[credential]\n\thelper = store\n"
+    )
+    (tmp_path / "work/project").mkdir(parents=True)
+    workspace = runtime.Workspace(tmp_path / "work/project")
+    assert workspace.git == {
+        "GIT_AUTHOR_NAME": "Ada Lovelace",
+        "GIT_COMMITTER_NAME": "Ada Lovelace",
+    }
