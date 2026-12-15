@@ -384,8 +384,8 @@ def restrict(profile: Path) -> None:
     was = preferences.get("policy")
     policy = cast(dict[str, object], was) if isinstance(was, dict) else {}
     # What a page makes for itself (blob:, data:, about:) stays inside it. Other
-    # sites are stopped by links.py, which sees them, and by the namespace: here
-    # they would be refused before it sees them.
+    # sites are blocked by the namespace. links.py handles web links before
+    # Chromium navigates.
     allowed = ["http://*", "https://*", "blob:*", "data:*", "about:*"]
     preferences["policy"] = {
         **policy,
