@@ -286,5 +286,10 @@ class Request(BaseHTTPRequestHandler):
                     response.getheader("Content-Type") or "application/octet-stream",
                 )
                 self.end_headers()
-                while chunk := response.read(65536):
-                    self.wfile.write(chunk)
+                # Headers are committed. A withdrawn or interrupted stream
+                # must end here, without appending an HTTP error to its body.
+                try:
+                    while chunk := response.read(65536):
+                        self.wfile.write(chunk)
+                except (OSError, http.client.HTTPException):
+                    self.close_connection = True

@@ -2,13 +2,14 @@
 
 import socket
 from concurrent.futures import ThreadPoolExecutor
+from io import BytesIO
 from pathlib import Path
 from threading import Event
 from unittest.mock import patch
 
 import pytest
 
-from t3_pod import control, proxy
+from t3_pod import cli, control, proxy, runtime
 from t3_pod.control import command
 from t3_pod.runtime import grant_directory, serving
 
@@ -160,3 +161,104 @@ def test_withdraw_before_registration():
             policy.track("example.org", upstream),
         ):
             pytest.fail("withdrawn upstream admitted")
+
+
+def test_https_cli_and_verify(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    cid = "a" * 64
+    project = tmp_path / "project"
+    project.mkdir()
+    args = ["--project", str(project)]
+    policy = proxy.Policy({"launch.example"})
+    with (
+        patch.object(runtime, "STATE", tmp_path / "state"),
+        patch.object(runtime, "podman", return_value=cid),
+        patch.object(cli, "podman", return_value="true"),
+        patch.object(cli.subprocess, "call", return_value=0) as execute,
+    ):
+        workspace = runtime.Workspace(project)
+        workspace.record.write_text(cid)
+        with (
+            grant_directory(workspace.state / cid) as folder,
+            control.address(folder) as address,
+            control.Control(address, policy) as server,
+            serving(server),
+        ):
+
+            def https(*options: str):
+                assert cli.main(["https", *args, *options]) == 0
+                return capsys.readouterr().out.strip()
+
+            def verify(expected: str):
+                assert cli.main(["verify", *args]) == 0
+                execute.assert_called_once_with(
+                    [
+                        "podman",
+                        "exec",
+                        "--env",
+                        f"T3_POD_PYPI={expected}",
+                        cid,
+                        "/usr/local/bin/verify-sandbox",
+                    ]
+                )
+                execute.reset_mock()
+
+            assert https("--list") == "launch.example"
+            assert (
+                https("--set", "PyPI.org", "*.example.org") == "*.example.org\npypi.org"
+            )
+            verify("allow")
+            assert https("--remove", "*.example.org") == "pypi.org"
+            assert https("--deny-all") == "Deny all"
+            verify("deny")
+            assert cli.main(["https", *args, "--set", "pypi.org", "bad.local"]) == 1
+            assert https() == "Deny all"
+            assert https("--reset") == "launch.example"
+            assert https("--list") == "launch.example"
+        assert cli.main(["verify", *args]) == 1
+        execute.assert_not_called()
+
+
+def test_invalid_commands_preserve_denial(tmp_path: Path):
+    policy = proxy.Policy(None)
+    with (
+        control.address(tmp_path) as address,
+        control.Control(address, policy) as server,
+        serving(server),
+    ):
+        command(tmp_path, "set", [])
+        for action, values in [
+            ("unknown", []),
+            ("reset", ["example.org"]),
+            ("remove", []),
+            ("list", ["example.org"]),
+            ("set", ["example.org", "127.0.0.1"]),
+        ]:
+            with pytest.raises(ValueError):
+                command(tmp_path, action, values)
+            assert command(tmp_path, "list", []) == set()
+
+
+@pytest.mark.parametrize("reply", [b"", b"{}", b"[null]", b'["bad.local"]', b'["*"]'])
+def test_invalid_verify_response(tmp_path: Path, reply: bytes):
+    with (
+        patch.object(cli, "podman", return_value="true"),
+        patch.object(cli, "Workspace") as workspace,
+        patch.object(cli.subprocess, "call") as execute,
+        patch.object(control.socket, "socket") as client,
+    ):
+        workspace.return_value.state = tmp_path
+        workspace.return_value.current.return_value = "session"
+        (tmp_path / "session").mkdir()
+        stream = client.return_value.__enter__.return_value.makefile.return_value
+        stream.__enter__.return_value = BytesIO(reply)
+        assert cli.main(["verify"]) == 1
+        execute.assert_not_called()
+
+
+@pytest.mark.parametrize("reply", [b"null", b'["pypi.org"]'])
+def test_deny_all_requires_empty_confirmation(tmp_path: Path, reply: bytes):
+    with patch.object(control.socket, "socket") as client:
+        stream = client.return_value.__enter__.return_value.makefile.return_value
+        stream.__enter__.return_value = BytesIO(reply)
+        with pytest.raises(ValueError):
+            command(tmp_path, "set", [])

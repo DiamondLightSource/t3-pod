@@ -297,7 +297,9 @@ unrestricted public IPv4 if launched without `--allow`.
 The launcher keeps these changes in memory for this session only. Its
 control socket lives outside the container mounts. CONNECT and GitHub
 share the policy. Withdrawal shuts down affected upstream sockets, including
-open tunnels. Already sent data and completed actions cannot be recalled.
+open tunnels. Interrupted GitHub downloads may be partial even when the
+response began with a success status. Already sent data and completed
+actions cannot be recalled.
 In-progress DNS lookups or connection attempts may finish. Changes leave
 GitHub grants intact, so restoring access can reactivate their use.
 Use the host `verify` command for the current PyPI expectation. Running

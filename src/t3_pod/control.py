@@ -8,7 +8,7 @@ import socketserver
 from pathlib import Path
 from typing import TypeGuard, cast
 
-from .proxy import Policy
+from .proxy import Policy, parse_allowed
 
 
 @contextlib.contextmanager
@@ -63,8 +63,11 @@ def command(folder: Path, action: str, values: list[str]) -> set[str] | None:
             reply = json.load(stream)
     if isinstance(reply, str):
         raise ValueError(reply)
-    if reply is None:
+    if reply is None and action in ("list", "reset"):
         return None
     if not strings(reply):
         raise ValueError("Invalid policy response")
-    return set(reply)
+    rules = parse_allowed(reply)
+    if action == "set" and rules != parse_allowed(values):
+        raise ValueError("Policy replacement was not confirmed")
+    return rules
