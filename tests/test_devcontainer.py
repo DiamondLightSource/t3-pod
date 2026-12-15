@@ -15,10 +15,12 @@ NAME = "t3-pod-0123"
 HOME = devcontainer.HOME
 
 
-def expected() -> dict[str, Any]:
+def expected(root: bool = False) -> dict[str, Any]:
     return {
         "name": NAME,
-        "home": HOME,
+        "home": "/root" if root else HOME,
+        "user": "root" if root else "ubuntu",
+        "root": root,
         "mounts": [
             ["/t3pod", "image", "imageid", False],
             ["/egress", "bind", "/bridge", False],
@@ -28,12 +30,17 @@ def expected() -> dict[str, Any]:
     }
 
 
-def inspection() -> dict[str, Any]:
+def inspection(root: bool = False) -> dict[str, Any]:
+    maps = {
+        "UidMap": ["0:1:1000", "1000:0:1", "1001:1001:64536"],
+        "GidMap": ["0:1:1000", "1000:0:1", "1001:1001:64536"],
+    }
+    home = "/root" if root else HOME
     return {
         "Id": "c" * 64,
         "Name": NAME,
         "Config": {
-            "User": "root",
+            "User": "root" if root else "1000:1000",
             "Labels": {engine.LABEL: NAME, "devcontainer.metadata": "[]"},
         },
         "EffectiveCaps": None,
@@ -47,9 +54,9 @@ def inspection() -> dict[str, Any]:
             "Devices": [],
             "CapAdd": [],
             "SecurityOpt": ["no-new-privileges", "label=disable,label=disable"],
-            "UsernsMode": "",
-            "IDMappings": None,
-            "Tmpfs": {HOME: "rw", "/var/devcontainer": "rw"},
+            "UsernsMode": "" if root else "private",
+            "IDMappings": None if root else maps,
+            "Tmpfs": {home: "rw", "/var/devcontainer": "rw"},
         },
         "Mounts": [
             {
@@ -95,8 +102,8 @@ def test_check_accepts_hardened_container():
         ("Devices", [{"PathOnHost": "/dev/net/tun"}]),
         ("ReadonlyRootfs", False),
         ("IpcMode", "host"),
-        ("IDMappings", {"UidMap": ["0:1:1000", "1000:0:1"], "GidMap": []}),
-        ("UsernsMode", "host"),
+        ("IDMappings", {"UidMap": ["0:1000:1"], "GidMap": ["0:1000:1"]}),
+        ("IDMappings", None),
         ("Tmpfs", {HOME: "rw"}),
     ],
 )
@@ -107,11 +114,23 @@ def test_check_rejects_weakened_host_config(key: str, value: object):
         engine.check(info, expected())
 
 
+def test_check_root_mode():
+    engine.check(inspection(root=True), expected(root=True))
+    with pytest.raises(ValueError, match="Unsafe"):
+        engine.check(inspection(), expected(root=True))
+    with pytest.raises(ValueError, match="Unsafe"):
+        engine.check(inspection(root=True), expected())
+    info = inspection(root=True)
+    info["HostConfig"]["UsernsMode"] = "host"
+    with pytest.raises(ValueError, match="Unsafe"):
+        engine.check(info, expected(root=True))
+
+
 def test_check_rejects_other_users_and_foreign_containers():
     for change in ("user", "name", "label"):
         info = inspection()
         if change == "user":
-            info["Config"]["User"] = "1000:1000"
+            info["Config"]["User"] = "0"
         elif change == "name":
             info["Name"] = "other"
         else:
@@ -181,10 +200,14 @@ def test_first_exec_starts_relays_once(folder: Path):
     (folder / "checked").write_text(cid)
     with pytest.raises(ValueError, match="unvalidated"):
         engine.guarded(folder, ["exec", "-i", "d" * 64, "/bin/sh"])
-    with patch.object(engine, "podman", return_value="") as run:
+    with (
+        patch.object(engine, "podman", return_value="") as run,
+        patch.object(engine, "bridge") as bridge,
+    ):
         args = ["exec", "-i", "-u", "ubuntu", cid, "/bin/sh"]
         assert engine.guarded(folder, args) == args
         assert engine.guarded(folder, args) == args
+    bridge.assert_called_once_with(cid, HOME)
     proxy, github, markers = run.call_args_list
     assert proxy.args[:4] == ("exec", "-d", cid, *engine.LOADER[:1])
     assert proxy.args[-1] == "UNIX-CONNECT:/egress/proxy"
@@ -315,7 +338,7 @@ def test_plan_renames_volumes_and_drops_run_args(project: Path):
     assert (plan.folder / "podman").stat().st_mode & 0o100
     override = plan.override(["--network=none"])
     assert override["runArgs"] == ["--network=none"]
-    assert override["remoteUser"] == override["containerUser"] == "root"
+    assert override["remoteUser"] == override["containerUser"] == "ubuntu"
     assert override["updateRemoteUserUID"] is False
     assert "configFilePath" not in override
     assert override["mounts"] == [
@@ -442,6 +465,7 @@ def test_cli_extracts_bundle(tmp_path: Path):
 
 def options(**values: Any) -> Any:
     defaults = {"dedicated": False, "devcontainer": False, "yes": False}
+    defaults["devcontainer_root"] = False
     defaults["live_tools"] = False
     return type("Options", (), {**defaults, **values})()
 
@@ -455,6 +479,7 @@ def test_offer_devcontainer(project: Path):
         assert not cli.choose_devcontainer(project, options())
     with patch("builtins.input") as ask:
         assert cli.choose_devcontainer(project, options(devcontainer=True))
+        assert cli.choose_devcontainer(project, options(devcontainer_root=True))
         assert cli.choose_devcontainer(project, options(yes=True))
         assert not cli.choose_devcontainer(project, options(dedicated=True, yes=True))
         assert not cli.choose_devcontainer(project.parent, options())
@@ -469,6 +494,8 @@ def test_devcontainer_flags_apply_at_launch_only():
         ["--devcontainer", "--live-tools"],
         ["build", "--writable-parent"],
         ["--dedicated", "--writable-parent"],
+        ["--dedicated", "--devcontainer-root"],
+        ["--devcontainer-root", "--live-tools"],
     ):
         with pytest.raises(SystemExit):
             cli.main(args)
@@ -574,6 +601,8 @@ def test_yes_refuses_changed_inputs(project: Path):
         ["--security-opt", "label=type:spc_t"],
         ["--device", "/dev/fuse"],
         ["--user", "ubuntu"],
+        ["-u", "root"],
+        ["-u", "0"],
     ],
 )
 def test_exec_flags_refused(folder: Path, flags: list[str]):
@@ -688,9 +717,10 @@ def test_container_lifecycle(project: Path):
     assert "gh-auth" in start and "verify-sandbox" not in start
     override = json.loads((plan.folder / "override.json").read_text())
     assert set(runtime.HARDENING) <= set(override["runArgs"])
-    assert "IS_SANDBOX=1" in override["runArgs"]
-    assert not any(a.startswith(("--userns", "--user=")) for a in override["runArgs"])
-    assert f"--tmpfs={HOME}:rw,mode=700" in override["runArgs"]
+    run = override["runArgs"]
+    assert "--userns=keep-id:uid=1000,gid=1000" in run and "--user=1000:1000" in run
+    assert f"--tmpfs={HOME}:rw,mode=700,U" in run and "IS_SANDBOX=1" not in run
+    assert override["remoteUser"] == "ubuntu"
     expected = json.loads((plan.folder / "expected.json").read_text())
     assert ["/t3pod", "image", "imageid", False] in expected["mounts"]
 
@@ -712,3 +742,64 @@ def test_t3_failure_points_at_log(project: Path):
     ):
         with plan.container(workspace, bridge, None, None, ()):
             pass
+
+
+def test_rc_bridge_hooks(tmp_path: Path):
+    """The bridge script gives the user root's terminal-config and rc hooks."""
+    import tarfile
+
+    source = tmp_path / "source"
+    source.mkdir()
+    ensure = source / "ensure-user-terminal-config.sh"
+    ensure.write_text("cp /root/terminal-config/bashrc-template x\n")
+    data = io.BytesIO()
+    with tarfile.open(fileobj=data, mode="w") as tar:
+        tar.add(source, ".")
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / ".bashrc").write_text("# image bashrc\n")
+    subprocess.run(
+        ["sh", "-ec", engine.HOOKS],
+        input=data.getvalue(),
+        env={"HOME": str(home), "PATH": "/usr/bin:/bin"},
+        check=True,
+    )
+    copied = home / "terminal-config/ensure-user-terminal-config.sh"
+    assert f"{home}/terminal-config/bashrc-template" in copied.read_text()
+    bashrc = (home / ".bashrc").read_text().splitlines()
+    assert bashrc[0] == "# image bashrc"
+    assert bashrc[-2:] == [str(copied), "source ${USER_TERMINAL_CONFIG}/bashrc"]
+    zshrc = (home / ".zshrc").read_text().splitlines()
+    assert zshrc[-1] == "source ${USER_TERMINAL_CONFIG}/zshrc"
+
+
+def test_rc_bridge_skips_other_images():
+    with (
+        patch.object(
+            subprocess, "run", return_value=subprocess.CompletedProcess([], 1)
+        ) as run,
+        patch.object(subprocess, "Popen") as popen,
+    ):
+        engine.bridge("c" * 64, HOME)
+    assert run.call_args.args[0][-1].endswith("ensure-user-terminal-config.sh")
+    popen.assert_not_called()
+
+
+def test_root_mode_plan(project: Path):
+    workspace, plan = make_plan(project)
+    plan.root = True
+    assert plan.override([])["remoteUser"] == "root"
+    bridge = project.parent / "bridge"
+    bridge.mkdir()
+    with (
+        patch.object(devcontainer, "workspace_image", return_value="imageid"),
+        patch.object(plan, "remove"),
+        patch.object(plan, "up", side_effect=ValueError("stop")),
+        pytest.raises(ValueError),
+    ):
+        with plan.container(workspace, bridge, None, None, ()):
+            pass
+    run = json.loads((plan.folder / "override.json").read_text())["runArgs"]
+    assert "IS_SANDBOX=1" in run and "--tmpfs=/root:rw,mode=700" in run
+    assert not any(a.startswith(("--userns", "--user=")) for a in run)
+    assert json.loads((plan.folder / "expected.json").read_text())["root"] is True

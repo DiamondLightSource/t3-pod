@@ -54,14 +54,26 @@ def check(info: dict[str, Any], expected: dict[str, Any]) -> None:
     config = info["Config"]
     labels: dict[str, str] = config.get("Labels") or {}
     options = {o for opt in host["SecurityOpt"] or () for o in opt.split(",")}
+    maps: dict[str, list[str]] = host.get("IDMappings") or {}
+    if expected["root"]:
+        # Experimental: root in the default rootless mapping is the host user.
+        user = (
+            config["User"] in ("", "root", "0", "0:0")
+            and host["UsernsMode"] == ""
+            and not maps
+        )
+    else:
+        # keep-id maps the host user to uid and gid 1000.
+        user = (
+            config["User"] == "1000:1000"
+            and "1000:0:1" in (maps.get("UidMap") or ())
+            and "1000:0:1" in (maps.get("GidMap") or ())
+        )
     if not (
-        info["Name"] == expected["name"]
+        user
+        and info["Name"] == expected["name"]
         and labels.get(LABEL) == expected["name"]
         and "devcontainer.metadata" in labels
-        # Root in the default rootless mapping, which is the host user.
-        and config["User"] in ("", "root", "0", "0:0")
-        and host["UsernsMode"] == ""
-        and not host.get("IDMappings")
         and host["NetworkMode"] == "none"
         and host["ReadonlyRootfs"]
         and host["PidMode"] == "private"
@@ -93,14 +105,57 @@ def verify(folder: Path, cid: str) -> str:
     return info["Id"]
 
 
-def bootstrap(cid: str) -> None:
+def bootstrap(cid: str, expected: dict[str, Any]) -> None:
     for port, socket in RELAYS:
         listen = f"TCP-LISTEN:{port},bind=127.0.0.1,reuseaddr,fork"
         podman("exec", "-d", cid, *SOCAT, listen, f"UNIX-CONNECT:{socket}")
     podman("exec", cid, "touch", *MARKERS)
+    if not expected["root"]:
+        bridge(cid, expected["home"])
 
 
-def exec_target(args: list[str]) -> str:
+# python-copier-template images wire their shell setup for root only. Give
+# the uid-1000 user a copy and the same hooks in its own rc files.
+HOOKS = r"""
+mkdir -p ~/terminal-config
+tar -x -C ~/terminal-config -f -
+sed -i "s#/root/terminal-config#$HOME/terminal-config#g" \
+    ~/terminal-config/ensure-user-terminal-config.sh
+for rc in bashrc zshrc; do
+    printf '\n%s\n%s\n' "$HOME/terminal-config/ensure-user-terminal-config.sh" \
+        "source \${USER_TERMINAL_CONFIG}/$rc" >> ~/.$rc
+done
+"""
+
+
+def bridge(cid: str, home: str) -> None:
+    """Copy root's terminal-config through a pipe; root can read its home."""
+    config = "/root/terminal-config"
+    # stdin and stdout belong to the CLI exec that this call precedes.
+    probe = ["podman", "exec", "-u", "0", cid, "test", "-f"]
+    script = f"{config}/ensure-user-terminal-config.sh"
+    found = subprocess.run(
+        [*probe, script], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL
+    )
+    if found.returncode:
+        return
+    pack = subprocess.Popen(
+        ["podman", "exec", "-u", "0", cid, "tar", "-c", "-C", config, "."],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+    )
+    assert pack.stdout
+    with pack.stdout:
+        unpack = subprocess.run(
+            ["podman", "exec", "-i", "-e", f"HOME={home}", cid, "sh", "-ec", HOOKS],
+            stdin=pack.stdout,
+            stdout=subprocess.DEVNULL,
+        )
+    if pack.wait() or unpack.returncode:
+        raise ValueError("Cannot copy the image's terminal-config for its user")
+
+
+def exec_target(args: list[str], user: str) -> str:
     """Return the container of an exec using only the flags CLI 0.92 emits."""
     i = 1
     while i < len(args) and args[i] in ("-i", "-t", "-u", "-e", "-w"):
@@ -108,6 +163,8 @@ def exec_target(args: list[str]) -> str:
             i += 1
             if i == len(args):
                 break
+            if args[i - 1] == "-u" and args[i] != user:
+                raise ValueError(f"Exec as {args[i]!r} refused")
         i += 1
     if i >= len(args):
         raise ValueError("Exec without a container")
@@ -128,11 +185,13 @@ def guarded(folder: Path, args: list[str]) -> list[str]:
         return args
     if command == "exec":
         checked = folder / "checked"
-        if not checked.exists() or exec_target(args) != checked.read_text():
+        expected = json.loads((folder / "expected.json").read_text())
+        target = exec_target(args, expected["user"])
+        if not checked.exists() or target != checked.read_text():
             raise ValueError("Exec into an unvalidated container")
         started = folder / "relays"
         if not started.exists():
-            bootstrap(checked.read_text())
+            bootstrap(target, expected)
             started.touch()
         return args
     if command in PASSTHROUGH or args == ["buildx", "version"]:

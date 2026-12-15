@@ -3,8 +3,8 @@
 The pinned devcontainer CLI runs ``up`` through the Podman wrapper in
 :mod:`t3_pod.engine`, so initializeCommand, the image build, features, mounts
 and lifecycle hooks behave as in VS Code. This version supports
-python-copier-template devcontainers. They run as root in the default rootless
-mapping, where root is the host user, as in VS Code.
+python-copier-template devcontainers. They run as their uid-1000 user mapped to
+the host user, or experimentally as root in the default rootless mapping.
 """
 
 import contextlib
@@ -49,8 +49,8 @@ CLI = "0.92.0"
 SHA256 = "377d0455fd852e5b0055a27ea7e0067c9ca3dac726e0e36506cd5a69d54998fb"
 CACHE = Path.home() / ".cache/t3-pod"
 CONFIG = Path(".devcontainer/devcontainer.json")
-USER = "root"
-HOME = "/root"
+USER = "ubuntu"
+HOME = "/home/ubuntu"
 PATH = "/t3pod/opt/t3:/t3pod/opt/codex/bin:/t3pod/usr/local/bin"
 HOOKS = (
     "onCreateCommand",
@@ -188,12 +188,21 @@ class Plan:
     )
     dropped: list[str] = field(default_factory=list[str])
     replaced: str | None = None
+    root: bool = False
     folder: Path = Path()
     command: list[str] = field(default_factory=list[str])
 
     @property
     def file(self) -> Path:
         return self.project / CONFIG
+
+    @property
+    def user(self) -> str:
+        return "root" if self.root else USER
+
+    @property
+    def home(self) -> str:
+        return "/root" if self.root else HOME
 
     @property
     def label(self) -> str:
@@ -345,7 +354,7 @@ class Plan:
             mount_string("bind", str(s), t, w) for s, t, w in self.binds
         ] + [mount_string("volume", n, t, True) for t, n in renamed.items()]
         config["runArgs"] = run
-        config["containerUser"] = config["remoteUser"] = USER
+        config["containerUser"] = config["remoteUser"] = self.user
         config["updateRemoteUserUID"] = False
         return config
 
@@ -399,8 +408,12 @@ class Plan:
     ) -> Generator[str]:
         image = workspace_image(IMAGE)
         binds = extra_mounts(mounts, self.workspace[0], profile, env_file)
-        # As in the dedicated image: provider homes in /root, .env read-only.
-        binds.extend(provider_mounts(profile, self.workspace[0], env_file))
+        # As in the dedicated image: provider homes, .env read-only.
+        for source, target, writable in provider_mounts(
+            profile, self.workspace[0], env_file
+        ):
+            target = target.replace("/root/", self.home + "/", 1)
+            binds.append((source, target, writable))
         binds.extend(self.terminal_binds())
         policy = bridge / "policy.json"
         settings = json.loads((Path(__file__).parent / "image/policy.json").read_text())
@@ -409,19 +422,30 @@ class Plan:
         instances["codex"]["binaryPath"] = "/t3pod/opt/codex/bin/codex"
         policy.write_text(json.dumps(settings))
         volume = workspace.name + "-devcontainer-threads"
-        run = [
-            f"--name={self.name}",
-            *HARDENING,
-            # Copy-up keeps the image's shell setup in /root.
-            f"--tmpfs={HOME}:rw,mode=700",
-            "--tmpfs=/var/devcontainer:rw,mode=755",
+        home = self.home
+        run = [f"--name={self.name}", *HARDENING]
+        if self.root:
+            # Experimental. Copy-up keeps the image's shell setup in /root.
             # Claude Code refuses full access as root outside a sandbox.
-            "-e",
-            "IS_SANDBOX=1",
+            run += [
+                f"--tmpfs={home}:rw,mode=700",
+                "--tmpfs=/var/devcontainer:rw,mode=755",
+                "-e",
+                "IS_SANDBOX=1",
+            ]
+        else:
+            # Codex's bubblewrap sandbox needs a non-root user.
+            run += [
+                "--userns=keep-id:uid=1000,gid=1000",
+                "--user=1000:1000",
+                f"--tmpfs={home}:rw,mode=700,U",
+                "--tmpfs=/var/devcontainer:rw,mode=755,U",
+            ]
+        run += [
             f"--mount=type=image,src={image},dst=/t3pod",
             f"--mount=type=bind,src={bridge},dst=/egress,ro,bind-nonrecursive",
             f"--mount=type=bind,src={policy},dst=/etc/t3code/policy.json,ro",
-            f"--mount=type=volume,src={volume},dst={HOME}/.t3",
+            f"--mount=type=volume,src={volume},dst={home}/.t3",
         ]
         for source, target, writable in binds:
             mode = "rw" if writable else "ro"
@@ -430,14 +454,22 @@ class Plan:
             ("/t3pod", "image", image, False),
             ("/egress", "bind", str(bridge.resolve()), False),
             ("/etc/t3code/policy.json", "bind", str(policy.resolve()), False),
-            (f"{HOME}/.t3", "volume", volume, True),
+            (f"{home}/.t3", "volume", volume, True),
             (self.workspace[1], "bind", str(self.workspace[0]), self.workspace[2]),
             *((t, "bind", str(s.resolve()), w) for s, t, w in self.binds),
             *((t, "volume", n, True) for _, n, t in self.volumes),
             *((t, "bind", str(s.resolve()), w) for s, t, w in binds),
         ]
         (self.folder / "expected.json").write_text(
-            json.dumps({"name": self.name, "home": HOME, "mounts": expected})
+            json.dumps(
+                {
+                    "name": self.name,
+                    "home": home,
+                    "user": self.user,
+                    "root": self.root,
+                    "mounts": expected,
+                }
+            )
         )
         (self.folder / "override.json").write_text(json.dumps(self.override(run)))
         for name in ("checked", "relays", "refusal"):
@@ -446,7 +478,7 @@ class Plan:
         try:
             cid = self.up()
             workspace.record.write_text(cid)
-            # The dedicated image's start script, for root's home.
+            # The dedicated image's start script, for this user's home.
             start = f"mkdir -p ~/.agents/skills; ln -s {SKILLS} ~/.agents/skills/; "
             if not profile:
                 start += (
@@ -506,7 +538,9 @@ class Plan:
             workspace.record.unlink(missing_ok=True)
 
 
-def plan(workspace: "Workspace", writable_parent: bool = False) -> Plan:
+def plan(
+    workspace: "Workspace", writable_parent: bool = False, root: bool = False
+) -> Plan:
     """Resolve the project's configuration through the pinned CLI."""
     folder = workspace.state / "devcontainer"
     with (workspace.state / "lock").open("w") as lock:
@@ -561,6 +595,7 @@ def plan(workspace: "Workspace", writable_parent: bool = False) -> Plan:
         config,
         workspace_mount,
         resolved["workspaceFolder"],
+        root=root,
         folder=folder,
         command=command,
     )
