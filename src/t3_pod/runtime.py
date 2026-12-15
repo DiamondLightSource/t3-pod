@@ -16,8 +16,9 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
+from .control import Control, address
 from .github import GitHub
-from .proxy import Broker, destination
+from .proxy import Broker, Policy, destination
 
 ROOT = Path(__file__).resolve().parent.parent
 IMAGE = "localhost/t3-pod:" + __version__.replace("+", "_")
@@ -226,7 +227,7 @@ def validate(
 
 
 @contextlib.contextmanager
-def serving(server: Broker | GitHub):
+def serving(server: Broker | GitHub | Control):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         yield
@@ -284,13 +285,17 @@ class Workspace:
                     "Session running. Use window, verify or stop."
                 ) from None
             bridge = Path(tmp)
+            policy = Policy(allowed)
             with (
-                Broker(bridge / "proxy", allowed) as broker,
+                Broker(bridge / "proxy", policy) as broker,
                 serving(broker),
                 self.container(bridge, allowed, profile, env_file, mounts) as cid,
                 grant_directory(self.state / cid) as folder,
-                GitHub(bridge / "github", folder, allowed) as gh,
+                GitHub(bridge / "github", folder, policy) as gh,
                 serving(gh),
+                address(folder) as path,
+                Control(path, policy) as control,
+                serving(control),
             ):
                 yield cid, broker
 

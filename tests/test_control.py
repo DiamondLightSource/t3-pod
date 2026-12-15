@@ -1,0 +1,264 @@
+"""Live policy tests with real Unix sockets and a loopback-only upstream."""
+
+import socket
+from concurrent.futures import ThreadPoolExecutor
+from io import BytesIO
+from pathlib import Path
+from threading import Event
+from unittest.mock import patch
+
+import pytest
+
+from t3_pod import cli, control, proxy, runtime
+from t3_pod.control import command
+from t3_pod.runtime import grant_directory, serving
+
+
+def connect(path: Path, host: str, status: int):
+    client = socket.socket(socket.AF_UNIX)
+    client.settimeout(3)
+    client.connect(str(path))
+    client.sendall(f"CONNECT {host}:443 HTTP/1.1\r\n\r\n".encode())
+    assert client.recv(512).split()[1] == str(status).encode()
+    return client
+
+
+def test_live(tmp_path: Path):
+    policy = proxy.Policy(None)
+    folder = tmp_path / ("a" * 64)
+    path = tmp_path / "proxy"
+    with (
+        grant_directory(folder),
+        control.address(folder) as address,
+        control.Control(address, policy) as server,
+        serving(server),
+        proxy.Broker(path, policy) as broker,
+        serving(broker),
+        socket.create_server(("127.0.0.1", 0)) as listener,
+        patch.object(proxy, "resolve", return_value=listener.getsockname()) as dns,
+    ):
+        listener.settimeout(3)
+        assert command(folder, "list", []) is None
+        with socket.socket(socket.AF_UNIX) as malformed:
+            malformed.settimeout(3)
+            malformed.connect(address)
+            malformed.sendall(b'["set",null]')
+            malformed.shutdown(socket.SHUT_WR)
+            assert b"Invalid command" in malformed.recv(512)
+        assert command(folder, "list", []) is None
+        with pytest.raises(ValueError):
+            command(folder, "remove", ["example.org"])
+        rules = {"*.example.org", "other.org"}
+        assert command(folder, "set", ["*.EXAMPLE.ORG", "other.org"]) == rules
+        for bad in ("*", "*.local", "123.1.1.1", "ab*.org", "K.org", "a.org\n"):
+            with pytest.raises(ValueError):
+                command(folder, "set", ["new.org", bad])
+        assert command(folder, "list", []) == rules
+        connect(path, "example.org", 403).close()
+        dns.assert_not_called()
+        with (
+            connect(path, "a.b.example.org", 200) as first,
+            listener.accept()[0] as upstream,
+            connect(path, "other.org", 200) as second,
+            listener.accept()[0] as retained,
+        ):
+            upstream.settimeout(3)
+            retained.settimeout(3)
+            assert command(folder, "remove", ["*.example.org"]) == {"other.org"}
+            assert upstream.recv(1) == first.recv(1) == b""
+            second.sendall(b"x")
+            assert retained.recv(1) == b"x"
+            assert command(folder, "remove", ["other.org"]) == set()
+            assert second.recv(1) == b""
+        connect(path, "other.org", 403).close()
+        assert command(folder, "reset", []) is None
+        assert command(folder, "set", []) == set()
+        (folder / "https").unlink()
+        with pytest.raises(OSError):
+            command(folder, "reset", [])
+        connect(path, "other.org", 403).close()
+
+
+def test_concurrent_withdrawal(tmp_path: Path):
+    path = tmp_path / "proxy"
+    policy = proxy.Policy({"example.org"})
+    started, resume = Event(), Event()
+
+    def resolve(host: str):
+        started.set()
+        assert resume.wait(3)
+        return "127.0.0.1", 1
+
+    with (
+        proxy.Broker(path, policy) as broker,
+        serving(broker),
+        patch.object(proxy, "resolve", side_effect=resolve),
+        ThreadPoolExecutor() as pool,
+    ):
+        pending = pool.submit(connect, path, "example.org", 403)
+        assert started.wait(3)
+        policy.update("set", [])
+        resume.set()
+        pending.result().close()
+
+
+def test_session_scope(tmp_path: Path):
+    a, b = tmp_path / "a", tmp_path / "b"
+    with (
+        grant_directory(a),
+        grant_directory(b),
+        control.address(a) as left,
+        control.address(b) as right,
+        control.Control(left, proxy.Policy({"example.org"})) as first,
+        control.Control(right, proxy.Policy(None)) as second,
+        serving(first),
+        serving(second),
+    ):
+        assert command(a, "set", []) == set()
+        assert command(b, "list", []) is None
+        assert command(a, "reset", []) == {"example.org"}
+        command(a, "set", [])
+    with (
+        grant_directory(a),
+        control.address(a) as fresh,
+        control.Control(fresh, proxy.Policy(None)) as restarted,
+        serving(restarted),
+    ):
+        assert command(a, "list", []) is None
+
+
+def test_allowlist_cannot_override_routes(tmp_path: Path):
+    path = tmp_path / "proxy"
+    policy = proxy.Policy(None)
+    original = socket.socket.connect
+
+    def unix_only(sock: socket.socket, address: str):
+        assert sock.family == socket.AF_UNIX
+        original(sock, address)
+
+    with (
+        proxy.Broker(path, policy) as broker,
+        serving(broker),
+        patch.object(socket.socket, "connect", unix_only),
+        patch("socket.getaddrinfo") as lookup,
+        patch("subprocess.check_output", return_value=b'[{"dst":"9.9.9.0/24"}]'),
+    ):
+        policy.update("set", ["example.org"])
+        for ip in ("10.0.0.1", "192.168.1.1", "9.9.9.9"):
+            lookup.return_value = [
+                (socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, 443))
+            ]
+            connect(path, "example.org", 403).close()
+
+
+def test_withdraw_before_registration():
+    policy = proxy.Policy(None)
+    upstream, peer = socket.socketpair()
+    with upstream, peer:
+        policy.update("set", [])
+        with (
+            pytest.raises(ValueError, match="withdrawn"),
+            policy.track("example.org", upstream),
+        ):
+            pytest.fail("withdrawn upstream admitted")
+
+
+def test_https_cli_and_verify(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    cid = "a" * 64
+    project = tmp_path / "project"
+    project.mkdir()
+    args = ["--project", str(project)]
+    policy = proxy.Policy({"launch.example"})
+    with (
+        patch.object(runtime, "STATE", tmp_path / "state"),
+        patch.object(runtime, "podman", return_value=cid),
+        patch.object(cli, "podman", return_value="true"),
+        patch.object(cli.subprocess, "call", return_value=0) as execute,
+    ):
+        workspace = runtime.Workspace(project)
+        workspace.record.write_text(cid)
+        with (
+            grant_directory(workspace.state / cid) as folder,
+            control.address(folder) as address,
+            control.Control(address, policy) as server,
+            serving(server),
+        ):
+
+            def https(*options: str):
+                assert cli.main(["https", *args, *options]) == 0
+                return capsys.readouterr().out.strip()
+
+            def verify(expected: str):
+                assert cli.main(["verify", *args]) == 0
+                execute.assert_called_once_with(
+                    [
+                        "podman",
+                        "exec",
+                        "--env",
+                        f"T3_POD_PYPI={expected}",
+                        cid,
+                        "/usr/local/bin/verify-sandbox",
+                    ]
+                )
+                execute.reset_mock()
+
+            assert https("--list") == "launch.example"
+            assert (
+                https("--set", "PyPI.org", "*.example.org") == "*.example.org\npypi.org"
+            )
+            verify("allow")
+            assert https("--remove", "*.example.org") == "pypi.org"
+            assert https("--deny-all") == "Deny all"
+            verify("deny")
+            assert cli.main(["https", *args, "--set", "pypi.org", "bad.local"]) == 1
+            assert https() == "Deny all"
+            assert https("--reset") == "launch.example"
+            assert https("--list") == "launch.example"
+        assert cli.main(["verify", *args]) == 1
+        execute.assert_not_called()
+
+
+def test_invalid_commands_preserve_denial(tmp_path: Path):
+    policy = proxy.Policy(None)
+    with (
+        control.address(tmp_path) as address,
+        control.Control(address, policy) as server,
+        serving(server),
+    ):
+        command(tmp_path, "set", [])
+        for action, values in [
+            ("unknown", []),
+            ("reset", ["example.org"]),
+            ("remove", []),
+            ("list", ["example.org"]),
+            ("set", ["example.org", "127.0.0.1"]),
+        ]:
+            with pytest.raises(ValueError):
+                command(tmp_path, action, values)
+            assert command(tmp_path, "list", []) == set()
+
+
+@pytest.mark.parametrize("reply", [b"", b"{}", b"[null]", b'["bad.local"]', b'["*"]'])
+def test_invalid_verify_response(tmp_path: Path, reply: bytes):
+    with (
+        patch.object(cli, "podman", return_value="true"),
+        patch.object(cli, "Workspace") as workspace,
+        patch.object(cli.subprocess, "call") as execute,
+        patch.object(control.socket, "socket") as client,
+    ):
+        workspace.return_value.state = tmp_path
+        workspace.return_value.current.return_value = "session"
+        (tmp_path / "session").mkdir()
+        stream = client.return_value.__enter__.return_value.makefile.return_value
+        stream.__enter__.return_value = BytesIO(reply)
+        assert cli.main(["verify"]) == 1
+        execute.assert_not_called()
+
+
+@pytest.mark.parametrize("reply", [b"null", b'["pypi.org"]'])
+def test_deny_all_requires_empty_confirmation(tmp_path: Path, reply: bytes):
+    with patch.object(control.socket, "socket") as client:
+        stream = client.return_value.__enter__.return_value.makefile.return_value
+        stream.__enter__.return_value = BytesIO(reply)
+        with pytest.raises(ValueError):
+            command(tmp_path, "set", [])

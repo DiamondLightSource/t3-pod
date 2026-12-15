@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from t3_pod import github
+from t3_pod import github, proxy
 from t3_pod.runtime import grant_directory, serving
 
 
@@ -40,7 +40,7 @@ def test_grants(tmp_path: Path):
     path = tmp_path / "github"
     with (
         grant_directory(folder),
-        github.GitHub(path, folder, {"api.github.com"}) as server,
+        github.GitHub(path, folder, proxy.Policy({"api.github.com"})) as server,
         serving(server),
         patch.object(github, "credential", return_value="fixture-secret") as token,
         patch.object(github, "resolve", return_value=("1.1.1.1", 443)),
@@ -69,6 +69,10 @@ def test_grants(tmp_path: Path):
         ]:
             assert b"403" in request(path, name, method)
         token.assert_not_called()
+        server.policy.update("set", [])
+        assert b"403" in request(path, target)
+        token.assert_not_called()
+        server.policy.update("reset", [])
         response = MagicMock()
         response.status = 201
         response.read.side_effect = [b"{}", b""]
@@ -174,7 +178,7 @@ def test_pr_snapshot(tmp_path: Path):
     path = tmp_path / "github"
     with (
         grant_directory(tmp_path / "session") as folder,
-        github.GitHub(path, folder, {"api.github.com"}) as server,
+        github.GitHub(path, folder, proxy.Policy({"api.github.com"})) as server,
         serving(server),
         patch.object(github, "credential", return_value="fixture-secret") as token,
         patch.object(github, "resolve", return_value=("1.1.1.1", 443)),
@@ -228,3 +232,43 @@ def test_pr_snapshot(tmp_path: Path):
             method, url, body, headers = conn.return_value.request.call_args.args
             assert (method, url, body) == ("GET", "/repos/org/repo/" + endpoint, None)
             assert headers["Authorization"] == "Bearer fixture-secret"
+
+
+def test_withdraw_review_download(tmp_path: Path):
+    """Interrupt a chunked response after the client receives its first chunk."""
+    path = tmp_path / "github"
+    policy = proxy.Policy({"api.github.com"})
+    upstream, peer = socket.socketpair()
+    with (
+        upstream,
+        peer,
+        grant_directory(tmp_path / "grants") as folder,
+        github.GitHub(path, folder, policy) as server,
+        serving(server),
+        patch.object(github, "credential", return_value="fixture"),
+        patch.object(github, "resolve", return_value=("127.0.0.1", 1)),
+        patch("socket.create_connection", return_value=upstream),
+        patch("ssl.create_default_context") as tls,
+        socket.socket(socket.AF_UNIX) as client,
+    ):
+        tls.return_value.wrap_socket.return_value = upstream
+        (folder / "readonly.grant").touch()
+        client.settimeout(3)
+        peer.settimeout(3)
+        client.connect(str(path))
+        client.sendall(b"GET /readonly/repos/org/repo/pulls/1/reviews HTTP/1.0\r\n\r\n")
+        assert b"GET /repos/org/repo/pulls/1/reviews " in peer.recv(4096)
+        chunk = b"x" * 65536
+        peer.sendall(
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n10000\r\n"
+            + chunk
+            + b"\r\n"
+        )
+        with client.makefile("rb") as response:
+            assert b"200" in response.readline()
+            while (header := response.readline()) != b"\r\n":
+                assert header
+            assert response.read(len(chunk)) == chunk
+            policy.update("set", [])
+            assert peer.recv(1) == b""
+            assert response.read() == b""
