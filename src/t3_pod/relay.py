@@ -19,20 +19,39 @@ import struct
 import subprocess
 import sys
 import threading
+import time
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 from .control import address
 from .endpoint import Endpoint
 
 SO_ORIGINAL_DST = 80
-# Never granted: the host's own loopback, link-local, multicast and reserved.
-FORBIDDEN = [
+# Grants stay inside private, shared and documentation ranges: never public,
+# loopback, link-local, multicast or reserved. The HTTPS broker serves public
+# hosts.
+PRIVATE = [
     ipaddress.IPv4Network(n)
-    for n in ("0.0.0.0/8", "127.0.0.0/8", "169.254.0.0/16", "224.0.0.0/3")
+    for n in (
+        "10.0.0.0/8",
+        "100.64.0.0/10",
+        "172.16.0.0/12",
+        "192.0.0.0/24",
+        "192.0.2.0/24",
+        "192.168.0.0/16",
+        "198.18.0.0/15",
+        "198.51.100.0/24",
+        "203.0.113.0/24",
+    )
 ]
+# Connections and their handler threads in progress at once.
+LIMIT = 64
+# Seconds a device may keep replying after the workspace's side ends.
+LINGER = 30
+# Seconds to reuse the host's own addresses before reading them again.
+OWN_TTL = 2
 LABEL = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
 MARK = "# t3-pod tcp grant"
 # The host's ip and nft, in the container's network namespace through
@@ -123,9 +142,11 @@ def parse(value: str) -> Grant:
         found = dict.fromkeys(str(a[4][0]) for a in answers)
         networks = tuple(ipaddress.IPv4Network(ip) for ip in found)
         name = host
-    if not networks or any(n.overlaps(f) for n in networks for f in FORBIDDEN):
-        raise ValueError(f"Refusing loopback, link-local or multicast: {text}")
-    if any(n.overlaps(f) for n in networks for f in own_addresses()):
+    if not networks or not all(any(n.subnet_of(p) for p in PRIVATE) for n in networks):
+        raise ValueError(f"Grants must be private addresses: {text}")
+    # A range may contain the host: Forward refuses its addresses instead.
+    own = own_addresses()
+    if any(n.prefixlen == 32 and n in own for n in networks):
         raise ValueError(f"Refusing this host's own address: {text}")
     return Grant(text, name, networks, ports)
 
@@ -217,8 +238,13 @@ def configure(pid: int, port: int, grants: Iterable[Grant]) -> None:
 
 def write_hosts(path: str, grants: Iterable[Grant]) -> None:
     """Name approved hosts in the container's Podman-managed /etc/hosts."""
+    # The agent can write this file, or take away its permissions, in the
+    # default profile: read it as Podman's user namespace root, tolerantly.
+    current = subprocess.check_output(["podman", "unshare", "cat", path], timeout=30)
     lines = [
-        line for line in Path(path).read_text().splitlines() if not line.endswith(MARK)
+        line
+        for line in current.decode(errors="replace").splitlines()
+        if not line.endswith(MARK)
     ]
     for grant in grants:
         if grant.name:
@@ -251,7 +277,7 @@ class Forward(socketserver.BaseRequestHandler):
         client = cast(socket.socket, self.request)
         try:
             target = original(client)
-            if not relay.control.permitted(target):
+            if not relay.control.permitted(target) or relay.control.own(target[0]):
                 return
             with socket.create_connection(target, timeout=3) as upstream:
                 # No idle limit: device sessions can be quiet for hours.
@@ -262,8 +288,12 @@ class Forward(socketserver.BaseRequestHandler):
                     )
                     back.start()
                     pump(client, upstream)
+                    # After the workspace's end, wait a while for the reply,
+                    # then free the slot even if the device never closes.
+                    back.join(LINGER)
+                    close((client, upstream))
                     back.join()
-        except (OSError, ValueError):
+        except (OSError, ValueError, subprocess.SubprocessError):
             pass
 
 
@@ -280,13 +310,27 @@ class Relay(socketserver.ThreadingTCPServer):
 
     def __init__(self, listener: socket.socket, control: "Control"):
         self.control = control
+        self.slots = threading.BoundedSemaphore(LIMIT)
         super().__init__(listener.getsockname(), Forward, bind_and_activate=False)
         self.socket.close()
         self.socket = listener
 
     def verify_request(self, request: object, client_address: object) -> bool:
-        # Bound host resources: 64 pairs of sockets per workspace.
-        return len(self.control.active) < 64
+        # Bound host threads and sockets: refuse at once beyond the limit.
+        return self.slots.acquire(blocking=False)
+
+    def process_request(self, request: Any, client_address: Any) -> None:
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self.slots.release()
+            raise
+
+    def process_request_thread(self, request: Any, client_address: Any) -> None:
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
 
 
 class Manage(socketserver.StreamRequestHandler):
@@ -314,7 +358,17 @@ class Control(socketserver.UnixStreamServer):
         self.relay: Relay | None = None
         self.hosts = ""
         self.pid = 0
+        self.owned: tuple[float, list[ipaddress.IPv4Network]] = (0.0, [])
         super().__init__(path, Manage)
+
+    def own(self, ip: str) -> bool:
+        """Whether ``ip`` is now one of this host's addresses."""
+        with self.lock:
+            read, owned = self.owned
+            if time.monotonic() - read > OWN_TTL:
+                owned = own_addresses()
+                self.owned = time.monotonic(), owned
+        return ipaddress.IPv4Network(ip) in owned
 
     def permitted(self, target: tuple[str, int]) -> bool:
         with self.lock:
@@ -348,39 +402,58 @@ class Control(socketserver.UnixStreamServer):
         self.relay = Relay(listen(self.pid), self)
         threading.Thread(target=self.relay.serve_forever, daemon=True).start()
 
-    def update(self, grants: dict[str, Grant]):
-        if self.relay is None:
-            self.start()
-        assert self.relay
-        configure(self.pid, self.relay.server_address[1], list(grants.values()))
-        write_hosts(self.hosts, list(grants.values()))
+    def commit(self, grants: dict[str, Grant]):
         with self.lock:
             self.grants = grants
             for pair, target in self.active.items():
                 if not any(g.permits(*target) for g in grants.values()):
                     close(pair)
 
+    def update(self, grants: dict[str, Grant]) -> str:
+        """Apply ``grants``. Return a warning if /etc/hosts was not updated."""
+        if self.relay is None:
+            self.start()
+        assert self.relay
+        # The host's check comes first, so a revoke applies even if the
+        # container's rules or /etc/hosts cannot be changed.
+        previous = self.grants
+        self.commit(grants)
+        try:
+            configure(self.pid, self.relay.server_address[1], list(grants.values()))
+        except BaseException:
+            if grants.keys() - previous.keys():
+                self.commit(previous)
+            raise
+        try:
+            write_hosts(self.hosts, list(grants.values()))
+        except (OSError, subprocess.SubprocessError) as error:
+            return f" (warning: /etc/hosts not updated: {error})"
+        return ""
+
     def apply(self, command: str) -> str:
         if self.session.changed():
             self.clear()
             raise ValueError("Container lifetime changed")
+        warning = ""
         if command != "list":
             action, _, value = command.partition(" ")
             if action == "grant":
                 grant = parse(value)
                 if grant.text in self.grants:
                     raise ValueError("Already granted")
-                self.update(self.grants | {grant.text: grant})
+                warning = self.update(self.grants | {grant.text: grant})
             elif action == "revoke":
                 text = key(value)
                 if text not in self.grants:
                     raise ValueError("Not granted")
-                self.update({k: g for k, g in self.grants.items() if k != text})
+                warning = self.update(
+                    {k: g for k, g in self.grants.items() if k != text}
+                )
             else:
                 raise ValueError("Invalid action")
         with self.lock:
             shown = "; ".join(map(str, self.grants.values()))
-        return "TCP grants: " + (shown or "none")
+        return "TCP grants: " + (shown or "none") + warning
 
     def server_close(self):
         super().server_close()
@@ -403,8 +476,8 @@ def control(folder: Path, grants: Sequence[Grant] = ()):
         address(folder, "tcp") as path,
         Control(path, Endpoint(folder.name)) as server,
     ):
-        if grants:
-            server.update({g.text: g for g in grants})
+        if grants and (warning := server.update({g.text: g for g in grants})):
+            print("t3-pod:" + warning, file=sys.stderr)
         yield server
 
 

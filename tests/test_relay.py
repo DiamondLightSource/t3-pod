@@ -1,14 +1,16 @@
+import contextlib
 import ipaddress
 import json
 import socket
 import subprocess
 import tempfile
+import time
 from collections.abc import Generator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from io import BytesIO
 from pathlib import Path
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 
@@ -23,7 +25,9 @@ from t3_pod.runtime import serving
         ("192.0.2.1/32:22", "192.0.2.1:22", (22,)),
         ("172.23.10.0/24:23,22,23", "172.23.10.0/24:22,23", (22, 23)),
         ("10.0.0.0/255.0.0.0:5064", "10.0.0.0/8:5064", (5064,)),
-        ("8.8.8.8:65535", "8.8.8.8:65535", (65535,)),
+        ("10.255.255.255:65535", "10.255.255.255:65535", (65535,)),
+        ("100.64.0.0/10", "100.64.0.0/10", ()),
+        ("198.18.0.1", "198.18.0.1", ()),
     ],
 )
 def test_parse_addresses(value: str, text: str, ports: tuple[int, ...]):
@@ -42,6 +46,12 @@ def test_parse_addresses(value: str, text: str, ports: tuple[int, ...]):
         "127.1:80",
         "0.0.0.0",
         "0.0.0.0/0",
+        "8.8.8.8",
+        "11.0.0.1:22",
+        "10.0.0.0/7",
+        "172.15.0.0/16",
+        "100.128.0.0/16",
+        "192.0.1.0/24",
         "120.0.0.0/5",
         "169.254.1.2",
         "224.0.0.1",
@@ -82,17 +92,27 @@ def test_invalid_grant(value: str):
 OWN_ADDRESSES = relay.own_addresses
 
 
-@pytest.mark.parametrize(
-    "value", ["198.51.100.7", "198.51.100.7:22", "198.51.100.0/24", "0.0.0.0/1"]
-)
+@pytest.mark.parametrize("value", ["198.51.100.7", "198.51.100.7:22"])
 def test_own_address_refused(value: str):
-    with pytest.raises(ValueError, match="own address|loopback"):
+    with pytest.raises(ValueError, match="own address"):
         relay.parse(value)
     with (
         patch.object(relay.socket, "getaddrinfo", return_value=answers("198.51.100.7")),
         pytest.raises(ValueError, match="own address"),
     ):
         relay.parse("workstation")
+    # A range around the host is granted; Forward refuses its own addresses.
+    assert relay.parse("198.51.100.0/24:22").text == "198.51.100.0/24:22"
+
+
+def test_public_refused():
+    with (
+        patch.object(
+            relay.socket, "getaddrinfo", return_value=answers("10.0.0.1", "8.8.8.8")
+        ),
+        pytest.raises(ValueError, match="private"),
+    ):
+        relay.parse("mixed")
 
 
 def test_own_addresses():
@@ -173,17 +193,23 @@ def test_configure_none():
     assert "redirect" not in kwargs["input"]
 
 
-def test_write_hosts(tmp_path: Path):
-    hosts = tmp_path / "hosts"
-    hosts.write_text(f"127.0.0.1\tlocalhost\n10.0.0.1\told\t{relay.MARK}\n")
+def test_write_hosts():
+    # Written by the agent: not UTF-8.
+    current = f"127.0.0.1\tlocalhost\n10.0.0.1\told\t{relay.MARK}\n\xff\n"
     with patch.object(relay.socket, "getaddrinfo", return_value=answers("10.1.2.3")):
         grants = [relay.parse("pmac-01:22"), relay.parse("10.0.0.2")]
-    with patch.object(relay.subprocess, "run") as run:
-        relay.write_hosts(str(hosts), grants)
+    with (
+        patch.object(
+            relay.subprocess, "check_output", return_value=current.encode("latin-1")
+        ) as read,
+        patch.object(relay.subprocess, "run") as run,
+    ):
+        relay.write_hosts("/hosts", grants)
+    assert read.call_args.args[0] == ["podman", "unshare", "cat", "/hosts"]
     args, kwargs = run.call_args
-    assert args[0] == ["podman", "unshare", "tee", str(hosts)]
+    assert args[0] == ["podman", "unshare", "tee", "/hosts"]
     assert kwargs["input"] == (
-        f"127.0.0.1\tlocalhost\n10.1.2.3\tpmac-01\t{relay.MARK}\n"
+        f"127.0.0.1\tlocalhost\n\ufffd\n10.1.2.3\tpmac-01\t{relay.MARK}\n"
     )
 
 
@@ -315,6 +341,34 @@ def test_half_close():
             assert client.recv(1) == b""
 
 
+def test_silent_device_released():
+    """A device that never closes after the workspace's side ends does not
+    keep its connection slot."""
+    targets: dict[int, tuple[str, int]] = {}
+    with (
+        socket.create_server(("127.0.0.1", 0)) as fixture,
+        patch.object(relay, "LINGER", 0.2),
+        namespace(targets),
+        session() as (folder, control),
+    ):
+        fixture.settimeout(3)
+        target = fixture.getsockname()
+        relay.request(folder, "grant 192.0.2.1")
+        control.grants["fixture"] = grant(target)
+        with dial(control, targets, target) as client:
+            with fixture.accept()[0] as peer:
+                assert control.relay
+                client.close()
+                peer.settimeout(3)
+                assert peer.recv(1) == b""
+                # The device keeps its side open; the relay still ends it.
+                for _ in range(50):
+                    if not control.active:
+                        break
+                    time.sleep(0.05)
+                assert not control.active
+
+
 def test_direct_connection_refused():
     """A client that reaches the listener without the redirect has no
     original destination."""
@@ -387,12 +441,81 @@ def test_failed_configuration_keeps_grants():
 
 def test_connection_limit():
     targets: dict[int, tuple[str, int]] = {}
-    with namespace(targets), session() as (folder, control):
+    with (
+        socket.create_server(("127.0.0.1", 0)) as fixture,
+        patch.object(relay, "LIMIT", 2),
+        namespace(targets),
+        session() as (folder, control),
+        ExitStack() as stack,
+    ):
+        fixture.settimeout(3)
+        target = fixture.getsockname()
         relay.request(folder, "grant 192.0.2.1")
-        for n in range(64):
-            control.active[MagicMock(), MagicMock()] = ("192.0.2.1", n)
-        with dial(control, targets, ("192.0.2.1", 1)) as client:
+        control.grants["fixture"] = grant(target)
+        held = [stack.enter_context(dial(control, targets, target)) for _ in range(2)]
+        peers = [stack.enter_context(fixture.accept()[0]) for _ in held]
+        # Refused at once, before any handler thread or upstream connection.
+        with dial(control, targets, target) as client:
             assert client.recv(1) == b""
+        held[0].close()
+        assert peers[0].recv(1) == b""
+        peers[0].close()
+        # The handler releases its slot as it ends.
+        for _ in range(50):
+            with dial(control, targets, target) as client:
+                client.sendall(b"x")
+                with contextlib.suppress(TimeoutError, ConnectionError):
+                    client.settimeout(0.1)
+                    if client.recv(1) == b"":
+                        time.sleep(0.05)
+                        continue
+            break
+        with fixture.accept()[0] as peer:
+            peer.settimeout(3)
+            assert peer.recv(1) == b"x"
+
+
+def test_own_address_in_range_refused_per_connection():
+    targets: dict[int, tuple[str, int]] = {}
+    with (
+        socket.create_server(("127.0.0.1", 0)) as fixture,
+        namespace(targets),
+        session() as (folder, control),
+    ):
+        fixture.settimeout(0.5)
+        target = fixture.getsockname()
+        relay.request(folder, "grant 192.0.2.1")
+        control.grants["fixture"] = grant(target)
+        own = [ipaddress.IPv4Network("127.0.0.1/32")]
+        with patch.object(relay, "own_addresses", return_value=own):
+            with dial(control, targets, target) as client:
+                assert client.recv(1) == b""
+            with pytest.raises(TimeoutError):
+                fixture.accept()
+
+
+def test_hosts_failure_still_revokes():
+    """The agent can break /etc/hosts; grants and revokes still apply."""
+    targets: dict[int, tuple[str, int]] = {}
+    with (
+        socket.create_server(("127.0.0.1", 0)) as fixture,
+        namespace(targets) as (_, _, _, hosts),
+        session() as (folder, control),
+    ):
+        fixture.settimeout(3)
+        target = fixture.getsockname()
+        hosts.side_effect = subprocess.CalledProcessError(1, "tee")
+        reply = relay.request(folder, "grant 192.0.2.1")
+        assert reply.startswith("TCP grants: 192.0.2.1 (warning: /etc/hosts")
+        control.grants["fixture"] = grant(target)
+        with dial(control, targets, target) as client:
+            with fixture.accept()[0] as peer:
+                peer.settimeout(3)
+                reply = relay.request(folder, "revoke fixture")
+                assert reply.startswith("TCP grants: 192.0.2.1 (warning")
+                assert peer.recv(1) == client.recv(1) == b""
+        reply = relay.request(folder, "revoke 192.0.2.1")
+        assert reply.startswith("TCP grants: none (warning")
 
 
 @pytest.mark.parametrize(
@@ -468,7 +591,7 @@ def test_launch_summary(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
         assert "TCP to pmac-01:22,23 (10.1.2.3), connected from this host\n" in out
         assert "TCP to 10.2.0.0/16 on all ports, connected from this host\n" in out
         assert cli.main([*args, "--allow-ip", "127.0.0.1"]) == 1
-        assert "Refusing loopback" in capsys.readouterr().err
+        assert "private addresses" in capsys.readouterr().err
         assert cli.main(args) == 0
         assert launch.call_args.kwargs["tcp"] == ()
 

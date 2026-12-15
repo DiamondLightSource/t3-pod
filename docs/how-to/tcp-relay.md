@@ -8,9 +8,9 @@ device's real address or name, and the host makes the connection.
 
 ## Grant at launch
 
-Give `--allow-ip` once per grant. Each grant is an IPv4 address, a CIDR
-range or a host name, optionally followed by a comma-separated list of TCP
-ports. Without ports, every TCP port at that address is granted.
+Give `--allow-ip` once per grant. Each grant is a private IPv4 address, a
+CIDR range or a host name, optionally followed by a comma-separated list of
+TCP ports. Without ports, every TCP port at that address is granted.
 
 ```bash
 t3-pod --allow-ip pmac-01 --allow-ip 172.23.10.0/24:22,23
@@ -51,6 +51,12 @@ telnet 172.23.10.5
   route.
 - The connection leaves from the host with the host's network identity, so
   the device sees the workstation's address.
+- HTTPS clients use the broker by default, which refuses private addresses.
+  Bypass it for a granted device, for example
+  `curl --noproxy pmac-01 https://pmac-01` or `NO_PROXY=pmac-01 <command>`.
+- Up to 64 connections are relayed at once; more are closed at once. After
+  a client closes or half-closes its side, the device has 30 seconds to
+  finish its reply.
 - Only TCP over IPv4. UDP, including EPICS Channel Access name searches, is
   not covered ([t3-pod#33](https://github.com/DiamondLightSource/t3-pod/issues/33)).
 
@@ -76,11 +82,18 @@ address and port. A proxy, jump host or other forwarding service at a
 granted address could give wider access. Grant the narrowest addresses and
 ports that the work needs.
 
-The host refuses its own interface addresses, loopback, link-local,
-multicast, reserved and `0.0.0.0/8` destinations, and any range or host name
-that overlaps them, so a grant cannot expose the workstation's own services.
-Own addresses are checked when a grant is made: an address the host gains
-later, such as from a VPN, is not refused for existing grants. These grants are separate
-from the [HTTPS allowlist](https-policy.md): they do not open the broker to
-private addresses, and HTTPS rules do not open TCP grants. See
+Grants are for private and internal devices. Every address of a grant, or
+that its name resolves to, must lie in a private (`10.0.0.0/8`,
+`172.16.0.0/12`, `192.168.0.0/16`), shared (`100.64.0.0/10`), IETF
+(`192.0.0.0/24`), benchmarking (`198.18.0.0/15`) or documentation range.
+Public, loopback, link-local, multicast and reserved addresses are refused;
+public hosts stay with the [HTTPS allowlist](https-policy.md).
+
+The workstation's own services stay out of reach: a single address or name
+that is one of the host's interface addresses is refused, and a granted range
+that contains the host still never connects to the host's own addresses,
+checked again for each connection, including addresses gained later such as
+from a VPN. These grants are separate from the HTTPS allowlist: they do not
+open the broker to private addresses, and HTTPS rules do not open TCP
+grants. See
 [](../explanations/security-model.md).

@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from collections.abc import Generator
 from pathlib import Path
 from typing import Any
@@ -55,7 +56,7 @@ class Fixture:
             threading.Thread(target=self.echo, args=(peer,), daemon=True).start()
 
     def echo(self, peer: socket.socket):
-        with contextlib.suppress(OSError):
+        with peer, contextlib.suppress(OSError):
             peer.sendall(self.greet)
             while data := peer.recv(4096):
                 peer.sendall(b"echo:" + data)
@@ -148,8 +149,9 @@ def main(kind: str = "dedicated", profile: str = "default", base: str = "."):
     except ValueError as error:
         check("own address refused", "own address" in str(error), error)
     # From here the workstation's LAN address stands in for a device.
+    own: list[relay.ipaddress.IPv4Network] = []
     with (
-        patch.object(relay, "own_addresses", return_value=[]),
+        patch.object(relay, "own_addresses", return_value=own),
         patch.object(relay.socket, "getaddrinfo", side_effect=resolve),
         disposable(kind, profile == "strict", Path(base).resolve()) as workspace,
     ):
@@ -228,6 +230,58 @@ def main(kind: str = "dedicated", profile: str = "default", base: str = "."):
             check("revoke removes host name", out == "gone", out)
             out = reach(cid, ip, telnet.port).lower()
             check("revoked address has no route", "unreachable" in out, out)
+            try:
+                relay.request(folder, "grant 8.8.8.8:443")
+                check("public address refused", False)
+            except ValueError as error:
+                check("public address refused", "private" in str(error), error)
+            # A range around the host is granted, but not the host itself.
+            own.append(relay.ipaddress.IPv4Network(ip))
+            net = relay.ipaddress.IPv4Network(ip + "/24", strict=False)
+            relay.request(folder, f"grant {net}:{telnet.port}")
+            time.sleep(relay.OWN_TTL + 0.5)
+            before = telnet.accepted
+            out = reach(cid, ip, telnet.port)
+            check(
+                "own address in granted range refused per connection",
+                out == "EOF" and telnet.accepted == before,
+                out,
+            )
+            own.clear()
+            time.sleep(relay.OWN_TTL + 0.5)
+            check("rest of range reached", reach(cid, ip, telnet.port) == "echo:hello")
+            # More connections at once than the relay serves.
+            out = run(
+                cid,
+                f"""python3 - <<'EOF'
+import socket
+conns = [socket.create_connection(("{ip}", {telnet.port}), 5) for _ in range(100)]
+for c in conns:
+    c.sendall(b"x")
+served = 0
+for c in conns:
+    try:
+        served += c.recv(16) == b"echo:x"
+    except OSError:
+        pass
+print(served)
+EOF""",
+            )
+            check("at most 64 connections at once", out == "64", out)
+            time.sleep(1)
+            check("served again after", reach(cid, ip, telnet.port) == "echo:hello")
+            relay.request(folder, f"revoke {net}:{telnet.port}")
+            if profile == "default":
+                # The agent can corrupt the hosts file and take its permissions.
+                run(cid, "printf '\\377\\n' >> /etc/hosts; chmod 000 /etc/hosts")
+                reply = relay.request(folder, f"grant {NAME}")
+                hosts = run(cid, f"getent hosts {NAME} || true")
+                check(
+                    "corrupted /etc/hosts still updated",
+                    "warning" not in reply and hosts.split() == [ip, NAME],
+                    (reply, hosts),
+                )
+                relay.request(folder, f"revoke {NAME}")
         if profile == "default":
             # The kept container restarts in a new network namespace.
             with launch(workspace, (grant,)) as (again, _):

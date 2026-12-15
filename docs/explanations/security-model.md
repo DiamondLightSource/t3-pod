@@ -146,14 +146,16 @@ and closes its open connections.
 What a grant opens: any process in the workspace can send arbitrary TCP
 traffic to every granted address and port, as the host. Granting a range
 grants every address in it. Granting a forwarding service gives the
-workspace whatever it reaches. Grants that overlap the host's own interface
-addresses at the time of granting are refused, so the workstation's own
-services stay out of reach. Host names are resolved
-once, on the host, when granted, and written to the workspace's
-`/etc/hosts`; in the default profile the agent can edit that file, which
-changes only which granted address a name reaches. Loopback, link-local,
-multicast and reserved addresses, and ranges overlapping them, are refused.
-UDP is not relayed.
+workspace whatever it reaches. Grants must lie in private, shared,
+benchmarking or documentation ranges: public, loopback, link-local,
+multicast and reserved addresses are refused. The host's own interface
+addresses are never reached: refused as a grant, and refused for each
+connection inside a granted range. At most 64 connections are relayed at
+once, which bounds the launcher's threads. Host names are resolved once, on
+the host, when granted, and written to the workspace's `/etc/hosts`; in the
+default profile the agent can edit that file, which changes only which
+granted address a name reaches, and cannot stop a grant or revoke from
+applying. UDP is not relayed.
 
 ## Project devcontainers
 
