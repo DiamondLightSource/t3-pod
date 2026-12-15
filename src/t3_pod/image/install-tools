@@ -1,0 +1,43 @@
+#!/bin/sh
+set -eu
+
+# Match the Ubuntu image userspace even when building under emulation.
+arch=$(dpkg --print-architecture)
+case "$arch" in
+    amd64)
+        platform=x64
+        cpu=x86_64
+        t3_sha=f1ba7ef3a640126cfdffd328e2ddbc3d634aa251189889f10b2242a481d413ca
+        codex_sha=5723c51c71532ed4b14f842a1378b1662ec893164613f639aa61a6bdb13248e9
+        claude_sha=b76dfbed1b73751a5485bb8d44ea15325854909ac82010a77143b6210c220d06
+        ;;
+    arm64)
+        platform=arm64
+        cpu=aarch64
+        t3_sha=44663d582c950774ef9fb1507349d96102dd3e71f5b728a88e20acf67b447c04
+        codex_sha=708fa553af00bb0ced3695b4d461517a27274aa95bb0d4431061e71f962c0f94
+        claude_sha=da5e5a2b886c5d1322ceaeb7f187007f7fb43bed5420e570d8de7f136d2f9efb
+        ;;
+    *)
+        echo "Unsupported image architecture: $arch (expected amd64 or arm64)" >&2
+        exit 1
+        ;;
+esac
+
+download() {
+    curl -fsSL --retry 3 "$1" -o "$2" || {
+        echo "Cannot download $arch asset: $1" >&2
+        exit 1
+    }
+    echo "$3  $2" | sha256sum -c -
+}
+
+download "https://github.com/pingdotgg/t3code/releases/download/v0.1.16/t3-0.1.16-linux-$platform.tar.gz" /tmp/t3.tar.gz "$t3_sha"
+download "https://github.com/openai/codex/releases/download/rust-v0.177.4/codex-package-$cpu-unknown-linux-musl.tar.gz" /tmp/codex.tar.gz "$codex_sha"
+download "https://downloads.claude.ai/claude-code-releases/2.1.346/linux-$platform/claude" /usr/local/bin/claude "$claude_sha"
+
+mkdir /opt/t3 /opt/codex
+tar xzf /tmp/t3.tar.gz --strip-components=1 -C /opt/t3
+tar xzf /tmp/codex.tar.gz -C /opt/codex
+rm /tmp/t3.tar.gz /tmp/codex.tar.gz
+chmod 755 /usr/local/bin/claude

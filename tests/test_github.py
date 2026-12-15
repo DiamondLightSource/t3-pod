@@ -11,7 +11,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from t3_pod import github
+from t3_pod import github, proxy
 from t3_pod.runtime import grant_directory, serving
 
 
@@ -44,7 +44,7 @@ def test_grants(tmp_path: Path):
     path = tmp_path / "github"
     with (
         grant_directory(folder),
-        github.GitHub(path, folder, {"api.github.com"}) as server,
+        github.GitHub(path, folder, proxy.Policy({"api.github.com"})) as server,
         serving(server),
         patch.object(github, "credential", return_value="fixture-secret") as token,
         patch.object(github, "resolve", return_value=("1.1.1.1", 443)),
@@ -79,6 +79,10 @@ def test_grants(tmp_path: Path):
             error = request(path, "edit/org/repo.git/git-receive-pack", "POST", framing)
             assert status in error and b"32 MiB" in error
         token.assert_not_called()
+        server.policy.update("set", [])
+        assert b"403" in request(path, target)
+        token.assert_not_called()
+        server.policy.update("reset", [])
         token.side_effect = ValueError("sensitive details")
         error = request(path, target)
         assert b"503" in error and b"keyring" in error and b"sensitive" not in error
@@ -108,11 +112,11 @@ def test_grants(tmp_path: Path):
         assert b"502" in request(path, target)
         assert conn.return_value.request.call_count == 2
         response.status = 401
-        with patch.object(server, "allowed", {"github.com", "api.github.com"}):
-            for url in (target, "edit/org/repo.git/info/refs?service=git-receive-pack"):
-                error = request(path, url)
-                assert b"403" in error and b"profile on the host" in error
-                assert b"401" not in error and b"fixture-secret" not in error
+        server.policy.update("set", ["github.com", "api.github.com"])
+        for url in (target, "edit/org/repo.git/info/refs?service=git-receive-pack"):
+            error = request(path, url)
+            assert b"403" in error and b"profile on the host" in error
+            assert b"401" not in error and b"fixture-secret" not in error
         response.status = 404
         assert b"404" in request(path, "edit/repos/another-org/third/issues")
         assert (
@@ -188,6 +192,107 @@ def test_batch_validation(tmp_path: Path):
         with pytest.raises(ValueError):
             github.grant(tmp_path, ["first", "missing"])
     assert not github.active_profiles(tmp_path)
+
+
+def test_pr_snapshot(tmp_path: Path):
+    sha = "a" * 40
+    path = tmp_path / "github"
+    with (
+        grant_directory(tmp_path / "session") as folder,
+        github.GitHub(path, folder, proxy.Policy({"api.github.com"})) as server,
+        serving(server),
+        patch.object(github, "credential", return_value="fixture-secret") as token,
+        patch.object(github, "resolve", return_value=("1.1.1.1", 443)),
+        patch("socket.create_connection"),
+        patch("ssl.create_default_context"),
+        patch("http.client.HTTPSConnection") as conn,
+    ):
+        github.grant_readonly(tmp_path, "session")
+        token.reset_mock()
+        prefix = "readonly/repos/org/repo/"
+        for endpoint in [
+            "pulls/1/reviews",
+            "pulls/1/comments",
+            "issues/1/comments",
+            "pulls/1/merge",
+            f"commits/{sha}/status",
+            f"commits/{sha}/check-runs",
+        ]:
+            assert b"403" in request(path, prefix + endpoint, "POST")
+        for endpoint in [
+            "issues/1/reviews",
+            "pulls/1/merge",
+            "commits/main/status",
+            f"commits/{sha}/../status",
+            f"commits/{sha}/check-runs/1",
+        ]:
+            assert b"403" in request(path, prefix + endpoint)
+        token.assert_not_called()
+
+        response = conn.return_value.getresponse.return_value.__enter__.return_value
+        response.status = 200
+        response.getheader.return_value = "application/json"
+        for endpoint, data in [
+            ("pulls?state=open", [{"number": 1}]),
+            ("pulls/1", {"head": {"sha": sha}}),
+            ("pulls/1/reviews", [{"state": "APPROVED"}]),
+            ("pulls/1/comments", [{"body": "inline"}]),
+            ("issues/1/comments", [{"body": "discussion"}]),
+            (
+                f"commits/{sha}/check-runs?filter=all",
+                {"check_runs": [{"status": "completed"}]},
+            ),
+            (f"commits/{sha}/status", {"state": "pending"}),
+            (f"commits/{sha}/status", {"state": "success"}),
+        ]:
+            response.read.side_effect = [json.dumps(data).encode(), b""]
+            reply = request(path, prefix + endpoint)
+            assert json.loads(reply.split(b"\r\n\r\n")[1]) == data
+            assert b"fixture-secret" not in reply
+            token.assert_called_with("readonly")
+            method, url, body, headers = conn.return_value.request.call_args.args
+            assert (method, url, body) == ("GET", "/repos/org/repo/" + endpoint, None)
+            assert headers["Authorization"] == "Bearer fixture-secret"
+
+
+def test_withdraw_review_download(tmp_path: Path):
+    """Interrupt a chunked response after the client receives its first chunk."""
+    path = tmp_path / "github"
+    policy = proxy.Policy({"api.github.com"})
+    upstream, peer = socket.socketpair()
+    with (
+        upstream,
+        peer,
+        grant_directory(tmp_path / "grants") as folder,
+        github.GitHub(path, folder, policy) as server,
+        serving(server),
+        patch.object(github, "credential", return_value="fixture"),
+        patch.object(github, "resolve", return_value=("127.0.0.1", 1)),
+        patch("socket.create_connection", return_value=upstream),
+        patch("ssl.create_default_context") as tls,
+        socket.socket(socket.AF_UNIX) as client,
+    ):
+        tls.return_value.wrap_socket.return_value = upstream
+        (folder / "readonly.grant").touch()
+        client.settimeout(3)
+        peer.settimeout(3)
+        client.connect(str(path))
+        client.sendall(b"GET /readonly/repos/org/repo/pulls/1/reviews HTTP/1.0\r\n\r\n")
+        assert b"GET /repos/org/repo/pulls/1/reviews " in peer.recv(4096)
+        chunk = b"x" * 65536
+        peer.sendall(
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n10000\r\n"
+            + chunk
+            + b"\r\n"
+        )
+        with client.makefile("rb") as response:
+            assert b"200" in response.readline()
+            while (header := response.readline()) != b"\r\n":
+                assert header
+            assert response.read(len(chunk)) == chunk
+            policy.update("set", [])
+            assert peer.recv(1) == b""
+            assert response.read() == b""
 
 
 def test_order_and_help(capsys: pytest.CaptureFixture[str]):

@@ -2,18 +2,10 @@ FROM docker.io/library/ubuntu:26.04
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates curl git python3 python3-venv ripgrep socat tini zstd \
     && rm -rf /var/lib/apt/lists/*
-RUN set -eu; test "$(uname -m)" = x86_64; \
-    curl -fsSL --retry 3 https://github.com/pingdotgg/t3code/releases/download/v0.1.16/t3-0.1.16-linux-x64.tar.gz -o /tmp/t3.tar.gz; \
-    echo 'f1ba7ef3a640126cfdffd328e2ddbc3d634aa251189889f10b2242a481d413ca  /tmp/t3.tar.gz' | sha256sum -c -; \
-    mkdir /opt/t3; tar xzf /tmp/t3.tar.gz -C /opt/t3; ls /opt/t3; rm /tmp/t3.tar.gz
-RUN set -eu; curl -fsSL --retry 3 https://github.com/openai/codex/releases/download/rust-v0.177.4/codex-package-x86_64-unknown-linux-musl.tar.gz -o /tmp/codex.tar.gz; \
-    echo '5723c51c71532ed4b14f842a1378b1662ec893164613f639aa61a6bdb13248e9  /tmp/codex.tar.gz' | sha256sum -c -; \
-    mkdir /opt/codex; tar xzf /tmp/codex.tar.gz -C /opt/codex; ls /opt/codex; rm /tmp/codex.tar.gz
-RUN set -eu; curl -fsSL --retry 3 https://downloads.claude.ai/claude-code-releases/2.1.346/linux-x64/claude -o /usr/local/bin/claude; \
-    echo 'b76dfbed1b73751a5485bb8d44ea15325854909ac82010a77143b6210c220d06  /usr/local/bin/claude' | sha256sum -c -; \
-    chmod 755 /usr/local/bin/claude; claude --version
-ENV PATH=/opt/t3/t3-0.1.16-linux-x64:/opt/codex/bin:/usr/local/bin:/usr/bin:/bin
-RUN t3 --version && codex --version
+COPY install-tools /tmp/install-tools
+RUN sh /tmp/install-tools && rm /tmp/install-tools
+ENV PATH=/opt/t3:/opt/codex/bin:/usr/local/bin:/usr/bin:/bin
+RUN t3 --version && codex --version && claude --version
 COPY --chmod=0755 gh-auth /usr/local/bin/gh-auth
 RUN ln -s gh-auth /usr/local/bin/gh
 COPY policy.json /etc/t3code/policy.json
@@ -26,3 +18,4 @@ ENV HOME=/root
 USER 1000:1000
 WORKDIR /workspace
 ENTRYPOINT ["/usr/bin/tini","-g","--","/usr/local/bin/start"]
+LABEL org.opencontainers.image.source="https://github.com/DiamondLightSource/t3-pod"

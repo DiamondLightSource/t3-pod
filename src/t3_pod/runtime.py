@@ -7,22 +7,50 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
+import sys
 import tempfile
 import threading
 from pathlib import Path
 from typing import Any
 
+from . import __version__, relay
+from .control import Control, address
 from .github import GitHub
-from .proxy import Broker, destination
+from .proxy import Broker, Policy, destination
 
 ROOT = Path(__file__).resolve().parent.parent
-IMAGE = "localhost/t3-pod:dev"
+IMAGE_TAG = __version__.replace("+", "_")
+IMAGE = "localhost/t3-pod:" + IMAGE_TAG
+REGISTRY = "ghcr.io/diamondlightsource/t3-pod"
+VERSION_LABEL = "org.opencontainers.image.version"
+ARCHIVES = frozenset({"archive.ubuntu.com", "security.ubuntu.com"})
 STATE = Path.home() / ".local/share/t3-pod"
 
 
 def podman(*args: str) -> str:
     return subprocess.check_output(["podman", *args], text=True).strip()
+
+
+def workspace_image(reference: str = IMAGE) -> str:
+    """Check the label and return the immutable ID from the same inspection."""
+    try:
+        info = json.loads(podman("image", "inspect", reference))[0]
+    except subprocess.CalledProcessError as error:
+        raise ValueError(f"Cannot inspect {reference}. Run t3-pod build.") from error
+    labels: dict[str, str] = info.get("Labels") or {}
+    if labels.get(VERSION_LABEL) != __version__:
+        raise ValueError(f"Expected workspace version {__version__}. Run t3-pod build.")
+    return info["Id"]
+
+
+def pull_image() -> None:
+    if "+" in __version__ or ".dev" in __version__:
+        raise ValueError("Use t3-pod build for development versions")
+    reference = f"{REGISTRY}:{__version__}"
+    image = podman("pull", "--quiet", reference)
+    podman("tag", workspace_image(image), IMAGE)
 
 
 def check_project(project: Path) -> None:
@@ -49,10 +77,80 @@ def profile_path(name: str | None) -> Path:
     return Path.home() / ".config/t3-pod/profiles" / name
 
 
+Mount = tuple[Path, str, bool]
+
+
+def check_tree(path: Path) -> None:
+    pending = [path]
+    while pending:
+        entry = pending.pop()
+        info = entry.lstat()
+        if stat.S_ISDIR(info.st_mode):
+            if entry != path and entry.is_mount():
+                raise ValueError(f"Nested filesystem in mount: {str(entry)!r}")
+            pending.extend(entry.iterdir())
+        elif not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise ValueError(f"Unsafe mount entry: {str(entry)!r}")
+
+
+def extra_mounts(
+    requests: tuple[tuple[Path, bool], ...],
+    project: Path,
+    profile: Path | None,
+    env_file: Path | None,
+) -> list[Mount]:
+    if not requests:
+        return []
+    home = Path.home()
+    launcher = ROOT.parent if (ROOT.parent / "t3-pod").is_file() else ROOT
+    protected = [
+        project,
+        launcher,
+        Path(sys.executable),
+        Path(sys.argv[0]),
+        STATE,
+        profile_path(None),
+        home / ".config/t3-pod",
+        Path("/proc"),
+        Path("/sys"),
+        Path("/dev"),
+        Path("/run"),
+        Path("/usr/bin/python3"),
+    ]
+    protected.extend(p for p in (profile, env_file) if p is not None)
+    storage = json.loads(podman("info", "--format", "{{json .Store}}"))
+    protected.extend(
+        Path(storage[key]) for key in ("graphRoot", "runRoot", "volumePath")
+    )
+    excluded = [p.resolve() for p in protected]
+    mounts: list[Mount] = []
+    names: set[str] = set()
+    for path, writable in requests:
+        source = path.expanduser().absolute()
+        if (
+            len(source.parts) < 3
+            or not str(source).isprintable()
+            or any(c in str(source) for c in ',"')
+            or ".." in source.parts
+            or any(p.is_symlink() for p in (source, *source.parents))
+            or home.is_relative_to(source)
+            or source.name in names
+            or any(
+                p.is_relative_to(source) or source.is_relative_to(p) for p in excluded
+            )
+        ):
+            raise ValueError(f"Unsafe or overlapping mount: {str(source)!r}")
+        check_tree(source)
+        names.add(source.name)
+        excluded.append(source)
+        mounts.append((source, f"/mnt/{source.name}", writable))
+    return mounts
+
+
 def provider_mounts(
     profile: Path | None, project: Path, env_file: Path | None = None
-) -> list[tuple[Path, str, bool]]:
-    mounts: list[tuple[Path, str, bool]] = []
+) -> list[Mount]:
+    mounts: list[Mount] = []
     if env_file is not None:
         if (
             env_file.resolve() != env_file
@@ -104,7 +202,7 @@ def validate(
     bridge: Path,
     volume: str,
     image: str,
-    providers: list[tuple[Path, str, bool]] | None = None,
+    binds: list[Mount] | None = None,
 ):
     host = info["HostConfig"]
     if not (
@@ -127,7 +225,7 @@ def validate(
         ("/egress", "bind", str(bridge), False),
         ("/root/.t3", "volume", volume, True),
     }
-    expected.update((dest, "bind", str(src), rw) for src, dest, rw in providers or [])
+    expected.update((dest, "bind", str(src), rw) for src, dest, rw in binds or [])
     actual = {
         (
             m["Destination"],
@@ -142,7 +240,7 @@ def validate(
 
 
 @contextlib.contextmanager
-def serving(server: Broker | GitHub):
+def serving(server: Broker | GitHub | Control | relay.Control):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         yield
@@ -159,12 +257,29 @@ def grant_directory(folder: Path):
         shutil.rmtree(folder)
 
 
+def require_archives(allowed: set[str] | None):
+    if not all(destination(h + ":443", allowed) for h in ARCHIVES):
+        raise ValueError("Live tools require Ubuntu archive and security HTTPS access")
+
+
+@contextlib.contextmanager
+def archive_proxy(folder: Path, policy: Policy):
+    with (
+        address(folder, "archive") as path,
+        Broker(Path(path), policy, exact_hosts=ARCHIVES) as broker,
+        serving(broker),
+    ):
+        yield
+
+
 class Workspace:
     def __init__(self, project: Path):
         self.project = project.resolve()
         check_project(self.project)
         key = hashlib.sha256(os.fsencode(self.project)).hexdigest()[:20]
         self.name = "t3-pod-" + key
+        self.development_image = f"localhost/{self.name}-developer:{IMAGE_TAG}"
+        self.image = IMAGE
         self.volume = self.name + "-threads"
         self.state = STATE / key
         self.state.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -187,7 +302,11 @@ class Workspace:
         allowed: set[str] | None = None,
         profile: Path | None = None,
         env_file: Path | None = None,
+        mounts: tuple[tuple[Path, bool], ...] = (),
+        live_tools: bool = False,
     ):
+        if live_tools and self.image != IMAGE:
+            raise ValueError("--live-tools requires the dedicated image")
         with (
             (self.state / "lock").open("w") as lock,
             tempfile.TemporaryDirectory(prefix="t3-pod-", dir="/tmp") as tmp,
@@ -199,14 +318,35 @@ class Workspace:
                     "Session running. Use window, verify or stop."
                 ) from None
             bridge = Path(tmp)
+            policy = Policy(allowed)
+            if live_tools:
+                require_archives(allowed)
+                if any(c in str(self.state) for c in ',\n"'):
+                    raise ValueError("Unsupported state path")
             with (
-                Broker(bridge / "proxy", allowed) as broker,
+                Broker(bridge / "proxy", policy) as broker,
                 serving(broker),
-                self.container(bridge, allowed, profile, env_file) as cid,
+                (
+                    tempfile.TemporaryDirectory(dir=self.state)
+                    if live_tools
+                    else contextlib.nullcontext()
+                ) as tools,
+                self.container(
+                    bridge, allowed, profile, env_file, mounts, tools
+                ) as cid,
                 grant_directory(self.state / cid) as folder,
-                GitHub(bridge / "github", folder, allowed) as gh,
+                GitHub(bridge / "github", folder, policy) as gh,
                 serving(gh),
+                address(folder) as path,
+                Control(path, policy) as control,
+                serving(control),
+                relay.control(folder, bridge) as tcp,
+                serving(tcp),
+                archive_proxy(folder, policy) if tools else contextlib.nullcontext(),
             ):
+                if tools:
+                    image = podman("container", "inspect", "-f", "{{.Image}}", cid)
+                    (folder / "live").write_text(f"{image}\n{tools}")
                 yield cid, broker
 
     @contextlib.contextmanager
@@ -216,14 +356,35 @@ class Workspace:
         allowed: set[str] | None,
         profile: Path | None,
         env_file: Path | None,
+        mounts: tuple[tuple[Path, bool], ...],
+        tools: str | None = None,
     ):
-        image = podman("image", "inspect", "-f", "{{.Id}}", IMAGE)
+        try:
+            image = workspace_image(self.image)
+        except ValueError as error:
+            if self.image != self.development_image:
+                raise
+            raise ValueError(
+                "Rebuild the developer image with t3-pod build --devcontainer."
+            ) from error
         sentinel = self.state / "host-only"
         sentinel.touch()
         control = "allow" if destination("pypi.org:443", allowed) else "deny"
-        providers = provider_mounts(profile, self.project, env_file)
+        binds = extra_mounts(mounts, self.project, profile, env_file)
+        binds.extend(provider_mounts(profile, self.project, env_file))
         extra: list[str] = []
-        for source, dest, rw in providers:
+        if tools:
+            binds.append((Path(tools), "/opt/live-bin", False))
+            info = json.loads(podman("image", "inspect", image))[0]
+            if info.get("Architecture") != "amd64":
+                raise ValueError("Live tools currently require an amd64 image")
+            env: list[str] = info["Config"]["Env"]
+            paths = [item for item in env if item.startswith("PATH=")]
+            if len(paths) != 1 or paths[0] == "PATH=":
+                raise ValueError("Expected one image PATH")
+            path = paths[0]
+            extra.extend(["-e", path + ":/opt/live-bin"])
+        for source, dest, rw in binds:
             mode = "rw" if rw else "ro"
             extra.extend(
                 [
@@ -277,7 +438,7 @@ class Workspace:
                 bridge,
                 self.volume,
                 image,
-                providers,
+                binds,
             )
             podman("start", cid)
             self.record.write_text(cid)

@@ -13,8 +13,8 @@ Do not use this to isolate untrusted code on a sensitive workstation.
 
 ## Try it
 
-Use Linux x86-64, Python 3.11 or newer, local rootless Podman, iproute2
-and Chrome or Chromium. Tested on Ubuntu 26.04 with Podman 5.7.
+Use Linux on x86-64 or ARM64, Python 3.11 or newer, local rootless Podman, iproute2
+and Chrome or Chromium. Tested on x86-64 Ubuntu 26.04 with Podman 5.7.
 Keep the launcher checkout outside the project you give the agent.
 
 ```bash
@@ -43,7 +43,77 @@ with the same project path.
 The project defaults to the current directory. Use `shell` to skip the
 window. Set `T3_POD_BROWSER` to select a Chromium-based browser. For a
 standalone installation from this checkout, use `uv tool install .` and
-run `t3-pod`. The wheel includes the image build files.
+run `t3-pod build` with the installed command before launching. The wheel
+includes the image build files. See [installation and upgrades](https://github.com/DiamondLightSource/t3-pod/blob/main/docs/tutorials/installation.md)
+for version matching and optional prebuilt images.
+
+## Extra files and directories
+
+Repeat `--mount PATH` for read-only access or `--mount-rw PATH` for host
+writes with `start` or `shell`. For example, using the project above,
+
+```bash
+fixtures=$(mktemp -d)
+mkdir "$fixtures/reference data" "$fixtures/results"
+echo example > "$fixtures/notes.txt"
+./t3-pod shell --project "$project" --isolated --no-gh-auth \
+  --mount "$fixtures/reference data" --mount "$fixtures/notes.txt" \
+  --mount-rw "$fixtures/results"
+```
+
+Inside the container, read `/mnt/reference data` and `/mnt/notes.txt`
+and write to `/mnt/results`. Review the absolute paths and access modes
+before confirming. `--yes` approves all mounts. Supply the flags again on
+each launch. Restart to pick up an individually mounted file replaced by
+a host editor. Removing a mount does not erase copies in persistent state.
+
+Choose existing, dedicated paths with distinct final names. Keep them
+separate from each other, the project, launcher, provider profiles,
+environment file and runtime state. Avoid commas, double quotes and
+`..` components. The launcher scans directories and rejects symlinks,
+hard-linked files and special entries such as sockets. Binds are
+non-recursive. Avoid nested filesystems and host bind aliases.
+
+Only share trusted trees that other processes cannot swap or modify
+during launch. Checks are point-in-time and cannot prevent host races.
+Agents can copy or send readable data over permitted connections and
+change writable files on the host. Review outputs before using them.
+These flags leave provider sharing and network restrictions unchanged.
+
+## Live Ubuntu tools
+
+On amd64, opt in at launch to add `tree` or `hello` without restarting T3.
+Live tools are unavailable on ARM64 because the configured Ubuntu archives
+serve amd64 packages. Other workspace features still support ARM64.
+Run the second command in another **host** terminal for the same project.
+
+```bash
+./t3-pod shell --project "$project" --isolated --no-gh-auth --live-tools
+./t3-pod install tree --project "$project"
+```
+
+Run `tree --version` in the existing workspace. The launcher appends
+`/opt/live-bin` to PATH and mounts it read-only. Each session starts empty.
+Normal shutdown removes the tools. A crash can leave files under host state.
+Copies made in the project or persistent volumes survive.
+
+The host downloads each tool in a fresh, unprivileged helper using the
+session image, without project, provider, GitHub or T3 mounts. A dedicated
+HTTPS broker allows only `archive.ubuntu.com` and `security.ubuntu.com`.
+Both names must be permitted at launch and by the current HTTPS policy.
+Withdrawing a name closes its open tunnels and blocks new installations
+until access returns. Existing tools remain available. The helper receives
+only its archive socket and has no access to TCP grants, extra mounts or
+host controls. APT checks Ubuntu
+archive signatures and package hashes for Resolute, updates and security.
+Versions can change. Only the requested executable is published. Running
+it gives it access to everything the workspace user can read or change.
+
+Full APT installs can run maintainer scripts as root and change system
+libraries, policy or verification tools. This mode skips scripts, dependency
+installation, package registration and upgrades. It supports only these two
+standalone commands using libraries already in the image. For other packages,
+review the package and its dependencies and rebuild the image.
 
 ## Agent permissions
 
@@ -65,8 +135,9 @@ The read-only runtime does not support interactive system package installs.
 - The project path selects the T3 volume and private browser profile.
   Moving a project changes its identity. Reusing a path reuses its state.
   T3 worktrees live in the volume. Avoid pruning them from the host.
-- The root filesystem is read-only. The launcher uses a dedicated image
-  and does not run project devcontainer hooks. It imports no SSH agent.
+- The root filesystem is read-only. The launcher defaults to the dedicated
+  image. Use `--devcontainer` to select a previously built, trusted developer
+  image. The launcher skips editor hooks and imports no SSH agent.
 
 ### Provider profiles
 
@@ -157,15 +228,15 @@ GitHub CLI subcommands and GraphQL are unavailable.
 gh-auth --list
 gh api repos/OWNER/REPO/issues
 gh-auth readonly git fetch origin
-gh-auth edit git push origin HEAD
+gh-auth edit git push origin HEAD:refs/heads/my-branch
 gh-auth edit gh api repos/OWNER/REPO/pulls \
   -f head=my-branch -f base=main -f title=Example
 ```
 
 GitHub enforces repository access and permissions on each PAT. Names
 other than `readonly` are hints and do not restrict token permissions.
-The broker supports Git fetch,
-repository metadata, issues, pull requests and their comments. Writes
+The broker supports Git fetch and reads of repository metadata, issues,
+pull requests, reviews, comments, check runs and commit statuses. Writes
 also allow Git pushes (including force pushes and ref deletions where
 GitHub permits them), creating issues and pull requests, and posting
 issue or PR conversation comments. Pushes may trigger workflows.
@@ -182,9 +253,54 @@ A separate Unix socket in the existing read-only bridge carries these
 requests. The host constructs the upstream request and adds credentials
 after checking the operation and destination. It refuses
 redirects. With `--allow`, include `github.com` for Git and `api.github.com`
-for REST. This policy covers brokered access only. Ordinary HTTPS tunnels
-remain subject to their own destination rules. Codex's inner sandbox may
+for REST. The same live HTTPS policy applies to broker requests and
+ordinary CONNECT tunnels. Codex's inner sandbox may
 block loopback connections, so try the T3 terminal if a request is blocked.
+
+### Read pull requests from the T3 terminal
+
+The native PR panel and watches are **not connected** to the broker.
+In the pinned Linux T3 0.1.16 server, a token saved in Settings takes
+precedence over `GH_TOKEN`, then `GITHUB_TOKEN`, then the CLI lookup
+`gh auth token --hostname github.com`. The server builds its own
+authenticated REST and GraphQL requests to `api.github.com`. PR lists,
+review threads and watch updates use GraphQL. The bundled client cannot
+return a token. Git URL rewriting and SSH agent forwarding cannot supply
+this API authentication either.
+
+Keep credentials out of T3 Settings, workspace files and the server
+environment. Other workspace processes run under the same user and may
+read those files or inherit or inspect the environment. Native support
+would need a T3 credential-free transport for host-authorized operations,
+including constrained read queries for GraphQL. Forwarding arbitrary
+GraphQL would also allow mutation requests.
+
+For a manual snapshot, use the host `readonly` setup above. Limit private
+access to the intended repositories and grant only the read permissions
+needed for pull requests, conversation comments and commit statuses.
+Check runs also depend on GitHub granting the token access to Checks.
+A denied request is not evidence that checks passed. No SSH agent or
+write profile is required.
+
+```bash
+repo=repos/OWNER/REPO
+gh api "$repo/pulls?state=open"
+number=42
+gh api "$repo/pulls/$number"
+gh api "$repo/pulls/$number/reviews"
+gh api "$repo/pulls/$number/comments"
+gh api "$repo/issues/$number/comments"
+# Copy the full 40-character head.sha from the PR response.
+sha=REPLACE_WITH_HEAD_SHA
+gh api "$repo/commits/$sha/check-runs"
+gh api "$repo/commits/$sha/status"
+```
+
+The two comment lists cover inline reviews and general discussion.
+Check runs and combined commit status are separate. Repeat the reads
+to refresh, checking for a new head SHA after pushes. Use query parameters
+such as `?per_page=100&page=2` for additional pages. This does not report
+thread resolution or subscribe to changes.
 
 ## Network policy
 
@@ -201,6 +317,37 @@ Quote wildcard entries such as `'*.example.org'`. They cover subdomains
 only. Add any domains required by your provider. The example above
 does not allow agent APIs.
 
+From another host terminal, inspect or change a running workspace without
+restarting T3. Each command prints the resulting policy.
+
+```bash
+./t3-pod https --project "$project" --list
+./t3-pod https --project "$project" --set github.com api.github.com '*.example.org'
+./t3-pod https --project "$project" --remove '*.example.org'
+./t3-pod https --project "$project" --deny-all
+./t3-pod https --project "$project" --reset
+```
+
+`--set` replaces the entire list and can widen access. Use ASCII DNS names.
+Matching ignores case. A wildcard matches one or more complete labels
+below its suffix, excluding the suffix itself. `--remove` requires existing
+entries and removes whole rules. Another matching wildcard still grants
+access. To narrow unrestricted access, first use `--set` or `--deny-all`.
+Removing the last rule denies all destinations. Invalid changes leave
+the previous policy in force. `--reset` restores the launch list, including
+unrestricted public IPv4 if launched without `--allow`.
+
+The launcher keeps these changes in memory for this session only. Its
+control socket lives outside the container mounts. CONNECT, GitHub and
+the optional live tool helper share the policy. Withdrawal shuts down affected upstream sockets, including
+open tunnels. Interrupted GitHub downloads may be partial even when the
+response began with a success status. Already sent data and completed
+actions cannot be recalled.
+In-progress DNS lookups or connection attempts may finish. Changes leave
+GitHub grants intact, so restoring access can reactivate their use.
+Use the host `verify` command for the current PyPI expectation. Running
+`verify-sandbox` directly inside the container uses the launch expectation.
+
 The host broker resolves each name and rejects literal addresses,
 non-global or multicast IPv4 answers and addresses on non-default host
 routes. It checks all IPv4 answers and connects by numeric address.
@@ -216,10 +363,51 @@ network confinement does not protect a desktop against another process
 running as the same user. RHEL, SELinux and production networks have
 not been validated.
 
+### Optional TCP device relay (prototype)
+
+By default there are no TCP device grants. From a **host** terminal, inspect
+the running project and grant one numeric IPv4 address and TCP port. Replace
+the documentation address below with an approved endpoint.
+
+```bash
+./t3-pod tcp --project "$project"
+./t3-pod tcp --project "$project" --grant 192.0.2.1:5000
+```
+
+In the workspace, choose an unused loopback port and leave this running
+while the client uses `127.0.0.1:9500`. The Unix socket name uses a hyphen
+between the address and port.
+
+```bash
+socat TCP-LISTEN:9500,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:/egress/tcp-192.0.2.1-5000
+```
+
+Withdraw access on the host to close active streams and remove the socket.
+Stop the local listener with Ctrl-C. Restarting the workspace drops grants.
+
+```bash
+./t3-pod tcp --project "$project" --revoke 192.0.2.1:5000
+```
+
+Any workspace process can exchange arbitrary bytes with the granted service
+from the host's network identity. **Granting the host's own LAN or bridge
+address can expose host services to every process in the workspace.**
+Only approve trusted endpoints. A proxy
+or forwarding service could provide wider access. The host rejects loopback,
+link-local, multicast, reserved and 0/8 destinations. This separate path
+adds no route and applies independently of the HTTPS allowlist. The relay
+allows up to 32 connections per grant and closes on either side’s EOF or
+after five minutes idle. Clients requiring TCP half-close need further testing.
+
 ## Verification
 
-Run `verify-sandbox` in the container, or use the installed skill. It
-checks the current session, including mounts, capabilities, lack of
+For offline host checks and site acceptance criteria, see
+[Check a prospective deployment](https://diamondlightsource.github.io/t3-pod/how-to/deployment.html).
+
+Recreate sessions started before TCP control was available to use host
+verification. Run `verify-sandbox` in the container, or use the installed skill. It
+lists TCP grants without probing devices and checks the current session,
+including mounts, capabilities, lack of
 direct routes, denied requests and a redirect to loopback. When PyPI is
 excluded, its control checks for a denial instead of a successful download.
 The agent shares the environment being measured. This is a diagnostic,
@@ -229,15 +417,22 @@ not an independent security audit.
 
 ## Development
 
+For a worked T3 issue-to-PR example and setup instructions, see the
+[repository-local pr-super-cycle skill](.agents/skills/pr-super-cycle/SKILL.md).
+
 ```bash
 uv sync
 uv run pytest
 uv run pyright src tests
 uv run pre-commit run --all-files
-./t3-pod build
-uv run python -m tests.providers
-uv run python -m tests.smoke
+uv run --locked t3-pod build
+uv run --locked python -m tests.relay_smoke
+uv run --locked python -m tests.providers
+uv run --locked python -m tests.smoke
 ```
+
+The relay smoke test uses a disposable rootless workspace and substitutes
+a host loopback echo fixture for the approved address.
 
 The offline provider test runs two workspaces against a disposable
 profile. It checks Claude skill discovery, concurrent writes, file
@@ -249,3 +444,6 @@ browser pairing and reopening, broker shutdown, cross-project provider
 history, optional read-only file access, and persistence after recreation.
 It requires live PyPI access and a supported local browser.
 It needs no provider login. No live model inference is tested.
+
+For the browser-free, two-image test and manual release checks, see
+[Check workspace migration](docs/how-to/migration.md).

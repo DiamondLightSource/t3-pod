@@ -122,7 +122,9 @@ def test_installed_image():
     image = ROOT / "t3_pod" / "image"
     for name in (
         "Containerfile",
+        "install-tools",
         "gh-auth",
+        "gh-auth.md",
         "verify-sandbox",
         "start",
         "policy.json",
@@ -163,7 +165,19 @@ def test_profile_selection(tmp_path: Path):
             tmp_path / ".config/t3-pod/profiles/work",
             None,
         )
-        assert run("--env-file", str(tmp_path / ".env")) == (default, tmp_path / ".env")
+        named = tmp_path / ".config/t3-pod/profiles/work"
+        named.mkdir(parents=True)
+        (named / ".env").write_text("EXAMPLE=named")
+        assert run("--config-profile", "work") == (named, named / ".env")
+        assert run("--config-profile", "work", "--no-env-file") == (named, None)
+        override = tmp_path / ".env"
+        override.write_text("EXAMPLE=override")
+        assert run("--env-file", str(override)) == (default, override)
+        assert run("--isolated", "--env-file", str(override)) == (None, override)
+        assert run("--config-profile", "work", "--env-file", str(override)) == (
+            named,
+            override,
+        )
 
 
 def test_provider_mounts(tmp_path: Path):

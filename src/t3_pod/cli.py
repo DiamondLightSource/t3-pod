@@ -8,12 +8,22 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from . import __version__, window
+from . import __version__, control, development, relay, window
 from .endpoint import Endpoint
 from .github import grant_options, grant_readonly, manage, manage_profiles
+from .packages import TOOLS, install
 from .pairing import browser_url
-from .proxy import destination
-from .runtime import IMAGE, Workspace, podman, profile_path
+from .proxy import destination, parse_allowed
+from .runtime import (
+    IMAGE,
+    VERSION_LABEL,
+    Workspace,
+    extra_mounts,
+    podman,
+    profile_path,
+    pull_image,
+    workspace_image,
+)
 
 
 def open_window(workspace: Workspace) -> int:
@@ -47,8 +57,13 @@ def launch(
     auto_auth: bool,
     profile: Path | None,
     env_file: Path | None,
+    mounts: tuple[tuple[Path, bool], ...],
+    *,
+    live_tools: bool = False,
 ) -> int:
-    with workspace.session(allowed, profile, env_file) as (cid, _):
+    with workspace.session(
+        allowed, profile, env_file, mounts, live_tools=live_tools
+    ) as (cid, _):
         if auto_auth:
             grant_readonly(workspace.state, cid)
         proc = None
@@ -75,20 +90,16 @@ def launch(
                 proc.wait()
 
 
-def parse_allowed(values: list[str] | None) -> set[str] | None:
-    if values is None:
-        return None
-    rules = {v.lower() for v in values}
-    for rule in rules:
-        if not destination(rule.removeprefix("*.") + ":443", None):
-            raise ValueError(f"Invalid domain rule: {rule!r}")
-    return rules
+def mount_path(value: str) -> Path:
+    if not value:
+        raise argparse.ArgumentTypeError("Specify a non-empty mount path")
+    return Path(value)
 
 
 def main(args: Sequence[str] | None = None) -> int:
     args = list(sys.argv[1:] if args is None else args)
     auth = args[:1] == ["gh-auth"]
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=auth)
     parser.add_argument("-v", "--version", action="version", version=__version__)
     parser.add_argument(
         "--project",
@@ -96,7 +107,26 @@ def main(args: Sequence[str] | None = None) -> int:
         default=Path.cwd(),
         help="trusted directory to mount read/write (default: current directory)",
     )
-    if auth:
+    if args[:1] == ["https"]:
+        parser.prog += " https"
+        group = parser.add_mutually_exclusive_group()
+        group.add_argument("--set", nargs="+", metavar="DOMAIN", help="replace rules")
+        group.add_argument(
+            "--remove", nargs="+", metavar="DOMAIN", help="remove exact rules"
+        )
+        group.add_argument("--deny-all", action="store_true")
+        group.add_argument("--reset", action="store_true", help="restore launch rules")
+        group.add_argument("--list", action="store_true", help="show rules (default)")
+        opts = parser.parse_args(args[1:])
+        opts.command = "https"
+    elif args[:1] == ["tcp"]:
+        parser.prog += " tcp"
+        parser.set_defaults(command="tcp")
+        actions = parser.add_mutually_exclusive_group()
+        actions.add_argument("--grant", metavar="IP:PORT")
+        actions.add_argument("--revoke", metavar="IP:PORT")
+        opts = parser.parse_args(args[1:])
+    elif auth:
         parser.prog += " gh-auth"
         parser.set_defaults(command="gh-auth", allow=None)
         grant_options(parser)
@@ -116,7 +146,25 @@ def main(args: Sequence[str] | None = None) -> int:
             "command",
             nargs="?",
             default="start",
-            choices=["start", "shell", "build", "window", "verify", "stop", "gh-auth"],
+            choices=[
+                "start",
+                "shell",
+                "build",
+                "pull",
+                "install",
+                "window",
+                "verify",
+                "stop",
+                "https",
+                "gh-auth",
+                "tcp",
+            ],
+        )
+        parser.add_argument("package", nargs="?", choices=TOOLS)
+        parser.add_argument(
+            "--live-tools",
+            action="store_true",
+            help="allow host installation of selected Ubuntu tools for this session",
         )
         parser.add_argument(
             "--allow",
@@ -128,12 +176,31 @@ def main(args: Sequence[str] | None = None) -> int:
             "-y",
             "--yes",
             action="store_true",
-            help="approve the project bind without prompting",
+            help="approve all mounts without prompting",
         )
         parser.add_argument(
             "--no-gh-auth",
             action="store_true",
             help="skip the automatic read-only GitHub grant",
+        )
+        for flag, access in (("--mount", "read-only"), ("--mount-rw", "read/write")):
+            parser.add_argument(
+                flag,
+                action="append",
+                default=[],
+                type=mount_path,
+                metavar="PATH",
+                help=f"mount a file or directory {access} at /mnt/<name> (repeatable)",
+            )
+        parser.add_argument(
+            "--devcontainer",
+            action="store_true",
+            help="build or use this project's trusted developer image",
+        )
+        parser.add_argument(
+            "--trust-stage",
+            metavar="SHA256",
+            help="approve the reviewed developer stage for this build",
         )
         profiles = parser.add_mutually_exclusive_group()
         profiles.add_argument(
@@ -157,8 +224,8 @@ def main(args: Sequence[str] | None = None) -> int:
             "--no-env-file", action="store_true", help="skip the optional profile .env"
         )
         opts, extra = parser.parse_known_args(args)
-        if opts.command == "gh-auth":
-            parser.error("put gh-auth before --project")
+        if opts.command in ("gh-auth", "https", "tcp"):
+            parser.error(f"put {opts.command} before --project")
         if extra:
             parser.error("unrecognized arguments: " + " ".join(extra))
         if (
@@ -171,6 +238,22 @@ def main(args: Sequence[str] | None = None) -> int:
             "shell",
         ):
             parser.error("provider options apply at launch only")
+        if (opts.mount or opts.mount_rw) and opts.command not in ("shell", "start"):
+            parser.error("mount options apply at launch only")
+        if (opts.command == "install") != bool(opts.package):
+            parser.error("install requires one supported package")
+        if opts.live_tools and opts.command not in ("shell", "start"):
+            parser.error("--live-tools applies at launch only")
+        if opts.devcontainer and opts.command not in ("start", "shell", "build"):
+            parser.error("--devcontainer applies only to build, start and shell")
+        if opts.trust_stage is not None and not (
+            opts.command == "build" and opts.devcontainer
+        ):
+            parser.error("--trust-stage requires build --devcontainer")
+        if opts.devcontainer and opts.live_tools:
+            parser.error(
+                "--live-tools requires the dedicated image. Remove --devcontainer."
+            )
         if opts.allow and opts.command not in ("shell", "start"):
             parser.error("--allow applies only when starting a workspace")
     os.umask(0o077)
@@ -183,22 +266,79 @@ def main(args: Sequence[str] | None = None) -> int:
         if podman("info", "--format", "{{.Host.Security.Rootless}}") != "true":
             raise ValueError("Use rootless Podman")
         if opts.command == "build":
-            return subprocess.call(
-                ["podman", "build", "-t", IMAGE, str(Path(__file__).with_name("image"))]
+            if opts.devcontainer:
+                return development.build(Workspace(opts.project), opts.trust_stage)
+            subprocess.run(
+                [
+                    "podman",
+                    "build",
+                    "--label",
+                    f"{VERSION_LABEL}={__version__}",
+                    "-t",
+                    IMAGE,
+                    str(Path(__file__).with_name("image")),
+                ],
+                check=True,
             )
+            workspace_image()
+            return 0
+        if opts.command == "pull":
+            pull_image()
+            return 0
         workspace = Workspace(opts.project)
+        if opts.command == "https":
+            folder = workspace.state / workspace.current()
+            if opts.set or opts.deny_all:
+                rules = control.command(folder, "set", opts.set or [])
+            elif opts.remove:
+                rules = control.command(folder, "remove", opts.remove)
+            else:
+                rules = control.command(folder, "reset" if opts.reset else "list", [])
+            print(
+                "Public IPv4 hosts"
+                if rules is None
+                else "\n".join(sorted(rules)) or "Deny all"
+            )
+            return 0
         if opts.command == "gh-auth":
             manage(workspace.state, workspace.current(), opts)
+            return 0
+        if opts.command == "install":
+            install(workspace, opts.package)
             return 0
         if opts.command == "window":
             return open_window(workspace)
         if opts.command == "stop":
             podman("stop", "-t", "5", workspace.current())
             return 0
-        if opts.command == "verify":
+        if opts.command in ("tcp", "verify"):
+            cid = workspace.current()
+            command = "list"
+            if opts.command == "tcp":
+                if opts.grant is not None:
+                    relay.endpoint(opts.grant)
+                    command = "grant " + opts.grant
+                elif opts.revoke is not None:
+                    relay.endpoint(opts.revoke)
+                    command = "revoke " + opts.revoke
+            print(relay.request(workspace.state / cid, command), flush=True)
+            if opts.command == "tcp":
+                return 0
+            rules = control.command(workspace.state / cid, "list", [])
+            pypi = "allow" if destination("pypi.org:443", rules) else "deny"
             return subprocess.call(
-                ["podman", "exec", workspace.current(), "/usr/local/bin/verify-sandbox"]
+                [
+                    "podman",
+                    "exec",
+                    "--env",
+                    f"T3_POD_PYPI={pypi}",
+                    cid,
+                    "/usr/local/bin/verify-sandbox",
+                ]
             )
+        if opts.devcontainer:
+            workspace.image = workspace.development_image
+            print(f"Trusted developer image: {workspace.image}")
         allowed = parse_allowed(opts.allow)
         print(f"Writable project including Git metadata: {str(workspace.project)!r}")
         print(
@@ -218,6 +358,15 @@ def main(args: Sequence[str] | None = None) -> int:
             env_file = profile / ".env"
         if env_file:
             print(f"All values in {env_file} are readable in the workspace.")
+        requests = tuple(
+            (path, writable)
+            for paths, writable in ((opts.mount, False), (opts.mount_rw, True))
+            for path in paths
+        )
+        binds = extra_mounts(requests, workspace.project, profile, env_file)
+        for source, target, writable in binds:
+            access = "read/write" if writable else "read-only"
+            print(f"Mount {str(source)!r} -> {target!r} ({access})")
         auto_auth = not opts.no_gh_auth and any(
             destination(host + ":443", allowed)
             for host in ("github.com", "api.github.com")
@@ -229,7 +378,14 @@ def main(args: Sequence[str] | None = None) -> int:
         ).lower() not in ("y", "yes"):
             return 1
         return launch(
-            workspace, allowed, opts.command == "start", auto_auth, profile, env_file
+            workspace,
+            allowed,
+            opts.command == "start",
+            auto_auth,
+            profile,
+            env_file,
+            mounts=tuple((src, rw) for src, _, rw in binds),
+            live_tools=opts.live_tools,
         )
     except (
         OSError,

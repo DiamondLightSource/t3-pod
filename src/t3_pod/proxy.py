@@ -1,5 +1,6 @@
 """Host-side CONNECT proxy with IPv4 destination checks on every tunnel."""
 
+import contextlib
 import ipaddress
 import json
 import re
@@ -7,6 +8,7 @@ import selectors
 import socket
 import socketserver
 import subprocess
+import threading
 from pathlib import Path
 from typing import cast
 
@@ -57,6 +59,65 @@ def destination(authority: str, allowed: set[str] | None):
     return host
 
 
+def parse_allowed(values: list[str] | None) -> set[str] | None:
+    if values is None:
+        return None
+    if any(not v.isascii() for v in values):
+        raise ValueError("Use ASCII domain names")
+    rules = {v.lower() for v in values}
+    for rule in rules:
+        if not destination(rule.removeprefix("*.") + ":443", None):
+            raise ValueError(f"Invalid domain rule: {rule!r}")
+    return rules
+
+
+class Policy:
+    def __init__(self, allowed: set[str] | None):
+        self.launch = allowed
+        self.rules = allowed
+        self.lock = threading.Lock()
+        self.active: dict[socket.socket, str] = {}
+
+    def update(self, action: str, values: list[str]) -> set[str] | None:
+        rules = parse_allowed(values)
+        with self.lock:
+            if action == "set":
+                self.rules = rules
+            elif action == "remove" and rules:
+                if self.rules is None or not rules <= self.rules:
+                    raise ValueError("Can only remove existing allowlist entries")
+                self.rules = self.rules - rules
+            elif action == "reset" and not values:
+                self.rules = self.launch
+            elif action == "list" and not values:
+                return self.rules
+            else:
+                raise ValueError("Invalid policy command")
+            for sock, host in self.active.items():
+                if not destination(host + ":443", self.rules):
+                    with contextlib.suppress(OSError):
+                        sock.shutdown(socket.SHUT_RDWR)
+            return self.rules
+
+    def check(self, authority: str):
+        with self.lock:
+            return destination(authority, self.rules)
+
+    @contextlib.contextmanager
+    def track(self, host: str, upstream: socket.socket):
+        # Recheck after DNS/connect. Keep a descriptor across TLS wrapping.
+        with upstream.dup() as handle:
+            with self.lock:
+                if not destination(host + ":443", self.rules):
+                    raise ValueError("Destination withdrawn")
+                self.active[handle] = host
+            try:
+                yield
+            finally:
+                with self.lock:
+                    del self.active[handle]
+
+
 def resolve(host: str) -> tuple[str, int] | None:
     # Recheck all answers and host routes for each tunnel, including redirects.
     answers = socket.getaddrinfo(host + ".", 443, socket.AF_INET, socket.SOCK_STREAM)
@@ -93,24 +154,27 @@ class Connect(socketserver.BaseRequestHandler):
                 ):
                     sock.sendall(b"HTTP/1.1 403 Forbidden\r\n\r\n")
                     return
-                host = destination(
-                    line[1].decode("ascii"), cast(Broker, self.server).allowed
-                )
+                broker = cast(Broker, self.server)
+                policy = broker.policy
                 for _ in range(64):
                     if src.readline(4096) == b"\r\n":
                         break
                 else:
                     return
+                host = policy.check(line[1].decode("ascii"))
+                if broker.exact_hosts is not None and host not in broker.exact_hosts:
+                    host = None
                 target = resolve(host) if host else None
-                if not target:
+                if not host or not target or not policy.check(host + ":443"):
                     sock.sendall(b"HTTP/1.1 403 Forbidden\r\n\r\n")
                     return
                 with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as upstream:
                     upstream.settimeout(15)
                     upstream.connect(target)
 
-                    sock.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
-                    tunnel(sock, upstream)
+                    with policy.track(host, upstream):
+                        sock.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
+                        tunnel(sock, upstream)
         except (OSError, ValueError, subprocess.SubprocessError):
             return
 
@@ -119,6 +183,9 @@ class Broker(socketserver.ThreadingUnixStreamServer):
     daemon_threads = True
     request_queue_size = 32
 
-    def __init__(self, path: Path, allowed: set[str] | None):
-        self.allowed = allowed
+    def __init__(
+        self, path: Path, policy: Policy, *, exact_hosts: frozenset[str] | None = None
+    ):
+        self.exact_hosts = exact_hosts
+        self.policy = policy
         super().__init__(str(path), Connect)
