@@ -116,14 +116,16 @@ relay reaches only that display's port, which still checks its own
 Xauthority cookie.
 
 The launcher uses a private Chromium debugging pipe without a listening
-port. An isolated listener in the top-level T3 page cancels unhandled
-HTTP(S) link clicks before navigation. A trusted press can hand one
-destination to the host's `xdg-open`. A script opening the same link
-during the click shares that allowance. T3 can also open a blank
+port. An isolated listener in the top-level T3 page intercepts Ctrl,
+Shift, Meta and middle clicks on external web links during capture.
+Ordinary clicks let T3 handle internal actions first. A trusted press
+can hand one destination to the host's `xdg-open`. A script opening
+the same link during the click shares that allowance. T3 can also
+open a blank
 popup and navigate it to the exact clicked URL within one second. These
 scripted paths can briefly show a confined popup. Automatic navigation,
-frame content and menu commands without a
-link receive no allowance. Loopback addresses stay local. The page
+frame content and menu commands without a link receive no allowance.
+Loopback addresses stay local. The page
 controls the link destination. The desktop browser has its own network
 access and sessions, outside the workspace's HTTPS policy.
 

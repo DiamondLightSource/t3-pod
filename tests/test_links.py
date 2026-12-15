@@ -247,7 +247,8 @@ function activate(type, options = {}, handled = false) {
              preventDefault() { this.defaultPrevented = true; },
              ...options};
   capture[type](e);
-  assert(!e.defaultPrevented);
+  if (options.stopped) return !!e.defaultPrevented;
+  if (handled) assert(!e.defaultPrevented);
   if (handled) e.preventDefault();
   bubble[type]?.(e);
   return !!e.defaultPrevented;
@@ -259,6 +260,12 @@ for (const [type, options] of [['click', {}], ['click', {ctrlKey:true}],
   assert.deepEqual(reports.splice(0), ['+' + a.href, 'open']);
   activate(type); // second click from the same press
   assert.deepEqual(reports, []);
+}
+for (const [type, options] of [['click', {ctrlKey:true}], ['click', {shiftKey:true}],
+                               ['click', {metaKey:true}], ['auxclick', {}]]) {
+  capture.pointerdown({isTrusted:true, button:type === 'click' ? 0 : 1});
+  assert(activate(type, {...options, stopped:true}));
+  assert.deepEqual(reports.splice(0), ['+' + a.href, 'open']);
 }
 capture.keydown({isTrusted:true, key:'Enter'});
 assert(activate('click'));

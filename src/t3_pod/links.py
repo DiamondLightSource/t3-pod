@@ -20,8 +20,8 @@ Message = dict[str, Any]
 WORLD = "t3-pod-links"
 
 # Only the isolated world can call the binding. Capture the destination before
-# page handlers can change it, then let them run before cancelling the default
-# action. The end-of-task cleanup also covers stopPropagation. One press can
+# page handlers can change it. Let T3 handle ordinary clicks first. Modified
+# clicks can stop bubbling without cancelling navigation. One press can
 # produce several trusted clicks (label forwarding, keyboard auto-repeat).
 CLICKS = """
 (() => {
@@ -47,12 +47,18 @@ CLICKS = """
           a.origin === location.origin || a.href.length > 8192) return;
 
       clicked("+" + a.href);
+      if ((e.ctrlKey || e.shiftKey || e.metaKey || type === "auxclick") &&
+          !e.altKey && !e.defaultPrevented && e.cancelable) {
+        e.preventDefault();
+        clicked("open");
+        return;
+      }
       const finish = event => {
         if (event && event !== e) return;
         removeEventListener(type, finish);
         clearTimeout(timer);
-        if (event && !e.defaultPrevented && e.cancelable) {
-          e.preventDefault();
+        if (!e.defaultPrevented && e.cancelable && (event || !e.altKey)) {
+          if (event) e.preventDefault();
           clicked("open");
         } else {
           clicked("cancel");
