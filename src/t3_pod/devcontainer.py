@@ -693,7 +693,9 @@ class Plan:
                     "mkdir -p ~/.config; "
                     "ln -sfn /user-terminal-config ~/.config/terminal-config; "
                 )
+            # Opt Node's fetch into HTTPS_PROXY even on a kept container.
             start += (
+                "export NODE_USE_ENV_PROXY=1; "
                 "exec t3 --no-browser --port 3773 --auto-bootstrap-project-from-cwd"
             )
             # Keep the last session's log: the window reads this one's pairing link.
