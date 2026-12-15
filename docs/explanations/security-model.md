@@ -97,7 +97,9 @@ limit how long such a change lasts.
   trusted.
 - [Extra mounts](../how-to/mount-extra-paths.md) and
   [GitHub grants](../how-to/github-access.md) are visible to every process
-  in the workspace.
+  in the workspace. If you opt into sharing `readonly`, every process
+  there can copy the raw PAT and use all its permissions outside the broker,
+  including in isolated projects. Revoke it on GitHub to invalidate copies.
 
 ## Network boundary
 

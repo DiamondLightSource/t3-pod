@@ -1,21 +1,25 @@
 ---
 name: gh-auth
-description: Use the workspace GitHub broker for Git fetch, push and GitHub API requests.
+description: Use for GitHub reads and authorized writes, especially when native T3 permissions fail or gh pr commands are unavailable. Covers Git, PRs, merges, reviews, CI and releases.
 ---
 
-Run `gh-auth --list` to discover active profile names. Names are hints
-from the user. Choose the relevant profile for the requested task.
-GitHub applies each token's permissions. Tokens stay on the host.
+T3 may show PRs and watch CI with read-only access. It never automatically
+selects a broker grant. The bundled gh lacks `gh pr merge`. If an authorized
+write fails due to permissions or an unsupported command, check GitHub first
+to see whether it already succeeded. If still needed, run `gh-auth --list`,
+choose a suitable granted profile and use `gh-auth NAME gh api ...`.
+Names are hints. If no suitable grant exists, request a host-side grant.
+Never request a PAT in chat, print a token or suggest upgrading shared
+readonly access.
 
 Use `gh api repos/OWNER/REPO/issues` for the automatic readonly profile.
 Use `gh-auth NAME git fetch origin`, `gh-auth NAME git push origin HEAD`
 or `gh-auth NAME gh api repos/OWNER/REPO/pulls` with a named profile.
-The bundled gh supports only api with GET, POST, PATCH, merge-only PUT
+The broker supports gh api with GET, POST, PATCH, merge-only PUT
 and -f string fields. Edit via `gh-auth NAME gh api repos/OWNER/REPO/issues/NUMBER -X PATCH -f state=closed`.
 Use `pulls/NUMBER` for a PR. Send only the fields to replace from
 `title`, `body` and `state` (`open` or `closed`).
-Only perform writes the user has authorized. If no suitable profile is
-available, ask for a host-side grant, never a token in chat.
+Only perform writes the user has authorized.
 
 For a read-only PR snapshot use the default profile. List open PRs at
 `repos/OWNER/REPO/pulls?state=open`, then read `pulls/NUMBER` under the
@@ -23,12 +27,13 @@ same repository. Read `pulls/NUMBER/reviews`, `pulls/NUMBER/comments` and
 `issues/NUMBER/comments` for reviews, inline and conversation comments.
 Use the current full head.sha for `commits/SHA/check-runs` and
 `commits/SHA/status`. Refresh manually and report unavailable data.
-The broker does not authenticate T3's native PR panel or watches.
+The owner can opt into sharing the readonly PAT with T3 and pod processes.
 
-For an explicitly authorized merge, verify green checks and use the full
+For an explicitly authorized merge, verify review and green CI, respect
+branch protections and use the full
 reviewed head SHA in `gh-auth NAME gh api repos/OWNER/REPO/pulls/NUMBER/merge -X PUT -f sha=SHA`.
 Optionally add `-f merge_method=squash` or `-f merge_method=rebase`.
-On HTTP 409 stop and review the changed head. Confirm the PR was merged.
+On HTTP 409 stop and review the changed head. Verify the merge on GitHub.
 
 For authorized writes use `gh-auth NAME gh api` with the repository prefix
 `repos/OWNER/REPO/`. Supply fields with `-f` or use `-X POST` without fields.

@@ -55,11 +55,43 @@ def keyring(action: str, profile: str = "", token: str = "") -> str:
     return result.stdout
 
 
-def credential(profile: str) -> str:
-    token = keyring("get", profile)
-    if not re.fullmatch(r"github_pat_[a-zA-Z0-9_]+", token):
-        raise ValueError("No fine-grained token available")
-    return token
+FINE_GRAINED = r"github_pat_[a-zA-Z0-9_]+"
+
+
+def valid_pat(profile: str, token: str) -> bool:
+    return bool(
+        re.fullmatch(FINE_GRAINED, token)
+        or (profile == "readonly" and re.fullmatch(r"ghp_[a-zA-Z0-9]+", token))
+    )
+
+
+def credential(profile: str, *, shared: bool = False) -> str:
+    value = keyring("get-shared" if shared else "get", profile)
+    if not valid_pat(profile, value):
+        raise ValueError("No valid GitHub PAT available")
+    return value
+
+
+def confirm_sharing(token: str, scopes: str | None) -> bool:
+    print(
+        "Use a short-lived public read-only PAT. Sharing lets every process in "
+        "every pod with a readonly grant, including isolated projects, copy the "
+        "raw PAT and use all its permissions directly, including private reads "
+        "or writes outside broker rules."
+    )
+    if not token.startswith("ghp_") or scopes is None:
+        print(
+            "Warning: cannot verify permissions. Check GitHub settings before sharing."
+        )
+    elif scopes.strip():
+        print(
+            "Warning: this classic PAT has additional scopes. Even public_repo "
+            "allows writes. Check GitHub settings before sharing."
+        )
+    else:
+        print("Classic PAT has no scopes (public read access).")
+    answer = input("Share this PAT globally with T3 and agents? [y/N] ")
+    return answer.strip().lower() in ("y", "yes")
 
 
 def add_profile(profile: str):
@@ -70,10 +102,13 @@ def add_profile(profile: str):
     with warnings.catch_warnings():
         warnings.simplefilter("error", getpass.GetPassWarning)
         try:
-            token = getpass.getpass(f"Fine-grained GitHub PAT for {profile}: ").strip()
+            kind = "GitHub" if profile == "readonly" else "Fine-grained GitHub"
+            token = getpass.getpass(f"{kind} PAT for {profile}: ").strip()
         except getpass.GetPassWarning:
             raise ValueError("Could not disable terminal echo") from None
-    if not re.fullmatch(r"github_pat_[a-zA-Z0-9_]+", token):
+    if not valid_pat(profile, token):
+        if profile == "readonly":
+            raise ValueError("Expected a classic or fine-grained GitHub PAT")
         raise ValueError("Expected a fine-grained GitHub PAT")
     with contextlib.closing(
         http.client.HTTPSConnection("api.github.com", timeout=12, context=tls_context())
@@ -84,12 +119,14 @@ def add_profile(profile: str):
                 "/user",
                 headers={"Authorization": "Bearer " + token, "User-Agent": "t3-pod"},
             )
-            status = conn.getresponse().status
+            response = conn.getresponse()
         except http.client.HTTPException:
             raise ValueError("Could not validate GitHub PAT") from None
-        if status != 200:
-            raise ValueError(f"GitHub returned HTTP {status}. Nothing saved.")
-    keyring("put", profile, token)
+        if response.status != 200:
+            raise ValueError(f"GitHub returned HTTP {response.status}. Nothing saved.")
+        scopes = response.getheader("X-OAuth-Scopes")
+    share = profile == "readonly" and confirm_sharing(token, scopes)
+    keyring("put-shared" if share else "put", profile, token)
     print(f"Saved {profile} in the desktop keyring.")
 
 
@@ -183,14 +220,16 @@ def proposed(options: settings.LaunchOptions, automatic: bool, yes: bool) -> lis
     """Confirm this session's grants independently of persistent launch approval."""
     if options.no_gh_auth:
         return []
-    names = options.gh_auth.copy()
-    if automatic and "readonly" not in names:
+    grants: list[str] = []
+    if automatic:
         with contextlib.suppress(OSError, ValueError, subprocess.SubprocessError):
             if "readonly" in keyring("status").splitlines():
-                names.insert(0, "readonly")
+                grants.append("readonly")
+                print("GitHub access: readonly (automatic)")
+    names = [name for name in options.gh_auth if name != "readonly"]
     if not names:
-        return []
-    print("GitHub access for t3-pod")
+        return grants
+    print("Additional GitHub access for t3-pod")
     for name in names:
         if not re.fullmatch(NAME, name):
             raise ValueError("invalid GitHub profile name")
@@ -199,14 +238,14 @@ def proposed(options: settings.LaunchOptions, automatic: bool, yes: bool) -> lis
             sources.append("global default")
         if name in (options.own or options).gh_auth:
             sources.append("project")
-        print(f"  {name} ({', '.join(sources) or 'automatic readonly'})")
+        print(f"  {name} ({', '.join(sources)})")
     if yes:
-        return names
+        return grants + names
     if not sys.stdin.isatty():
-        print("Skipping GitHub grants without a terminal or --yes.")
-        return []
-    answer = input("Grant these profiles to this session? [Y/n] ")
-    return names if answer.lower() in ("", "y", "yes") else []
+        print("Skipping additional GitHub grants without a terminal or --yes.")
+        return grants
+    answer = input("Grant these additional profiles to this session? [Y/n] ")
+    return grants + names if answer.lower() in ("", "y", "yes") else grants
 
 
 CREATE = r"issues|pulls|issues/[1-9][0-9]*/comments"
@@ -355,6 +394,15 @@ def graphql(query: str, **variables: object) -> Upstream:
 
 
 class GitHub(Broker):
+    def shared_readonly(self) -> str:
+        if not self.policy.check("api.github.com:443"):
+            raise ValueError
+        token = credential("readonly", shared=True)
+        # The keyring may have blocked while the grant or policy changed.
+        if not self.policy.check("api.github.com:443"):
+            raise ValueError
+        return token
+
     def authorization(self, alias: str, git: bool) -> str:
         token = credential(alias)
         if git:

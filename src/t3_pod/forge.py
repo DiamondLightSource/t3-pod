@@ -66,6 +66,9 @@ class Broker(socketserver.ThreadingUnixStreamServer):
     def prepare(self, method: str, target: str, write: bool, body: bytes) -> Upstream:
         raise NotImplementedError
 
+    def shared_readonly(self) -> str:
+        raise ValueError
+
     def authorization(self, alias: str, git: bool) -> str:
         raise NotImplementedError
 
@@ -131,8 +134,19 @@ class Request(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(json.dumps(active_profiles(server.folder)).encode())
             return
-        if not (server.folder / (alias + ".grant")).is_file():
+        grant = server.folder / (alias + ".grant")
+        if not grant.is_file():
             raise ValueError("Inactive profile")
+        if self.path == "/readonly/token" and self.command == "GET":
+            token = server.shared_readonly()
+            if not grant.is_file():
+                raise ValueError("Inactive profile")
+            self.send_response(200)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Type", "text/plain")
+            self.end_headers()
+            self.wfile.write(token.encode())
+            return
         try:
             upstream = server.prepare(self.command, target, alias != "readonly", body)
         except (InvalidBodyError, RecursionError):

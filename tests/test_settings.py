@@ -246,3 +246,28 @@ def test_switching_to_devcontainer_asks(
         assert ask.call_count == 2
     approved = (settings.load(Workspace(Path("repo"))) or {})["approved"]
     assert f"Devcontainer {plan.file}: workspace {tmp_path} read-only" in approved
+
+
+@pytest.mark.usefixtures("storage")
+def test_isolated_github_startup(tmp_path: Path, host_config: Path):
+    project = tmp_path / "repo"
+    project.mkdir()
+    host_config.write_text('gh-auth = ["readonly"]')
+    with (
+        patch.object(cli, "podman", return_value="true"),
+        patch.object(cli, "workspace_image"),
+        patch.object(cli, "launch", return_value=0) as launch,
+        patch("t3_pod.github.keyring", return_value="readonly\n") as keyring,
+        patch("builtins.input", return_value="y") as ask,
+    ):
+        args = ["shell", "--project", str(project), "--isolated"]
+        assert cli.main(args) == 0
+        prepared = launch.call_args.args[1]
+        assert prepared.profile is None and prepared.profiles == ["readonly"]
+        assert ask.call_count == 1  # Launch approval only.
+        keyring.reset_mock()
+        assert cli.main([*args, "--yes", "--no-gh-auth"]) == 0
+        assert launch.call_args.args[1].profiles == []
+        assert cli.main([*args, "--yes", "--allow", "example.org"]) == 0
+        assert launch.call_args.args[1].profiles == []
+        keyring.assert_not_called()
