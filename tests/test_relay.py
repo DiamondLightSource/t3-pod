@@ -1,6 +1,7 @@
 import socket
 import tempfile
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 
@@ -68,22 +69,6 @@ def test_grants(capsys: pytest.CaptureFixture[str]):
             assert not list(bridge.iterdir())
             assert cli.main(["tcp", "--grant", target]) == 0
             assert target in capsys.readouterr().out
-            with (
-                patch.object(cli.control, "command", return_value=set()),
-                patch.object(cli.subprocess, "call", return_value=0) as verify,
-            ):
-                assert cli.main(["verify"]) == 0
-                verify.assert_called_once_with(
-                    [
-                        "podman",
-                        "exec",
-                        "--env",
-                        "T3_POD_PYPI=deny",
-                        folder.name,
-                        "/usr/local/bin/verify-sandbox",
-                    ]
-                )
-                assert "TCP grants: " + target in capsys.readouterr().out
             assert relay.request(other, "list") == "TCP grants: none"
             for path in (
                 isolated / "tcp-192.0.2.1-5000",
@@ -118,3 +103,112 @@ def test_grants(capsys: pytest.CaptureFixture[str]):
         with session() as (fresh, bridge):
             assert relay.request(fresh, "list") == "TCP grants: none"
             assert not list(bridge.iterdir())
+
+
+def test_invalid_grant_state():
+    with patch.object(relay, "Endpoint") as identity, session() as (folder, bridge):
+        identity.return_value.changed.return_value = False
+        target = "192.0.2.1:5000"
+        with pytest.raises(ValueError, match="grant state"):
+            relay.request(folder, "revoke " + target)
+        assert not list(bridge.iterdir())
+        expected = relay.request(folder, "grant " + target)
+        for bad in (
+            "grant " + target,
+            "clear " + target,
+            "grant 127.0.0.1:80",
+            "revoke 192.0.2.1:5001",
+            "grant " + target + " ",
+        ):
+            with pytest.raises(ValueError):
+                relay.request(folder, bad)
+            assert relay.request(folder, "list") == expected
+        assert relay.request(folder, "revoke " + target) == "TCP grants: none"
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--project", "/fixture", "tcp"],
+        ["tcp", "--grant", "192.0.2.1:5000", "--revoke", "192.0.2.1:5000"],
+        ["tcp", "--gr", "192.0.2.1:5000"],
+        ["tcp", "--allow", "example.org"],
+        ["https", "--grant", "192.0.2.1:5000"],
+    ],
+)
+def test_tcp_option_order(args: list[str]):
+    with patch.object(cli, "podman") as podman, pytest.raises(SystemExit) as exc:
+        cli.main(args)
+    assert exc.value.code == 2
+    podman.assert_not_called()
+
+
+def test_revoke_after_refused_connection():
+    with (
+        socket.socket() as refused,
+        patch.object(relay, "Endpoint") as identity,
+        session() as (folder, bridge),
+    ):
+        identity.return_value.changed.return_value = False
+        refused.bind(("127.0.0.1", 0))
+        with patch.object(relay, "endpoint", return_value=refused.getsockname()):
+            relay.request(folder, "grant 192.0.2.1:5000")
+            path = str(bridge / "tcp-192.0.2.1-5000")
+            with socket.socket(socket.AF_UNIX) as client:
+                client.settimeout(3)
+                client.connect(path)
+                assert client.recv(1) == b""
+            assert relay.request(folder, "revoke 192.0.2.1:5000") == "TCP grants: none"
+            with (
+                socket.socket(socket.AF_UNIX) as denied,
+                pytest.raises(FileNotFoundError),
+            ):
+                denied.connect(path)
+
+
+def test_connection_limit():
+    with (
+        socket.create_server(("127.0.0.1", 0)) as fixture,
+        patch.object(relay, "Endpoint") as identity,
+        patch.object(relay, "endpoint", return_value=fixture.getsockname()),
+        session() as (folder, bridge),
+        ExitStack() as stack,
+    ):
+        fixture.settimeout(3)
+        identity.return_value.changed.return_value = False
+        relay.request(folder, "grant 192.0.2.1:5000")
+        path = str(bridge / "tcp-192.0.2.1-5000")
+        peers: list[socket.socket] = []
+        for _ in range(32):
+            client = stack.enter_context(socket.socket(socket.AF_UNIX))
+            client.settimeout(3)
+            client.connect(path)
+            peer = stack.enter_context(fixture.accept()[0])
+            peer.settimeout(3)
+            peers.append(peer)
+        with socket.socket(socket.AF_UNIX) as overflow:
+            overflow.settimeout(3)
+            overflow.connect(path)
+            assert overflow.recv(1) == b""
+        relay.request(folder, "revoke 192.0.2.1:5000")
+        assert all(peer.recv(1) == b"" for peer in peers)
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [b"", b"TCP grants: none", b"TCP grants: *\n", b"TCP grants: 127.0.0.1:80\n"],
+)
+def test_invalid_grant_reply_stops_verify(tmp_path: Path, reply: bytes):
+    with (
+        patch.object(cli, "podman", return_value="true"),
+        patch.object(cli, "Workspace") as workspace,
+        patch.object(cli.subprocess, "call") as execute,
+        patch.object(relay.socket, "socket") as client,
+    ):
+        workspace.return_value.state = tmp_path
+        workspace.return_value.current.return_value = "session"
+        (tmp_path / "session").mkdir()
+        stream = client.return_value.__enter__.return_value.makefile.return_value
+        stream.__enter__.return_value = BytesIO(reply)
+        assert cli.main(["verify"]) == 1
+        execute.assert_not_called()

@@ -347,21 +347,24 @@ Stop the local listener with Ctrl-C. Restarting the workspace drops grants.
 ```
 
 Any workspace process can exchange arbitrary bytes with the granted service
-from the host's network identity. Only approve trusted endpoints. A proxy
+from the host's network identity. **Granting the host's own LAN or bridge
+address can expose host services to every process in the workspace.**
+Only approve trusted endpoints. A proxy
 or forwarding service could provide wider access. The host rejects loopback,
 link-local, multicast, reserved and 0/8 destinations. This separate path
 adds no route and applies independently of the HTTPS allowlist. The relay
 allows up to 32 connections per grant and closes on either side’s EOF or
-after five minutes idle. Clients requiring
-TCP half-close need further testing.
+after five minutes idle. Clients requiring TCP half-close need further testing.
 
 ## Verification
 
 For offline host checks and site acceptance criteria, see
 [Check a prospective deployment](https://diamondlightsource.github.io/t3-pod/how-to/deployment.html).
 
-Run `verify-sandbox` in the container, or use the installed skill. It
-lists TCP grants without probing devices and checks the current session, including mounts, capabilities, lack of
+Recreate sessions started before TCP control was available to use host
+verification. Run `verify-sandbox` in the container, or use the installed skill. It
+lists TCP grants without probing devices and checks the current session,
+including mounts, capabilities, lack of
 direct routes, denied requests and a redirect to loopback. When PyPI is
 excluded, its control checks for a denial instead of a successful download.
 The agent shares the environment being measured. This is a diagnostic,

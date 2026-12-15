@@ -4,11 +4,11 @@ import contextlib
 import ipaddress
 import socket
 import socketserver
-import tempfile
 import threading
 from pathlib import Path
 from typing import cast
 
+from .control import address
 from .endpoint import Endpoint
 from .proxy import tunnel
 
@@ -95,7 +95,10 @@ class Manage(socketserver.StreamRequestHandler):
     def handle(self):
         self.request.settimeout(5)
         try:
-            command = self.rfile.readline(128).decode("ascii").strip()
+            line = self.rfile.readline(128)
+            if not line.endswith(b"\n"):
+                raise ValueError("Invalid TCP command")
+            command = line[:-1].decode("ascii")
             result = cast(Control, self.server).apply(command)
         except (ValueError, OSError) as error:
             result = f"Error: {error}"
@@ -105,11 +108,11 @@ class Manage(socketserver.StreamRequestHandler):
 class Control(socketserver.UnixStreamServer):
     """Process host requests serially. No control protocol on data sockets."""
 
-    def __init__(self, path: Path, bridge: Path, session: Endpoint):
+    def __init__(self, path: str, bridge: Path, session: Endpoint):
         self.bridge = bridge
         self.session = session
         self.grants: dict[str, Relay] = {}
-        super().__init__(str(path), Manage)
+        super().__init__(path, Manage)
 
     def apply(self, command: str) -> str:
         if self.session.changed():
@@ -144,21 +147,24 @@ class Control(socketserver.UnixStreamServer):
 
 @contextlib.contextmanager
 def control(folder: Path, bridge: Path):
-    # Keep AF_UNIX paths short even with a long home path and full container ID.
-    with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
-        path = Path(tmp) / "control"
-        with Control(path, bridge, Endpoint(folder.name)) as server:
-            (folder / "tcp").write_text(str(path))
-            yield server
+    with (
+        address(folder, "tcp") as path,
+        Control(path, bridge, Endpoint(folder.name)) as server,
+    ):
+        yield server
 
 
 def request(folder: Path, command: str) -> str:
-    with socket.socket(socket.AF_UNIX) as sock:
+    with address(folder, "tcp") as path, socket.socket(socket.AF_UNIX) as sock:
         sock.settimeout(20)
-        sock.connect((folder / "tcp").read_text())
+        sock.connect(path)
         sock.sendall(command.encode("ascii") + b"\n")
         with sock.makefile("rb") as reply:
-            result = reply.readline().decode().strip()
-        if not result.startswith("TCP grants: "):
-            raise ValueError(result or "TCP control unavailable")
-        return result
+            result = reply.readline().decode()
+        if not result.endswith("\n") or not result.startswith("TCP grants: "):
+            raise ValueError(result.strip() or "TCP control unavailable")
+        grants = result.removeprefix("TCP grants: ").removesuffix("\n")
+        if grants != "none":
+            for value in grants.split(", "):
+                endpoint(value)
+        return result.removesuffix("\n")

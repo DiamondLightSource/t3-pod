@@ -1,6 +1,7 @@
 """Live policy tests with real Unix sockets and a loopback-only upstream."""
 
 import socket
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from pathlib import Path
@@ -180,13 +181,13 @@ def test_https_cli_and_verify(tmp_path: Path, capsys: pytest.CaptureFixture[str]
         with (
             grant_directory(workspace.state / cid) as folder,
             patch.object(relay, "Endpoint") as identity,
-            relay.control(folder, tmp_path) as tcp,
+            tempfile.TemporaryDirectory(dir="/tmp") as bridge,
+            relay.control(folder, Path(bridge)) as tcp,
             serving(tcp),
             control.address(folder) as address,
             control.Control(address, policy) as server,
             serving(server),
         ):
-
             identity.return_value.changed.return_value = False
 
             def https(*options: str):
@@ -195,7 +196,7 @@ def test_https_cli_and_verify(tmp_path: Path, capsys: pytest.CaptureFixture[str]
 
             def verify(expected: str):
                 assert cli.main(["verify", *args]) == 0
-                assert "TCP grants: none" in capsys.readouterr().out
+                assert "TCP grants: 192.0.2.1:5000" in capsys.readouterr().out
                 execute.assert_called_once_with(
                     [
                         "podman",
@@ -212,10 +213,15 @@ def test_https_cli_and_verify(tmp_path: Path, capsys: pytest.CaptureFixture[str]
             assert (
                 https("--set", "PyPI.org", "*.example.org") == "*.example.org\npypi.org"
             )
+            target = "192.0.2.1:5000"
+            assert cli.main(["tcp", *args, "--grant", target]) == 0
+            assert capsys.readouterr().out.strip() == "TCP grants: " + target
             verify("allow")
             assert https("--remove", "*.example.org") == "pypi.org"
             assert https("--deny-all") == "Deny all"
             verify("deny")
+            assert cli.main(["tcp", "--revoke", target, *args]) == 0
+            assert capsys.readouterr().out.strip() == "TCP grants: none"
             assert cli.main(["https", *args, "--set", "pypi.org", "bad.local"]) == 1
             assert https() == "Deny all"
             assert https("--reset") == "launch.example"
@@ -250,6 +256,7 @@ def test_invalid_verify_response(tmp_path: Path, reply: bytes):
         patch.object(cli, "podman", return_value="true"),
         patch.object(cli, "Workspace") as workspace,
         patch.object(cli.subprocess, "call") as execute,
+        patch.object(relay, "request", return_value="TCP grants: none"),
         patch.object(control.socket, "socket") as client,
     ):
         workspace.return_value.state = tmp_path

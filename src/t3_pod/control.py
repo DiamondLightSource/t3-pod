@@ -6,17 +6,17 @@ import os
 import socket
 import socketserver
 from pathlib import Path
-from typing import TypeGuard, cast
+from typing import Literal, TypeGuard, cast
 
 from .proxy import Policy, parse_allowed
 
 
 @contextlib.contextmanager
-def address(folder: Path):
+def address(folder: Path, name: Literal["https", "tcp"] = "https"):
     # The container ID alone takes 64 of Linux's 107 Unix path bytes.
     fd = os.open(folder, os.O_DIRECTORY)
     try:
-        yield f"/proc/self/fd/{fd}/https"
+        yield f"/proc/self/fd/{fd}/{name}"
     finally:
         os.close(fd)
 
