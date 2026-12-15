@@ -32,6 +32,11 @@ def desktop(project: Path, mode: str) -> int:
         if mode == "failure":
             return 2
         (project / "supervisor").write_text(str(os.getsid(0)))
+        if mode == "timeout":
+            with patch.object(cli, "time") as clock:
+                clock.monotonic.return_value = time.monotonic() + 31
+                kwargs["until"]()
+            raise AssertionError("unready browser accepted")
         assert not kwargs["until"]()
         for _ in range(500):
             if (project / "close").exists():
@@ -45,7 +50,7 @@ def desktop(project: Path, mode: str) -> int:
         patch.object(Endpoint, "state", return_value=b"started"),
         patch.object(cli.window, "check"),
         patch.object(cli.window, "find_browser", return_value="chromium"),
-        patch.object(cli.window, "window_open", side_effect=[False, True]),
+        patch.object(cli.window, "window_open", side_effect=[False, mode != "timeout"]),
         patch.object(cli.window.Confined, "run", browser),
         patch.object(cli, "browser_url", return_value="http://127.0.0.1"),
         patch.object(cli, "keep", side_effect=AssertionError),
@@ -58,7 +63,9 @@ if __name__ == "__main__":
     sys.exit(desktop(Path(sys.argv[1]), sys.argv[2]))
 
 
-@pytest.mark.parametrize("mode", ["dedicated", "devcontainer", "failure", "crash"])
+@pytest.mark.parametrize(
+    "mode", ["dedicated", "devcontainer", "failure", "crash", "timeout"]
+)
 def test_desktop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str):
     monkeypatch.setattr(runtime, "STATE", tmp_path / "state")
     project = tmp_path / "project"
@@ -74,9 +81,12 @@ def test_desktop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str):
             timeout=15,
             env={**os.environ, "XDG_RUNTIME_DIR": runtime_dir},
         )
-        if mode == "failure":
+        if mode in ("failure", "timeout"):
             assert result.returncode == 1
-            assert "browser exited with status 2" in result.stderr
+            if mode == "timeout":
+                assert "Timed out waiting for the browser" in result.stderr
+            else:
+                assert "browser exited with status 2" in result.stderr
         else:
             assert result.returncode == 0, result.stderr
             assert int((project / "supervisor").read_text()) != os.getsid(0)
@@ -108,7 +118,7 @@ def test_desktop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str):
                 if not space.running():
                     break
                 time.sleep(0.05)
-        if mode != "failure":
+        if mode not in ("failure", "timeout"):
             assert (settings.load(space) or {})["options"]["gh_auth"] == ["edit"]
         assert not space.running()
         if mode == "crash":
