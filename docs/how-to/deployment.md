@@ -20,8 +20,9 @@ image entrypoint and uses temporary directories, without launching T3 or
 mounting provider state. It leaves the normal launcher's automatic optional
 `.env` handling unchanged.
 
-- Check that rootless Podman can map the user to 1000:1000, read a host
-  file and return a host-owned file with the expected group. Repeat the probe with
+- Check that rootless Podman runs the default profile (root mapped to the
+  user, with the six capabilities and `no-new-privileges`), reads a host
+  file and returns a host-owned file with the expected group. Repeat the probe with
   `--project-parent /path/to/scratch` on each proposed filesystem. Keep
   `TMPDIR` on a short local path for the browser sockets. The broker
   sockets live in `$XDG_RUNTIME_DIR/t3-pod/<key>`. Check subordinate UID/GID allocations, ACLs,

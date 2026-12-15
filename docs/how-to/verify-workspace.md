@@ -17,8 +17,9 @@ Codex Auto applies its own workspace sandbox to shell commands. It can
 block sockets before they reach the proxy. In that context the verifier
 checks the inner sandbox and reports which outer tests were omitted.
 
-In the default profile the agent can change the container's system, which
-is kept between launches. `t3-pod verify` therefore runs the checker and its
-Python from the workspace image's read-only mount at `/t3pod`, not the
-`verify-sandbox` on the agent's `PATH`. The public HTTPS check still uses the
-container's `curl`.
+Only a `--strict` verification is trustworthy against a malicious agent. In
+the default profile the agent can change the container's system, which is
+kept between launches. `t3-pod verify` runs the checker and its Python from
+the workspace image's read-only mount at `/t3pod`, but the agent could still
+influence it (for example through `/etc/ld.so.preload`), so there it checks
+the configuration, not an adversary.

@@ -50,7 +50,7 @@ def check_worktree(cid: str, thread: str) -> None:
         "sh",
         "-ec",
         """
-        test ! -e /workspace/result46
+        test ! -e /workspaces/*/result46
         cd /root/.t3/worktrees/*/*
         git branch --show-current | grep -Ex 't3/fixture-audit-[0-9a-f]{8}'
         grep -qx passed result46

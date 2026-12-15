@@ -44,11 +44,10 @@ What the default profile gives up compared with `--strict`:
 - **No capabilities.** Inside the container the agent holds root-equivalent
   file access (it can read, write and change the owner of any file there).
   It gains no mount, network, ptrace or device access.
-- **A fixed system for the verifier's helpers.** `t3-pod verify` runs the
-  checker and its Python from a read-only mount of the workspace image at
-  `/t3pod`, which the agent cannot change. The `curl` used by the public
-  HTTPS check, and the `verify-sandbox` copy on the agent's `PATH`, are in
-  the writable system.
+- **A trustworthy verification.** The agent can change the system that
+  `t3-pod verify` runs in (for example `/etc/ld.so.preload`), so in the
+  default profile verification checks the configuration, not an adversary.
+  Only a `--strict` verification can be trusted against a malicious agent.
 
 `SETFCAP` lets root write file capabilities. With `no-new-privileges` they
 cannot raise privileges in the pod, and the host ignores them. Another of

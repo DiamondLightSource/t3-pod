@@ -32,7 +32,8 @@ exactly as before. To decide without the question:
   and approves its host-side code. Once you have approved a configuration,
   `-y` refuses to launch if any of its input files have changed. Launch
   without `-y` to review the change.
-- `--dedicated -y` gives the earlier unattended behaviour.
+- `--dedicated --strict -y` gives the earlier unattended behaviour: the
+  dedicated image, read-only and removed at exit.
 
 ## What happens at launch
 
@@ -160,6 +161,12 @@ These are refused:
 - `HOME`, `HTTPS_PROXY`, `https_proxy`, `IS_SANDBOX` or `T3_POD_*` in
   `containerEnv` or a `runArgs` `-e`, because t3-pod sets them;
 - mount types other than bind and named volume;
+- any mount, read-only or not, of a folder that is or contains your home,
+  the terminal-config folder, the t3-pod state or `~/.config/t3-pod`, or
+  `$XDG_RUNTIME_DIR`. A project directly in your home with a parent
+  `workspaceMount` is therefore refused: move it into a folder of its own, or
+  mount narrower folders with `--mount`. Bind mounts are non-recursive, so
+  filesystems mounted below them are not visible;
 - any writable mount that contains:
   - the t3-pod installation (its package, Python environment or interpreter);
   - `~/.config/t3-pod`;
