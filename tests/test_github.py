@@ -179,13 +179,50 @@ def test_keyring_verbs(capsys: pytest.CaptureFixture[str]):
         assert main(["gh-auth", "--add", "edit", "--add", "edit"]) == 0
         assert store.call_count == 2
         store.assert_called_with("put", "edit", "github_pat_fixture")
-        assert main(["gh-auth", "--status"]) == 0
+        assert main(["gh-auth", "--saved"]) == 0
         store.assert_called_with("status")
         assert main(["gh-auth", "--delete", "edit"]) == 0
         store.assert_called_with("delete", "edit")
         engine.assert_not_called()
         out, err = capsys.readouterr()
         assert "github_pat_fixture" not in out + err
+
+
+def test_add_and_grant(capsys: pytest.CaptureFixture[str]):
+    from t3_pod.cli import main
+
+    with (
+        patch.object(github, "add_profile") as add,
+        patch("t3_pod.cli.podman", return_value="false"),
+    ):
+        assert main(["gh-auth", "--add", "edit", "--grant"]) == 1
+        add.assert_not_called()  # Podman is checked before the token is saved.
+    with (
+        patch("t3_pod.cli.podman", return_value="true"),
+        patch("t3_pod.cli.Workspace") as workspace,
+        patch.object(github, "add_profile") as add,
+        patch("t3_pod.cli.manage") as manage,
+    ):
+        workspace.return_value.record.exists.return_value = False
+        assert main(["gh-auth", "--add", "edit", "--grant"]) == 0
+        add.assert_called_once_with("edit")
+        manage.assert_not_called()
+        assert "session: t3-pod gh-auth --grant edit\n" in capsys.readouterr().out
+        main(["gh-auth", "--project", "/elsewhere", "--add", "edit", "--grant"])
+        assert "gh-auth --project /elsewhere --grant edit" in capsys.readouterr().out
+        workspace.return_value.record.exists.return_value = True
+        assert main(["gh-auth", "--add", "edit", "--grant"]) == 0
+        assert manage.call_args.args[2].profiles == ["edit"]
+        assert main(["gh-auth", "--grant", "other"]) == 0
+        assert manage.call_args.args[2].profiles == ["other"]
+        for args in (
+            ["--grant"],
+            ["--list", "--grant"],
+            ["--add", "a", "--grant", "b"],
+        ):
+            with pytest.raises(SystemExit):
+                main(["gh-auth", *args])
+        assert add.call_count == 3
 
 
 def test_batch_validation(tmp_path: Path):

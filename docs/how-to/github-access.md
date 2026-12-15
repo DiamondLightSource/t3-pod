@@ -7,11 +7,12 @@ on the host, even without a running workspace.
 
 ```bash
 t3-pod gh-auth --add readonly
-t3-pod gh-auth --status
+t3-pod gh-auth --saved
 ```
 
 Choose a short-lived fine-grained PAT with public repository read access
-only. Adding a name again rotates its PAT after validation. Use
+only. Adding a name again rotates its PAT after validation. `--saved`
+lists saved token names in the host keyring. Use
 `t3-pod gh-auth --delete NAME` to delete a local entry. Revoke the PAT
 separately on GitHub.
 
@@ -24,13 +25,18 @@ ones if you enabled them. No other profile is granted automatically.
 ## Grant more profiles
 
 Name profiles to help agents choose among them. From another **host**
-terminal grant one or more existing profiles to the current workspace.
+terminal grant one or more saved profiles to the current workspace with
+`--grant`, or name them alone. `--list` shows the workspace's grants.
 Use `--project PATH` if running outside the project's directory.
 
 ```bash
-t3-pod gh-auth edit other-org
+t3-pod gh-auth --grant edit other-org
 t3-pod gh-auth --list
 ```
+
+`t3-pod gh-auth --add NAME --grant` saves or rotates a token and grants
+it in one command. With no running workspace it saves the token and
+says that granting needs a running session.
 
 ## Use GitHub from the workspace
 
