@@ -83,8 +83,14 @@ else:
             json.loads(podman("exec", cid, "cat", "/root/.claude.json"))["fixture"]
             == "new"
         )
-    with second.session(set()) as (cid, _, _):
-        podman("exec", cid, "test", "!", "-e", "/root/.codex/history-test")
+    with first.session(set()) as (a, _, _), second.session(set()) as (b, _, _):
+        for cid in (a, b):
+            podman("exec", cid, "test", "!", "-e", "/root/.codex/history-test")
+        for home in (".codex", ".claude"):
+            marker = f"/root/{home}/login-fixture"
+            podman("exec", a, "mkdir", "-p", f"/root/{home}")
+            podman("exec", a, "touch", marker)
+            podman("exec", b, "test", "!", "-e", marker)
     print("PASS concurrent Claude writes, atomic replacement, recreation and isolation")
 
 

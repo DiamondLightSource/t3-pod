@@ -17,6 +17,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 COPY ${IMAGE_DIR}/install-tools /tmp/install-tools
 RUN sh /tmp/install-tools && rm /tmp/install-tools
+COPY ${IMAGE_DIR}/provider_auth.py /tmp/provider_auth.py
+RUN python3 /tmp/provider_auth.py && rm /tmp/provider_auth.py
 ENV PATH=/opt/t3:/opt/codex/bin:/usr/local/bin:/usr/bin:/bin
 RUN t3 --version && codex --version && claude --version
 COPY --chmod=0755 ${IMAGE_DIR}/gh-auth /usr/local/bin/gh-auth
