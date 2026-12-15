@@ -28,9 +28,10 @@ glab git fetch origin
 glab --profile edit git push origin HEAD
 ```
 
-The client supports GET for a project by ID or encoded path and its
-`issues`, `merge_requests` and `pipelines` collections or individual
-numbers. Lists return the first page. Git requests must fit within 32 MiB.
+Use a project ID or encoded path to read its `issues`, `merge_requests`
+and `pipelines` collections or individual items. The broker refuses project
+details because GitLab can include a runner registration token in the
+response. Lists return the first page. Git requests must fit within 32 MiB.
 The host adds credentials after checking the destination and follows no
 redirects. Native T3 integrations use their own authentication.
 
@@ -46,7 +47,7 @@ when granting access. Replace both example values below.
 t3-pod glab-auth --host git.example.org --add readonly
 t3-pod glab-auth --host git.example.org --grant readonly --internal-ip 10.20.30.40
 # In the pod
-glab --hostname git.example.org api projects/123
+glab --hostname git.example.org api projects/123/issues
 ```
 
 Every IPv4 answer must match that one RFC 1918 address on every request.

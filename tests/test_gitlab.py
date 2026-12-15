@@ -108,6 +108,8 @@ def test_broker(tmp_path: Path):
         ):
             assert b"403" in request(path, endpoint)
         for bad in (
+            f"readonly/{HOST}/api/projects/123",
+            target.removesuffix("/issues/42"),
             target.replace(HOST, "gitlab.com"),
             target.replace("issues/42", "issues/42?x=1"),
             target.replace("group", ".."),
@@ -179,7 +181,7 @@ def test_glab_client():
     args = ["-C", "sub", "fetch", "origin"]
     client = Path(gitlab.__file__).parent / "image/glab"
     with (
-        patch.object(sys, "argv", ["glab", "api", "projects/42"]),
+        patch.object(sys, "argv", ["glab", "api", "projects/42/issues"]),
         patch("http.client.HTTPConnection") as conn,
     ):
         response = conn.return_value.getresponse.return_value
@@ -187,7 +189,7 @@ def test_glab_client():
         response.read = io.BytesIO(b"{}").read
         runpy.run_path(str(client))
         conn.return_value.request.assert_called_once_with(
-            "GET", "/readonly/gitlab.com/api/projects/42"
+            "GET", "/readonly/gitlab.com/api/projects/42/issues"
         )
     with (
         patch.object(

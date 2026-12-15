@@ -15,7 +15,8 @@ from .proxy import Policy, destination
 
 PART = r"[A-Za-z0-9_][A-Za-z0-9_.-]*"
 PROJECT = rf"(?:[1-9][0-9]*|{PART}(?:%2[Ff]{PART})+)"
-API = rf"projects/{PROJECT}(?:/(?:issues|merge_requests|pipelines)(?:/[1-9][0-9]*)?)?"
+# Project details can include a reusable runner registration token.
+API = rf"projects/{PROJECT}/(?:issues|merge_requests|pipelines)(?:/[1-9][0-9]*)?"
 PRIVATE = tuple(
     map(ipaddress.IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
 )
