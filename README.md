@@ -13,8 +13,8 @@ Do not use this to isolate untrusted code on a sensitive workstation.
 
 ## Try it
 
-Use Linux x86-64, Python 3.11 or newer, local rootless Podman, iproute2
-and Chrome or Chromium. Tested on Ubuntu 26.04 with Podman 5.7.
+Use Linux on x86-64 or ARM64, Python 3.11 or newer, local rootless Podman, iproute2
+and Chrome or Chromium. Tested on x86-64 Ubuntu 26.04 with Podman 5.7.
 Keep the launcher checkout outside the project you give the agent.
 
 ```bash
