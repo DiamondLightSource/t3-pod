@@ -362,6 +362,8 @@ def test_writable_parent_flag(project: Path, capsys: pytest.CaptureFixture[str])
     plan.approve(True)
     out = capsys.readouterr().out
     assert "every sibling folder is writable" in out and ".git/hooks" in out
+    plan.approve(True)
+    assert ".git/hooks" in capsys.readouterr().out
 
 
 def test_summary_lists_parent_mount_and_dropped_args(

@@ -381,6 +381,13 @@ class Plan:
 
     def approve(self, yes: bool) -> None:
         """Ask before host-side code runs, again whenever its inputs change."""
+        # Named on every launch, not only when the configuration changes.
+        if self.workspace[0] != self.project and self.workspace[2]:
+            print(
+                f"The agent can write every folder in {str(self.workspace[0])!r}, "
+                "including other projects' .git/hooks, .devcontainer and .claude "
+                "settings, which run on this host outside t3-pod."
+            )
         record = self.state / "devcontainer-approval"
         digest = self.fingerprint()
         previous = record.read_text() if record.exists() else ""
@@ -401,12 +408,6 @@ class Plan:
         features: dict[str, Any] = self.config.get("features") or {}
         for feature in features:
             print(f"  Feature {feature}")
-        if self.workspace[0] != self.project and self.workspace[2]:
-            print(
-                f"The agent can write every folder in {str(self.workspace[0])!r}, "
-                "including other projects' .git/hooks, .devcontainer and .claude "
-                "settings, which run on this host outside t3-pod."
-            )
         if not yes and input(
             "Approve this devcontainer's host commands and build? [y/N] "
         ).lower() not in ("y", "yes"):
