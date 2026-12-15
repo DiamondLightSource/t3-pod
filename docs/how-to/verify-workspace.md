@@ -4,9 +4,13 @@ For offline host checks and site acceptance criteria, see
 [](deployment.md).
 
 Run `t3-pod verify --project PATH` on the host to run the full container
-checks. Recreate sessions started before TCP control was available to use host
-verification. Run `verify-sandbox` in the container, or use the installed skill. It
-lists TCP grants without probing devices and checks the current session,
+checks and list TCP grants without probing devices. In either workspace,
+run `verify-sandbox` in the container or use the Claude or Codex skill.
+Devcontainers use the verifier at `/t3pod/usr/local/bin/verify-sandbox`,
+the configured workspace folder and the launched user’s home. The launcher
+checks PID isolation because the project chooses its own entrypoint.
+
+The verifier checks the current session,
 including the user and capabilities of its profile, mounts, lack of
 direct routes, denied requests and a redirect to loopback. When PyPI is
 excluded, its control checks for a denial instead of a successful download.
@@ -15,7 +19,9 @@ not an independent security audit.
 
 Codex Auto applies its own workspace sandbox to shell commands. It can
 block sockets before they reach the proxy. In that context the verifier
-checks the inner sandbox and reports which outer tests were omitted.
+checks the inner sandbox and reports `INCOMPLETE` even if all inner checks
+pass. Use the host command for the omitted checks and current HTTPS policy.
+If launch settings are missing, restart with a matching launcher and image.
 
 Only a `--strict` verification is trustworthy against a malicious agent. In
 the default profile the agent can change the container's system, which is

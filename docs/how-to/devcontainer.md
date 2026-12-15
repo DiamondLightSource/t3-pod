@@ -79,8 +79,8 @@ exactly as before. To decide without the question:
    `~/.local/share/t3-pod/<key>/t3.log`, and the previous session's to
    `t3.log.1`.
 
-`window`, `stop`, `reset`, `https`, `tcp` and `gh-auth` work as they do
-with the dedicated image. `t3-pod verify` supports only the dedicated image.
+`window`, `stop`, `reset`, `https`, `tcp`, `gh-auth` and `verify` work as they do
+with the dedicated image. See [](verify-workspace.md).
 
 ## What is honoured, replaced or dropped
 

@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
-from t3_pod import devcontainer, relay, runtime
+from t3_pod import cli, devcontainer, relay, runtime
 from t3_pod.runtime import Workspace, podman
 
 NAME = "pmac-fixture"
@@ -157,6 +157,21 @@ def main(kind: str = "dedicated", profile: str = "default", base: str = "."):
     ):
         grant = relay.parse(f"{NAME}:{telnet.port},{ssh.port}")
         with launch(workspace, (grant,)) as (cid, _, _):
+            if workspace.devcontainer:
+                subprocess.run(
+                    workspace.devcontainer.exec(
+                        "sh",
+                        "-ec",
+                        "test -f ~/.agents/skills/verify-sandbox/SKILL.md && "
+                        "test -f ~/.claude/skills/verify-sandbox/SKILL.md && "
+                        "verify-sandbox",
+                    ),
+                    check=True,
+                )
+                check(
+                    "host verification",
+                    cli.main(["verify", "--project", str(workspace.project)]) == 0,
+                )
             folder = workspace.state / cid
             check(
                 "launch grant listed",

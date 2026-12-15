@@ -57,8 +57,7 @@ HOOKS = (
     "postCreateCommand",
     "postStartCommand",
 )
-# verify-sandbox checks the dedicated image only.
-SKILLS = "/t3pod/etc/codex/skills/gh-auth"
+SKILLS = "/t3pod/etc/codex/skills"
 # From the host terminal-config: shell settings, never credentials.
 SHELL_FILES = ("bashrc", "zshrc", "inputrc")
 HISTORIES = (".bash_eternal_history", ".zsh_eternal_history")
@@ -525,6 +524,14 @@ class Plan:
         ):
             target = target.replace("/root/", self.home + "/", 1)
             binds.append((source, target, writable))
+        if profile:
+            # Claude's managed skills, without writing to the shared ~/.claude.
+            skill = bridge / "verify-sandbox"
+            skill.mkdir()
+            (skill / "SKILL.md").symlink_to(f"{SKILLS}/verify-sandbox/SKILL.md")
+            binds.append(
+                (skill, "/etc/claude-code/.claude/skills/verify-sandbox", False)
+            )
         binds.extend(self.terminal_binds())
         policy = bridge / "policy.json"
         settings = json.loads((Path(__file__).parent / "image/policy.json").read_text())
@@ -590,10 +597,11 @@ class Plan:
             cid = self.up()
             workspace.record.write_text(cid)
             # The dedicated image's start script, for this user's home.
-            start = f"mkdir -p ~/.agents/skills; ln -sfn {SKILLS} ~/.agents/skills/; "
+            sources = f"{SKILLS}/gh-auth {SKILLS}/verify-sandbox"
+            start = f"mkdir -p ~/.agents/skills; ln -sfn {sources} ~/.agents/skills/; "
             if not profile:
                 start += (
-                    f"mkdir -p ~/.claude/skills; ln -sfn {SKILLS} ~/.claude/skills/; "
+                    f"mkdir -p ~/.claude/skills; ln -sfn {sources} ~/.claude/skills/; "
                 )
             if env_file:
                 start += "ln -sfn /user-terminal-config/.env ~/.env; "

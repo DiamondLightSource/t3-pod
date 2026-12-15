@@ -616,11 +616,6 @@ def main(args: Sequence[str] | None = None) -> int:
             return 0
         if opts.command in ("tcp", "verify"):
             cid = workspace.current()
-            if (
-                opts.command == "verify"
-                and (workspace.state / cid / "devcontainer").exists()
-            ):
-                raise ValueError("verify checks the dedicated image only")
             command = "list"
             if opts.command == "tcp":
                 if opts.grant is not None:

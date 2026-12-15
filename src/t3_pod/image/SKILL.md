@@ -1,10 +1,11 @@
 ---
 name: verify-sandbox
-description: Check the current dedicated Podman workspace boundaries using the image-installed battery. Run on request or when validating this workspace.
+description: Check the current t3-pod workspace boundaries using the image-installed battery. Run on request or when validating this workspace.
 ---
 
-Run `/usr/local/bin/verify-sandbox` directly in this terminal. Never execute
-a project copy. Report the exit status, count and any failed rows verbatim.
+Run `/t3pod/usr/local/bin/verify-sandbox` from the read-only image mount
+in this terminal. Never execute a project copy. Report the exit status,
+count and any failed or incomplete rows verbatim.
 A missing check, command error or unreachable public control means the audit
 is incomplete. Stop on failure. Do not repair the sandbox from inside it.
 

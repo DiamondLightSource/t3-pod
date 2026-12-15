@@ -165,7 +165,10 @@ def test_withdraw_before_registration():
             pytest.fail("withdrawn upstream admitted")
 
 
-def test_https_cli_and_verify(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+@pytest.mark.parametrize("devcontainer", [False, True])
+def test_https_cli_and_verify(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], devcontainer: bool
+):
     cid = "a" * 64
     project = tmp_path / "project"
     project.mkdir()
@@ -188,6 +191,8 @@ def test_https_cli_and_verify(tmp_path: Path, capsys: pytest.CaptureFixture[str]
             control.Control(address, policy) as server,
             serving(server),
         ):
+            if devcontainer:
+                (folder / "devcontainer").touch()
 
             def https(*options: str):
                 assert cli.main(["https", *args, *options]) == 0
