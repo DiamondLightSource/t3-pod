@@ -6,12 +6,20 @@ writable root filesystem, six capabilities and apt, kept between launches.
 no capabilities, removed at exit.
 """
 
+import platform
 import subprocess
 from typing import Any
 
 # SETFCAP lets root map uid 0 in Codex's bubblewrap namespace (RHEL 8
 # backported that rule). The other five are the minimum for apt-get install.
 CAPS = ("CHOWN", "DAC_OVERRIDE", "FOWNER", "SETUID", "SETGID", "SETFCAP")
+# The t3-pod image's own loader runs its tools in any glibc image.
+ARM = platform.machine() == "aarch64"
+LOADER = (
+    "/t3pod/lib/ld-linux-aarch64.so.1" if ARM else "/t3pod/lib64/ld-linux-x86-64.so.2",
+    "--library-path",
+    f"/t3pod/usr/lib/{'aarch64' if ARM else 'x86_64'}-linux-gnu",
+)
 BASE = (
     "--pull=never",
     "--network=none",
@@ -119,3 +127,15 @@ def apt(cid: str) -> None:
         stdout=subprocess.DEVNULL,
         check=True,
     )
+
+
+def ready(cid: str) -> bool:
+    """Wait for T3, with the image's curl from the read-only /t3pod mount."""
+    return not subprocess.run(
+        [
+            *("podman", "exec", cid, *LOADER, "/t3pod/usr/bin/curl", "-fs"),
+            *("--retry", "30", "--retry-connrefused", "--retry-delay", "1"),
+            *("--max-time", "4", "-o", "/dev/null", "http://127.0.0.1:3773/"),
+        ],
+        stdin=subprocess.DEVNULL,
+    ).returncode

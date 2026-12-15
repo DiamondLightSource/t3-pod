@@ -567,6 +567,7 @@ class Plan:
                 "mounts": expected,
             }
         )
+        ready = False
         try:
             cid = self.up()
             workspace.record.write_text(cid)
@@ -595,28 +596,8 @@ class Plan:
                     start_new_session=True,
                 )
             try:
-                ready = subprocess.run(
-                    [
-                        "podman",
-                        "exec",
-                        cid,
-                        *engine.LOADER,
-                        "/t3pod/usr/bin/curl",
-                        "-fs",
-                        "--retry",
-                        "30",
-                        "--retry-connrefused",
-                        "--retry-delay",
-                        "1",
-                        "--max-time",
-                        "4",
-                        "-o",
-                        "/dev/null",
-                        "http://127.0.0.1:3773/",
-                    ],
-                    stdin=subprocess.DEVNULL,
-                )
-                if ready.returncode:
+                ready = hardening.ready(cid)
+                if not ready:
                     raise ValueError(
                         f"T3 did not start. See {workspace.state / 't3.log'}"
                     )
@@ -626,7 +607,7 @@ class Plan:
                     os.killpg(t3.pid, signal.SIGTERM)
                 t3.wait()
         finally:
-            workspace.finish()
+            workspace.finish(ready)
 
 
 def plan(workspace: "Workspace", writable_parent: bool = False) -> Plan:

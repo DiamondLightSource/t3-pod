@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any
 from . import __version__, hardening, relay
 from .control import Control, address
 from .github import GitHub
-from .proxy import Broker, Policy, destination
+from .proxy import Broker, Policy
 
 if TYPE_CHECKING:
     from .devcontainer import Plan
@@ -306,26 +306,23 @@ class Workspace:
                 env[f"GIT_COMMITTER_{key.upper()}"] = value
         return env
 
+    def saved(self) -> dict[str, Any] | None:
+        """The existing container's launch record, or None without a container."""
+        record = self.state / "launch.json"
+        if subprocess.run(["podman", "container", "exists", self.name]).returncode:
+            return None
+        return json.loads(record.read_text()) if record.exists() else {}
+
     def kept(self) -> bool:
         """Whether a default-profile container is kept for this project."""
-        record = self.state / "launch.json"
-        return (
-            record.exists()
-            and json.loads(record.read_text()).get("profile") is False
-            and subprocess.run(["podman", "container", "exists", self.name]).returncode
-            == 0
-        )
+        return (self.saved() or {}).get("profile") is False
 
     def reuse(self, launch: dict[str, Any]) -> bool:
         """Keep the saved container if this launch matches it, else remove it."""
         extra = {"t3-pod version": __version__, "git identity": self.git}
         launch = json.loads(json.dumps(launch | extra))
-        record = self.state / "launch.json"
-        saved: dict[str, Any] = (
-            json.loads(record.read_text()) if record.exists() else {}
-        )
-        exists = subprocess.run(["podman", "container", "exists", self.name])
-        if exists.returncode == 0:
+        saved = self.saved()
+        if saved is not None:
             changed = [key for key in launch if saved.get(key) != launch[key]]
             if not changed and not self.strict:
                 # Stopped, so its next start is validated.
@@ -334,13 +331,15 @@ class Workspace:
             if changed:
                 print(f"Recreating the container: {', '.join(changed)} changed")
             podman("rm", "--ignore", "-f", "-t", "5", self.name)
-        record.write_text(json.dumps(launch))
+        (self.state / "launch.json").write_text(json.dumps(launch))
         return False
 
-    def finish(self) -> None:
-        """Keep the default profile's container for the next launch."""
-        if self.strict:
+    def finish(self, ready: bool) -> None:
+        """Keep a default-profile container that started T3 for the next launch.
+        A failed one, such as a hook stopped by a download, is not reused."""
+        if self.strict or not ready:
             podman("rm", "--ignore", "-f", "-t", "5", self.name)
+            (self.state / "launch.json").unlink(missing_ok=True)
         else:
             podman("stop", "--ignore", "-t", "5", self.name)
         self.record.unlink(missing_ok=True)
@@ -383,7 +382,7 @@ class Workspace:
                 (
                     self.devcontainer.container(self, bridge, profile, env_file, mounts)
                     if self.devcontainer
-                    else self.container(bridge, allowed, profile, env_file, mounts)
+                    else self.container(bridge, profile, env_file, mounts)
                 ) as cid,
                 grant_directory(self.state / cid) as folder,
                 GitHub(bridge / "github", folder, policy) as gh,
@@ -402,7 +401,6 @@ class Workspace:
     def container(
         self,
         bridge: Path,
-        allowed: set[str] | None,
         profile: Path | None,
         env_file: Path | None,
         mounts: tuple[tuple[Path, bool], ...],
@@ -410,7 +408,6 @@ class Workspace:
         image = workspace_image()
         sentinel = self.state / "host-only"
         sentinel.touch()
-        control = "allow" if destination("pypi.org:443", allowed) else "deny"
         binds = extra_mounts(mounts, self.project, profile, env_file)
         binds.extend(provider_mounts(profile, self.project, env_file))
         extra = hardening.run_args(self.strict)
@@ -449,8 +446,6 @@ class Workspace:
                 "-e",
                 f"T3_POD_SENTINEL={sentinel}",
                 "-e",
-                f"T3_POD_PYPI={control}",
-                "-e",
                 f"T3_POD_SHARED={int(profile is not None)}",
                 "-e",
                 f"T3_POD_ENV={int(env_file is not None)}",
@@ -459,6 +454,7 @@ class Workspace:
                 *extra,
                 image,
             )
+        ready = False
         try:
             validate(
                 json.loads(podman("container", "inspect", cid))[0],
@@ -473,22 +469,9 @@ class Workspace:
             self.record.write_text(cid)
             if not self.strict:
                 hardening.apt(cid)
-            podman(
-                "exec",
-                cid,
-                "curl",
-                "-fs",
-                "--retry",
-                "15",
-                "--retry-connrefused",
-                "--retry-delay",
-                "1",
-                "--max-time",
-                "4",
-                "-o",
-                "/dev/null",
-                "http://127.0.0.1:3773/",
-            )
+            ready = hardening.ready(cid)
+            if not ready:
+                raise ValueError("T3 did not start. Check podman logs " + cid)
             yield cid
         finally:
-            self.finish()
+            self.finish(ready)

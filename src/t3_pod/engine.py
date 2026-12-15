@@ -7,7 +7,6 @@ relays to the host brokers, so every lifecycle hook already sees the proxy.
 
 import json
 import os
-import platform
 import shlex
 import subprocess
 import sys
@@ -20,13 +19,7 @@ LABEL = "io.github.diamondlightsource.t3-pod"
 RUN = ["run", "--sig-proxy=false", "-a", "STDOUT", "-a", "STDERR"]
 # Read-only queries, plus the host-side build and pull the user approved.
 PASSTHROUGH = ("-v", "version", "ps", "inspect", "events", "info", "build", "pull")
-# The t3-pod image's own loader runs its socat and curl in any glibc image.
-ARM = platform.machine() == "aarch64"
-LOADER = (
-    "/t3pod/lib/ld-linux-aarch64.so.1" if ARM else "/t3pod/lib64/ld-linux-x86-64.so.2",
-    "--library-path",
-    f"/t3pod/usr/lib/{'aarch64' if ARM else 'x86_64'}-linux-gnu",
-)
+LOADER = hardening.LOADER
 # The image's checker and interpreter, read-only where the agent cannot
 # change them.
 VERIFY = (

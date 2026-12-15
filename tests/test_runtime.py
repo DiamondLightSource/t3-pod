@@ -342,11 +342,18 @@ def test_container_reused_until_launch_changes(
         assert calls[-1][:2] == ("rm", "--ignore")
         workspace.strict = True
         assert not workspace.reuse(launch | {"mounts": []})
-        workspace.finish()
+        workspace.finish(True)
         assert calls[-1][:2] == ("rm", "--ignore")
         workspace.strict = False
-        workspace.finish()
+        assert not workspace.reuse(launch)
+        workspace.finish(True)
         assert calls[-1] == ("stop", "--ignore", "-t", "5", workspace.name)
+        assert (workspace.state / "launch.json").exists()
+        # A launch that never got T3 running is not kept or reused.
+        workspace.finish(False)
+        assert calls[-1][:2] == ("rm", "--ignore")
+        assert not (workspace.state / "launch.json").exists()
+        assert not workspace.reuse(launch)
         workspace.reset()
         assert calls[-1][:2] == ("rm", "--ignore")
     assert not (workspace.state / "launch.json").exists()
@@ -425,3 +432,55 @@ def test_signals_exit_like_the_shell(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(signal, "signal", ignore)
     with pytest.raises(SystemExit):
         cli.stop(signal.SIGHUP, None)
+
+
+def test_dedicated_container_reuse_and_failure(
+    workspace: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    from t3_pod import runtime
+
+    cid = "c" * 64
+    info = config()
+    info["Mounts"][0]["Source"] = str(workspace.project)
+    info["Mounts"][0]["Destination"] = workspace.folder
+    info["Mounts"][1]["Source"] = str(tmp_path)
+    info["Mounts"][2]["Name"] = workspace.volume
+    calls: list[tuple[object, ...]] = []
+
+    def podman(*args: object) -> str:
+        calls.append(args)
+        return json.dumps([info]) if args == ("container", "inspect", cid) else cid
+
+    monkeypatch.setattr(runtime, "podman", podman)
+    monkeypatch.setattr(runtime, "workspace_image", lambda: "pinned")
+    monkeypatch.setattr(runtime, "extra_mounts", lambda *_: [])
+    monkeypatch.setattr(runtime, "provider_mounts", lambda *_: [])
+    # The default profile: a kept container is inspected, validated, started.
+    caps = ["CAP_" + c for c in hardening.CAPS]
+    info["Config"]["User"] = "0:0"
+    info["EffectiveCaps"] = info["BoundingCaps"] = caps
+    info["HostConfig"].update(
+        ReadonlyRootfs=False, UsernsMode="", IDMappings=None, Tmpfs={}
+    )
+    with (
+        patch.object(workspace, "reuse", return_value=True),
+        patch.object(hardening, "apt") as apt,
+        patch.object(hardening, "ready", return_value=True),
+        workspace.container(tmp_path, None, None, ()) as running,
+    ):
+        assert running == cid
+    assert not any(c[0] == "create" for c in calls)
+    assert ("start", cid) in calls
+    assert calls[-1] == ("stop", "--ignore", "-t", "5", workspace.name)
+    apt.assert_called_once_with(cid)
+    # A new container that never starts T3 is removed, not kept.
+    calls.clear()
+    with (
+        patch.object(workspace, "reuse", return_value=False),
+        patch.object(hardening, "apt"),
+        patch.object(hardening, "ready", return_value=False),
+        pytest.raises(ValueError, match="T3 did not start"),
+        workspace.container(tmp_path, None, None, ()),
+    ):
+        pass
+    assert calls[0][0] == "create" and calls[-1][:2] == ("rm", "--ignore")
