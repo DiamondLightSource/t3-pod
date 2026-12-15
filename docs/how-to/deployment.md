@@ -23,7 +23,8 @@ mounting provider state. It leaves the normal launcher's automatic optional
 - Check that rootless Podman can map the user to 1000:1000, read a host
   file and return a host-owned file with the expected group. Repeat the probe with
   `--project-parent /path/to/scratch` on each proposed filesystem. Keep
-  `TMPDIR` on a short local path for the relay and browser sockets. Check subordinate UID/GID allocations, ACLs,
+  `TMPDIR` on a short local path for the browser sockets. The broker
+  sockets live in `$XDG_RUNTIME_DIR/t3-pod/<key>`. Check subordinate UID/GID allocations, ACLs,
   group inheritance and network filesystem mapping on failures.
 - The container must see only loopback. Its socat relay must receive a
   marker through a read-only socket directory and return EOF or reset on
@@ -38,9 +39,9 @@ mounting provider state. It leaves the normal launcher's automatic optional
   denies `container_t` connecting to the host broker sockets, and
   relabelling the bridge does not help. The container therefore runs as
   `spc_t`, unconfined by SELinux and without MCS separation from the
-  user's other containers. It relies on the user namespace, dropped
-  capabilities, read-only root and no network, as on hosts without
-  SELinux. The probe still records the SELinux mode; add
+  user's other containers. It relies on the user namespace, the
+  profile's capabilities, `no-new-privileges` and no network, as on hosts
+  without SELinux. The probe still records the SELinux mode; add
   `--require-selinux` to fail unless Podman SELinux is enabled and the
   kernel reports `enforce=1`. Record `getenforce` and check that project
   writes and broker sockets work under enforcing mode. Avoid relaxing

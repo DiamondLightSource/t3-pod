@@ -9,26 +9,89 @@ sensitive workstation.
 ## Agent permissions
 
 New threads default to **Auto**. Existing threads may retain their original
-mode. T3, Claude and Codex run as UID and GID 1000 mapped to your host
-account. The home path remains `/root` for existing thread and worktree
-paths. The name of the directory does not grant root privileges.
+mode. T3, Claude and Codex run as root by default and as UID and GID 1000
+with `--strict`. Both are your host account: root in the default rootless
+mapping, and uid 1000 through keep-id. See [Profiles](#profiles).
 
 Codex Auto applies its own workspace sandbox to shell commands. It can
 block sockets before they reach the proxy. In that context the verifier
 checks the inner sandbox and reports which outer tests were omitted.
 Use `t3-pod verify` on the host to run the full container checks.
-The read-only runtime does not support interactive system package installs.
+
+## Profiles
+
+The dedicated image and devcontainers share two profiles. Both keep the
+network boundary below, `no-new-privileges`, seccomp, private IPC and PID
+namespaces, no devices and no `SYS_ADMIN`, so neither can mount, use the
+network directly or trace host processes. Escaping either container lands
+as your unprivileged host user.
+
+| | Default | `--strict` | claude-sandbox outer container |
+| --- | --- | --- | --- |
+| User | root = your account | uid 1000 = your account | root = your account |
+| Capabilities | `CHOWN DAC_OVERRIDE FOWNER SETUID SETGID SETFCAP` | none | Podman defaults |
+| Root filesystem | writable | read-only | writable |
+| Container | kept between launches | removed at exit | kept until recreated |
+| `apt install` | yes, through the broker | no | yes |
+| Codex sandbox | works (needs `SETFCAP`) | works | n/a |
+| Tunnel device, unmasked `/proc` | no | no | yes |
+
+What the default profile gives up compared with `--strict`:
+
+- **A read-only system.** A compromised turn can replace binaries and
+  configuration in the container, and the change lasts until the container
+  is recreated or reset, not only for the session.
+- **No capabilities.** Inside the container the agent holds root-equivalent
+  file access (it can read, write and change the owner of any file there).
+  It gains no mount, network, ptrace or device access.
+- **A fixed verifier.** `verify-sandbox` and the rest of the image can be
+  changed by the agent, so `t3-pod verify` reports what a possibly modified
+  container says about itself. Use `--strict` or `t3-pod reset` before
+  relying on it.
+
+`SETFCAP` lets root write file capabilities. With `no-new-privileges` they
+cannot raise privileges in the pod, and the host ignores them. Another of
+your rootless containers that mounts the same folder without
+`no-new-privileges` could honour them, but a setuid file in a writable mount
+already reaches that far in either profile.
+
+## Agent writes now, something trusted runs later
+
+The class of risk that no profile closes: the agent writes a file now, and
+something you trust runs it later. Some of these run on the host:
+
+- Git hooks and configuration in the project's `.git`;
+- `.pre-commit-config.yaml`, `tox.ini`, `noxfile.py`, `Makefile` and
+  `pyproject.toml` build hooks;
+- the virtual environment and its entry points (`.venv`);
+- CI workflow files, once pushed;
+- `.vscode` tasks, launch configurations and settings, and `.devcontainer`
+  files, which VS Code runs on the host.
+
+Review changes to these before running anything from the project outside
+t3-pod. The kept container is a contained instance of the same pattern: a
+change the agent makes to the system runs again in the next session, but
+only inside the same sandbox. `t3-pod reset`, the automatic recreation
+when the t3-pod version, image or launch options change, and `--strict`
+limit how long such a change lasts.
 
 ## Access and persistence
 
-- The agent can write the project at `/workspace`. Review scripts, Git
-  hooks and configuration before running anything from it on the host.
+- The agent can write the project at `/workspaces/<folder name>`. Review
+  scripts, Git hooks and configuration before running anything from it on
+  the host (see [above](#agent-writes-now-something-trusted-runs-later)).
+- As in VS Code, projects in folders of the same name share T3 thread and
+  provider history paths, so the agent may resume history from a same-named
+  clone of another repository.
+- Only your global Git `user.name` and `user.email` are passed in; the
+  host Git configuration is not mounted.
 - The project path selects the T3 volume and private browser profile.
   Moving a project changes its identity. Reusing a path reuses its state.
   T3 worktrees live in the volume. Avoid pruning them from the host.
-- The root filesystem is read-only. In a project with a devcontainer the
-  launcher offers it (see [below](#project-devcontainers)); otherwise it uses
-  the dedicated image. It imports no SSH agent.
+- The root filesystem is writable by default and read-only with
+  `--strict`. In a project with a devcontainer the launcher offers it (see
+  [below](#project-devcontainers)); otherwise it uses the dedicated image. It
+  imports no SSH agent.
 - Provider files are shared through a profile. See
   [](../how-to/provider-profiles.md) for what is mounted and who must be
   trusted.
@@ -65,37 +128,27 @@ host-granted path that applies independently of the HTTPS allowlist.
 
 ## Project devcontainers
 
-A [project devcontainer](../how-to/devcontainer.md) gets the same network
-boundary, read-only root and dropped capabilities as the dedicated image.
+A [project devcontainer](../how-to/devcontainer.md) gets the same
+[profiles](#profiles) and network boundary as the dedicated image. By default
+it runs as root, as rootless devcontainers do in VS Code, and Claude Code's
+root guard is bypassed with `IS_SANDBOX=1`. With `--strict` it runs as the
+image's uid-1000 user; to load python-copier-template's root-only shell
+setup, t3-pod then copies the image's `/root/terminal-config` into that
+user's home. Container root reads `/root` for this copy; under keep-id
+container root is an unrelated subordinate uid with no capabilities.
 
-It runs as the image's uid-1000 user mapped to your account, like the
-dedicated image. To load python-copier-template's root-only shell setup,
-t3-pod copies the image's `/root/terminal-config` into that user's home
-and adds the same hooks to its `.bashrc` and `.zshrc`. Container root
-reads `/root` for this copy; under this mapping container root is an
-unrelated subordinate uid with no capabilities.
+Before the container starts, on every launch and on every restart of a kept
+container, the launcher (for devcontainers, its Podman wrapper) inspects it
+and refuses to start it unless all of these hold:
 
-The experimental `--devcontainer-root` mode runs as root instead, as
-rootless devcontainers do in VS Code. Root in the default rootless mapping
-is your own account:
-
-- Escaping the container still lands as your unprivileged host user, and
-  mounts are writable as that user in both modes.
-- The devcontainer CLI's root shell is your account.
-- Claude Code refuses full-access mode as root, so `IS_SANDBOX=1` is set.
-- Codex's command sandbox does not work (see the limitations below).
-
-Before the container starts, the launcher inspects it and refuses to start
-it unless all of these hold:
-
-- no network, and a read-only root filesystem;
-- private PID and IPC namespaces;
-- no privileges, devices or added capabilities;
+- no network, private PID and IPC namespaces, no privileges or devices;
 - security options exactly `no-new-privileges` and `label=disable`;
-- user 1000:1000 with the keep-id mapping, or for root mode, root in the
-  default rootless mapping with no other user namespace;
-- only the expected tmpfs mounts, and the t3-pod label;
-- exactly the approved mounts.
+- for the default profile: root in the default rootless mapping, a writable
+  root filesystem, effective and bounding capabilities exactly the six
+  above, and no tmpfs mounts;
+- for `--strict`: user 1000:1000 with the keep-id mapping, a read-only root
+  filesystem, no capabilities and only the expected tmpfs mounts;
+- the t3-pod label, and exactly the approved mounts.
 
 The same checks apply when the devcontainer CLI restarts an existing
 container. The CLI's own Podman calls are limited to a short allowlist,
@@ -132,12 +185,8 @@ Known limitations:
 - Only python-copier-template images are supported
   ([#31](https://github.com/DiamondLightSource/t3-pod/issues/31)), and only
   on x86-64.
-- In `--devcontainer-root` mode, Codex's command sandbox (bubblewrap) cannot
-  set up its user namespace (`bwrap: setting up uid map: Operation not
-  permitted`), so sandboxed Codex commands fail. It works for the uid-1000
-  user in the default mode and in the dedicated image.
-- The uv-managed Python lives in the tmpfs home and is downloaded again by
-  the setup hooks at each launch.
+- With `--strict`, the uv-managed Python lives in the tmpfs home and is
+  downloaded again by the setup hooks at each launch.
 - The `gh` and `gh-auth` clients need `/usr/bin/python3` in the project image.
 - TCP grants need the workspace image's `socat`, run through its loader.
 - `t3-pod verify` checks only the dedicated image.

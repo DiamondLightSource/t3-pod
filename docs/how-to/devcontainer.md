@@ -5,9 +5,10 @@ workspace image, so agents work in the same environment as VS Code, with
 the same hardening. This version supports devcontainers made from the
 [python-copier-template](https://github.com/DiamondLightSource/python-copier-template):
 images based on `ghcr.io/diamondlightsource/ubuntu-devcontainer`, on x86-64.
-The devcontainer runs as the image's uid-1000 user (`ubuntu`), mapped to your
-own account, as the dedicated image does. An experimental root mode is
-described [below](#experimental-root-mode).
+By default the devcontainer runs as root, which is your own account, as
+rootless devcontainers do in VS Code, and agents can `apt install`. The
+container is kept for the next launch. `--strict` runs it as the image's
+uid-1000 user with a read-only system instead (see [Profiles](#profiles)).
 
 Install t3-pod as a package and provide the workspace image for its version
 first (see [](../tutorials/installation.md)).
@@ -26,8 +27,7 @@ exactly as before. To decide without the question:
 
 - `--devcontainer` launches the devcontainer, and fails if the project has none.
 - `--dedicated` launches the dedicated image.
-- `--devcontainer-root` launches the devcontainer as root
-  ([experimental](#experimental-root-mode)).
+- `--strict` uses the strict profile (see [Profiles](#profiles)) with either image.
 - `-y`/`--yes` answers every prompt with yes, so it also picks the devcontainer
   and approves its host-side code. Once you have approved a configuration,
   `-y` refuses to launch if any of its input files have changed. Launch
@@ -60,17 +60,19 @@ exactly as before. To decide without the question:
    `~/.local/share/t3-pod/<key>/devcontainer-approval`.
 4. The usual `Start with agent write access? [y/N]` prompt.
 5. `devcontainer up` runs. Its progress, the `initializeCommand` output, the
-   Podman build and the lifecycle hooks stream to the terminal. Each launch
-   creates a fresh container, so `onCreateCommand` and `postCreateCommand` run
-   every time. The cache volumes keep this quick.
+   Podman build and the lifecycle hooks stream to the terminal. On the first
+   launch it creates the container and runs every hook. On later launches it
+   starts the kept container again, so only `postStartCommand` runs (see
+   [Profiles](#profiles)).
 6. T3 starts with the environment the hooks saw: `remoteEnv`, the virtual
    environment's `PATH`, `VIRTUAL_ENV` and `UV_*`. The image's tools come first
    on `PATH`. `t3-pod` opens the T3 window, and `t3-pod shell` opens a shell
-   in the devcontainer with the same environment. Exiting stops and removes the
-   container. T3's output is written to `~/.local/share/t3-pod/<key>/t3.log`.
+   in the devcontainer with the same environment. Exiting stops the container,
+   or removes it with `--strict`. T3's output is written to
+   `~/.local/share/t3-pod/<key>/t3.log`.
 
-`window`, `stop`, `https`, `tcp` and `gh-auth` work as they do with the
-dedicated image. `t3-pod verify` supports only the dedicated image.
+`window`, `stop`, `reset`, `https`, `tcp` and `gh-auth` work as they do
+with the dedicated image. `t3-pod verify` supports only the dedicated image.
 
 ## What is honoured, replaced or dropped
 
@@ -83,12 +85,14 @@ These settings work as in VS Code, through the devcontainer CLI:
 
 These are replaced:
 
-- **`runArgs`** are merged with the dedicated image's hardening:
+- **`runArgs`** are merged with the [profile](#profiles)'s hardening, the
+  same as the dedicated image's:
   - no network: HTTPS goes through the host broker via `HTTPS_PROXY`;
-  - all capabilities dropped, with `no-new-privileges` and private IPC;
-  - a read-only root filesystem with a tmpfs home (`/home/ubuntu`) that keeps
-    the image's dotfiles;
-  - user `ubuntu` as uid and gid 1000, mapped to your account.
+  - `no-new-privileges`, private IPC and PID namespaces;
+  - by default, root with six capabilities and a writable system; with
+    `--strict`, user `ubuntu` (uid 1000) with no capabilities, a read-only
+    root filesystem and a tmpfs home (`/home/ubuntu`) that keeps the image's
+    dotfiles.
 
   The project's own `runArgs` are handled by rule, in either the
   `--flag=value` or the `--flag value` form:
@@ -107,15 +111,15 @@ These are replaced:
   Without host networking, X11 `DISPLAY` and EPICS Channel Access do not work
   yet. They are tracked in
   [t3-pod#33](https://github.com/DiamondLightSource/t3-pod/issues/33).
-- **User:** `containerUser` and `remoteUser` are `ubuntu`, and
-  `updateRemoteUserUID` is off.
+- **User:** `containerUser` and `remoteUser` are `root` (`ubuntu` with
+  `--strict`), and `updateRemoteUserUID` is off.
 - **Shell setup:** python-copier-template images wire their prompt,
-  completion, inputrc and history for root only. Before the first command,
-  t3-pod copies the image's `/root/terminal-config` into
-  `/home/ubuntu/terminal-config` and adds the same two lines root's `.bashrc`
-  and `.zshrc` have: run `ensure-user-terminal-config.sh`, then source
-  `$USER_TERMINAL_CONFIG/bashrc` (or `zshrc`). T3 terminals and the launch
-  shell both load it. Images without
+  completion, inputrc and history for root, so they work as they are by
+  default. With `--strict`, before the first command t3-pod copies the
+  image's `/root/terminal-config` into `/home/ubuntu/terminal-config` and adds
+  the same two lines root's `.bashrc` and `.zshrc` have: run
+  `ensure-user-terminal-config.sh`, then source `$USER_TERMINAL_CONFIG/bashrc`
+  (or `zshrc`). Images without
   `/root/terminal-config/ensure-user-terminal-config.sh` are left unchanged.
 - **Terminal config:** python-copier-template projects mount your whole
   `~/.config/terminal-config` at `/user-terminal-config`. t3-pod replaces that
@@ -126,8 +130,9 @@ These are replaced:
     `.zsh_eternal_history`, kept in `t3-pod-history/<key>` in your
     terminal-config folder) instead of the shared one;
   - t3-pod's provider profile mounts, as in the dedicated image: `.codex`,
-    `.claude` and `.claude.json` in the home, and the profile's `.env`
-    read-only at `/user-terminal-config/.env`.
+    `.claude` and `.claude.json` in the home (`/root`, or `/home/ubuntu` with
+    `--strict`), and the profile's `.env` read-only at
+    `/user-terminal-config/.env`.
 
   Nothing else from that folder is visible. `--isolated` mounts no provider
   files, and `--config-profile` uses the named profile. The summary says when
@@ -140,7 +145,10 @@ These are replaced:
   pre-commit environments or virtual environments that those containers run
   later. The cost is a fresh download on the first launch.
 - **T3 threads** live in the volume `t3-pod-<key>-devcontainer-threads`, kept
-  separate from the dedicated image's volume because the workspace paths differ.
+  separate from the dedicated image's volume.
+- **Git identity:** only your global `user.name` and `user.email` are passed
+  in, as `GIT_AUTHOR_*` and `GIT_COMMITTER_*`. Your Git configuration, with
+  its credential helpers and aliases, is never mounted.
 
 These are refused:
 
@@ -175,19 +183,52 @@ installed next to the project. Install it with `uv tool install`.
       UNIX-CONNECT:/egress/tcp-192.0.2.1-5000
   ```
 
-## Experimental root mode
+## Profiles
 
-`--devcontainer-root` launches the devcontainer as root in the default
-rootless mapping, where root is your own account, as rootless devcontainers
-run in VS Code. The image's shell setup in `/root` works without the bridge,
-and `IS_SANDBOX=1` is set so Claude Code allows full-access threads as root.
-Everything else is the same.
+Both the dedicated image and devcontainers use one of two profiles.
 
-It is experimental because Codex's command sandbox fails there: every
-sandboxed Codex command stops with
-`bwrap: setting up uid map: Operation not permitted`. Codex's sandbox is
-what lets Claude Auto threads work with Codex threads in T3, so use the
-default mode for that.
+| | Default | `--strict` |
+| --- | --- | --- |
+| User | root, which is your account | uid 1000, mapped to your account |
+| Capabilities | `CHOWN DAC_OVERRIDE FOWNER SETUID SETGID SETFCAP` | none |
+| Root filesystem | writable | read-only |
+| `apt install` | yes | no |
+| Container at exit | stopped and kept | removed |
 
-See [](../explanations/security-model.md) for the risks and known
-limitations of this mode.
+`SETFCAP` lets Codex's command sandbox (bubblewrap) work as root on RHEL 8.
+The other five are what `apt-get install` needs. `IS_SANDBOX=1` is set so
+Claude Code allows full-access threads as root.
+
+**Kept container.** The next launch in the same project folder starts the
+same container again, after the same inspection as a new one, so installed
+packages, the virtual environment and other changes to the system are
+still there and only `postStartCommand` runs. t3-pod recreates it, and says
+why, when any of these change:
+
+- the t3-pod version or workspace image;
+- the devcontainer's approved input files;
+- the profile, the image choice (dedicated or devcontainer), or the mounts:
+  `--mount`, `--mount-rw`, `--isolated`, `--config-profile`, `--env-file`,
+  `--no-env-file` and `--writable-parent`;
+- your Git `user.name` or `user.email`.
+
+`t3-pod reset` removes the kept container. The T3 threads volume, the cache
+volumes and provider profiles stay. A `--strict` launch also removes a kept
+container, and its own container is removed at exit.
+
+**apt.** At each start t3-pod points apt at the HTTPS broker: it changes
+`http://` to `https://` for `archive.ubuntu.com`, `security.ubuntu.com` and
+`ppa.launchpadcontent.net` in `/etc/apt/sources.list` and
+`/etc/apt/sources.list.d/`, and sets `Acquire::https::Proxy`. Then, as root
+in a T3 terminal or `t3-pod shell`:
+
+```bash
+apt-get update
+apt-get install -y graphviz
+```
+
+Packages stay until the container is recreated or reset. With `--allow`,
+include those archive hosts. Repositories that serve only plain HTTP do not
+work: the broker forwards HTTPS only.
+
+See [](../explanations/security-model.md) for what each profile gives up.

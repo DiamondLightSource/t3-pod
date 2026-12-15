@@ -38,14 +38,17 @@ their SHA-256 hashes. With a released launcher, `t3-pod pull` can fetch the
 matching published image instead. The launcher asks before mounting the project.
 The first window uses T3's one-time pairing URL. Its fragment can appear
 in the browser process arguments. You can close the window without
-stopping the server. Exit the original shell to stop and remove the
-container. Run these commands in another terminal with the same project
-path.
+stopping the server. Exit the original shell to stop the container. The
+next launch in the same project starts it again, with anything installed
+in it; `t3-pod reset` discards it, and `--strict` uses a read-only container
+that is removed at exit. Run these commands in another terminal with the
+same project path.
 
 ```bash
 t3-pod verify --project "$project"
 t3-pod window --project "$project"
 t3-pod stop --project "$project"
+t3-pod reset --project "$project"
 ```
 
 The project defaults to the current directory. Use `shell` to skip the
