@@ -1,0 +1,989 @@
+import hashlib
+import io
+import json
+import subprocess
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+from unittest.mock import MagicMock, call, patch
+
+import pytest
+
+from t3_pod import cli, devcontainer, engine, hardening, runtime
+from t3_pod.runtime import Workspace
+
+NAME = "t3-pod-0123"
+HOME = devcontainer.HOME
+
+
+def expected(root: bool = False) -> dict[str, Any]:
+    return {
+        "name": NAME,
+        "home": "/root" if root else HOME,
+        "user": "root" if root else "ubuntu",
+        "strict": not root,
+        "mounts": [
+            ["/t3pod", "image", "imageid", False],
+            ["/egress", "bind", "/bridge", False],
+            ["/workspaces", "bind", "/work", True],
+            ["/cache", "volume", "t3-pod-0123-cache-shared", True],
+        ],
+    }
+
+
+def inspection(root: bool = False) -> dict[str, Any]:
+    maps = {
+        "UidMap": ["0:1:1000", "1000:0:1", "1001:1001:64536"],
+        "GidMap": ["0:1:1000", "1000:0:1", "1001:1001:64536"],
+    }
+    # As Podman 4.9 reports --cap-drop=all --cap-add=<CAPS>: the six are
+    # Podman defaults, so CapAdd stays empty.
+    caps = sorted("CAP_" + c for c in hardening.CAPS) if root else None
+    return {
+        "Id": "c" * 64,
+        "Name": NAME,
+        "Config": {
+            "User": "root" if root else "1000:1000",
+            "Labels": {engine.LABEL: NAME, "devcontainer.metadata": "[]"},
+        },
+        "EffectiveCaps": caps,
+        "BoundingCaps": caps,
+        "HostConfig": {
+            "NetworkMode": "none",
+            "ReadonlyRootfs": not root,
+            "PidMode": "private",
+            "IpcMode": "private",
+            "Privileged": False,
+            "Devices": [],
+            "CapAdd": [],
+            "SecurityOpt": ["no-new-privileges", "label=disable,label=disable"],
+            "UsernsMode": "" if root else "private",
+            "IDMappings": None if root else maps,
+            "Tmpfs": {} if root else {HOME: "rw", "/var/devcontainer": "rw"},
+        },
+        "Mounts": [
+            {
+                "Destination": "/t3pod",
+                "Type": "image",
+                "Source": "imageid",
+                "RW": False,
+            },
+            {
+                "Destination": "/egress",
+                "Type": "bind",
+                "Source": "/bridge",
+                "RW": False,
+            },
+            {
+                "Destination": "/workspaces",
+                "Type": "bind",
+                "Source": "/work",
+                "RW": True,
+            },
+            {
+                "Destination": "/cache",
+                "Type": "volume",
+                "Name": "t3-pod-0123-cache-shared",
+                "RW": True,
+            },
+        ],
+    }
+
+
+def test_check_accepts_hardened_container():
+    engine.check(inspection(), expected())
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("NetworkMode", "host"),
+        ("Privileged", True),
+        ("SecurityOpt", ["label=disable"]),
+        ("SecurityOpt", ["no-new-privileges", "seccomp=unconfined"]),
+        ("CapAdd", ["CAP_NET_RAW"]),
+        ("Devices", [{"PathOnHost": "/dev/net/tun"}]),
+        ("ReadonlyRootfs", False),
+        ("IpcMode", "host"),
+        ("IDMappings", {"UidMap": ["0:1000:1"], "GidMap": ["0:1000:1"]}),
+        ("IDMappings", None),
+        ("Tmpfs", {HOME: "rw"}),
+    ],
+)
+def test_check_rejects_weakened_host_config(key: str, value: object):
+    info = inspection()
+    info["HostConfig"][key] = value
+    with pytest.raises(ValueError, match="Unsafe"):
+        engine.check(info, expected())
+
+
+def test_check_root_mode():
+    engine.check(inspection(root=True), expected(root=True))
+    with pytest.raises(ValueError, match="Unsafe"):
+        engine.check(inspection(), expected(root=True))
+    with pytest.raises(ValueError, match="Unsafe"):
+        engine.check(inspection(root=True), expected())
+    info = inspection(root=True)
+    info["HostConfig"]["UsernsMode"] = "host"
+    with pytest.raises(ValueError, match="Unsafe"):
+        engine.check(info, expected(root=True))
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("CapAdd", ["CAP_NET_RAW"]),
+        ("CapAdd", ["CAP_SYS_ADMIN"]),
+        ("EffectiveCaps", ["CAP_CHOWN"]),
+        ("EffectiveCaps", [*inspection(True)["EffectiveCaps"], "CAP_KILL"]),
+        ("BoundingCaps", [*inspection(True)["BoundingCaps"], "CAP_SYS_ADMIN"]),
+        ("ReadonlyRootfs", True),
+        ("Tmpfs", {"/root": "rw"}),
+        ("NetworkMode", "host"),
+        ("SecurityOpt", ["label=disable"]),
+        ("IDMappings", {"UidMap": ["0:1:1000"], "GidMap": ["0:1:1000"]}),
+    ],
+)
+def test_check_root_mode_is_exact(key: str, value: object):
+    info = inspection(root=True)
+    target = info if key.endswith("Caps") else info["HostConfig"]
+    target[key] = value
+    with pytest.raises(ValueError, match="Unsafe"):
+        engine.check(info, expected(root=True))
+    info = inspection(root=True)
+    info["HostConfig"]["CapAdd"] = ["CAP_SETFCAP"]
+    engine.check(info, expected(root=True))
+
+
+def test_check_rejects_other_users_and_foreign_containers():
+    for change in ("user", "name", "label"):
+        info = inspection()
+        if change == "user":
+            info["Config"]["User"] = "0"
+        elif change == "name":
+            info["Name"] = "other"
+        else:
+            del info["Config"]["Labels"][engine.LABEL]
+        with pytest.raises(ValueError, match="Unsafe"):
+            engine.check(info, expected())
+
+
+def test_check_rejects_unexpected_mounts():
+    info = inspection()
+    info["Mounts"].append(
+        {"Destination": "/host", "Type": "bind", "Source": "/", "RW": True}
+    )
+    with pytest.raises(ValueError, match="/host"):
+        engine.check(info, expected())
+    info = inspection()
+    info["Mounts"][1]["RW"] = True
+    with pytest.raises(ValueError, match="mounts"):
+        engine.check(info, expected())
+
+
+def test_check_ignores_own_image_overlay_after_first_start():
+    info = inspection(root=True)
+    overlay = {"Destination": "/t3pod", "Type": "bind", "RW": True}
+    storage = f"/s/overlay-containers/{info['Id']}/userdata/overlay/1/merge"
+    info["Mounts"].append(overlay | {"Source": storage})
+    engine.check(info, expected(root=True))
+    info["Mounts"][-1] = overlay | {
+        "Source": "/s/overlay-containers/x/userdata/overlay/1"
+    }
+    with pytest.raises(ValueError, match="mounts"):
+        engine.check(info, expected(root=True))
+
+
+@pytest.fixture
+def folder(tmp_path: Path) -> Path:
+    (tmp_path / "expected.json").write_text(json.dumps(expected()))
+    return tmp_path
+
+
+def test_run_is_created_validated_then_started(folder: Path):
+    cid = "c" * 64
+    with patch.object(
+        engine, "podman", side_effect=[cid, json.dumps([inspection()])]
+    ) as run:
+        args = engine.guarded(folder, [*engine.RUN, "--name", NAME, "image", "cmd"])
+    assert run.call_args_list == [
+        call("create", "--name", NAME, "image", "cmd"),
+        call("container", "inspect", cid),
+    ]
+    assert args == ["start", "--attach", "--sig-proxy=false", cid]
+    assert (folder / "checked").read_text() == cid
+
+
+def test_invalid_container_is_never_started(folder: Path):
+    info = inspection()
+    info["HostConfig"]["NetworkMode"] = "host"
+    with (
+        patch.object(engine, "podman", side_effect=["c" * 64, json.dumps([info])]),
+        pytest.raises(ValueError),
+    ):
+        engine.guarded(folder, [*engine.RUN, "image"])
+    assert not (folder / "checked").exists()
+
+
+def test_restart_path_is_validated(folder: Path):
+    info = inspection()
+    info["HostConfig"]["Privileged"] = True
+    with (
+        patch.object(engine, "podman", return_value=json.dumps([info])),
+        pytest.raises(ValueError),
+    ):
+        engine.guarded(folder, ["start", "abc"])
+
+
+def test_first_exec_starts_relays_once(folder: Path):
+    cid = "c" * 64
+    with pytest.raises(ValueError, match="unvalidated"):
+        engine.guarded(folder, ["exec", "-i", cid, "/bin/sh"])
+    (folder / "checked").write_text(cid)
+    with pytest.raises(ValueError, match="unvalidated"):
+        engine.guarded(folder, ["exec", "-i", "d" * 64, "/bin/sh"])
+    with (
+        patch.object(engine, "podman", return_value="") as run,
+        patch.object(engine, "bridge") as bridge,
+    ):
+        args = ["exec", "-i", "-u", "ubuntu", cid, "/bin/sh"]
+        assert engine.guarded(folder, args) == args
+        assert engine.guarded(folder, args) == args
+    bridge.assert_called_once_with(cid, HOME)
+    proxy, github, markers = run.call_args_list
+    assert proxy.args[:4] == ("exec", "-d", cid, *engine.LOADER[:1])
+    assert proxy.args[-1] == "UNIX-CONNECT:/egress/proxy"
+    assert github.args[-1] == "UNIX-CONNECT:/egress/github"
+    assert markers == call("exec", cid, "touch", *engine.MARKERS)
+
+
+def test_first_exec_sets_up_apt_as_root(folder: Path):
+    cid = "c" * 64
+    (folder / "expected.json").write_text(json.dumps(expected(root=True)))
+    (folder / "checked").write_text(cid)
+    with (
+        patch.object(engine, "podman", return_value="") as run,
+        patch.object(engine, "bridge") as bridge,
+        patch.object(hardening, "apt") as apt,
+    ):
+        engine.guarded(folder, ["exec", "-i", "-u", "root", cid, "/bin/sh"])
+    apt.assert_called_once_with(cid)
+    bridge.assert_not_called()
+    assert len(run.call_args_list) == 2
+
+
+@pytest.mark.parametrize(
+    "args", [["rm", "-f", "x"], ["cp", "a", "b"], ["run", "image"], ["system", "reset"]]
+)
+def test_unexpected_calls_refused(folder: Path, args: list[str]):
+    with pytest.raises(ValueError, match="Unexpected"):
+        engine.guarded(folder, args)
+
+
+def test_wrapper_script_is_executable_outside_tmp(tmp_path: Path):
+    path = engine.script(tmp_path)
+    assert path.parent == tmp_path and path.stat().st_mode & 0o700 == 0o700
+    text = path.read_text()
+    assert text.startswith("#!/bin/sh\nexec ") and str(tmp_path) in text
+    root = str(Path(engine.__file__).resolve().parent.parent)
+    assert root in text and "/tmp/" not in text.replace(str(tmp_path), "")
+
+
+def test_wrapper_refusal_is_recorded(folder: Path, capsys: pytest.CaptureFixture[str]):
+    with pytest.raises(SystemExit):
+        engine.main([str(folder), "rm", "x"])
+    assert "Unexpected" in (folder / "refusal").read_text()
+    assert "t3-pod: Unexpected" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("value", "result"),
+    [
+        (
+            "source=/a/b/..,target=/workspaces,type=bind",
+            (Path("/a"), "/workspaces", True),
+        ),
+        (
+            {"source": "/x", "target": "/y", "type": "bind", "readonly": True},
+            (Path("/x"), "/y", False),
+        ),
+        ("type=bind,src=/x,dst=/y,ro", (Path("/x"), "/y", False)),
+        (
+            {"source": "cache", "target": "/cache", "type": "volume"},
+            (Path("cache"), "/cache", True),
+        ),
+    ],
+)
+def test_parse_mount(value: object, result: runtime.Mount):
+    assert devcontainer.parse_mount(value) == result
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "type=tmpfs,target=/x",
+        "type=bind,source=relative,target=/x",
+        "type=volume,source=/abs,target=/x",
+        "type=bind,source=/x,target=/y,bind-propagation=shared",
+        "type=bind,source=/x,target=relative",
+        42,
+    ],
+)
+def test_parse_mount_rejects(value: object):
+    with pytest.raises(ValueError):
+        devcontainer.parse_mount(value)
+
+
+@pytest.fixture
+def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setattr(runtime, "STATE", tmp_path / "state")
+    monkeypatch.setattr(devcontainer, "STATE", tmp_path / "state")
+    storage = [tmp_path / "storage"]
+    monkeypatch.setattr(devcontainer, "container_storage", lambda: storage)
+    folder = tmp_path / "work" / "ibek"
+    (folder / ".devcontainer").mkdir(parents=True)
+    (folder / ".devcontainer/devcontainer.json").write_text("{}")
+    (folder / "Dockerfile").write_text("FROM base AS developer\n")
+    return folder
+
+
+def configuration(project: Path) -> dict[str, Any]:
+    return {
+        "configuration": {
+            "build": {"dockerfile": "../Dockerfile", "target": "developer"},
+            "initializeCommand": "mkdir -p /home/user/.config/terminal-config",
+            "runArgs": ["--net=host", "--device=/dev/net/tun"],
+            "mounts": [
+                {
+                    "source": str(project.parent / "config"),
+                    "target": "/user-terminal-config",
+                    "type": "bind",
+                },
+                {"source": "shared", "target": "/cache", "type": "volume"},
+            ],
+            "postCreateCommand": "uv sync",
+            "configFilePath": {"path": "x"},
+        },
+        "workspace": {
+            "workspaceFolder": "/workspaces/ibek",
+            "workspaceMount": f"source={project}/..,target=/workspaces,type=bind",
+        },
+    }
+
+
+def make_plan(
+    project: Path,
+    data: dict[str, Any] | None = None,
+    writable_parent: bool = False,
+    strict: bool = False,
+):
+    workspace = Workspace(project)
+    workspace.git = {"GIT_AUTHOR_NAME": "Ada"}
+    output = json.dumps(data or configuration(project))
+    result = subprocess.CompletedProcess([], 0, output, "")
+    with (
+        patch.object(devcontainer, "cli", return_value=["node", "cli.js"]),
+        patch.object(subprocess, "run", return_value=result) as run,
+    ):
+        workspace.strict = strict
+        plan = devcontainer.plan(workspace, writable_parent)
+    args = run.call_args.args[0]
+    assert args[:3] == ["node", "cli.js", "read-configuration"]
+    assert f"{engine.LABEL}={workspace.name}" in args
+    return workspace, plan
+
+
+def test_plan_renames_volumes_and_drops_run_args(project: Path):
+    workspace, plan = make_plan(project)
+    assert plan.workspace == (project.parent, "/workspaces", False)
+    assert plan.dropped == ["--net=host"]
+    renamed = f"{workspace.name}-cache-shared"
+    assert plan.volumes == [("shared", renamed, "/cache")]
+    assert (plan.folder / "podman").stat().st_mode & 0o100
+    override = plan.override(["--network=none"])
+    assert override["runArgs"] == ["--network=none"]
+    assert override["remoteUser"] == override["containerUser"] == "root"
+    assert override["updateRemoteUserUID"] is False
+    assert "configFilePath" not in override
+    assert override["mounts"] == [
+        f"type=bind,source={project},target=/workspaces/ibek,bind-nonrecursive",
+        f"type=bind,source={project.parent / 'config'},target=/user-terminal-config"
+        ",bind-nonrecursive",
+        f"type=volume,source={renamed},target=/cache",
+    ]
+    assert override["workspaceMount"] == (
+        f"type=bind,source={project.parent},target=/workspaces,bind-nonrecursive"
+        ",readonly"
+    )
+
+
+def test_writable_parent_flag(project: Path, capsys: pytest.CaptureFixture[str]):
+    _, plan = make_plan(project, writable_parent=True)
+    assert plan.workspace == (project.parent, "/workspaces", True)
+    assert all(source != project for source, _, _ in plan.binds)
+    assert plan.override([])["workspaceMount"] == (
+        f"type=bind,source={project.parent},target=/workspaces,bind-nonrecursive"
+    )
+    plan.summary()
+    with patch("builtins.input", return_value="y"):
+        plan.approve(False)
+    out = capsys.readouterr().out
+    assert "every sibling folder is writable" in out and ".git/hooks" in out
+    plan.approve(True)
+    assert ".git/hooks" in capsys.readouterr().out
+
+
+def test_summary_lists_parent_mount_and_dropped_args(
+    project: Path, capsys: pytest.CaptureFixture[str]
+):
+    _, plan = make_plan(project)
+    plan.summary()
+    out = capsys.readouterr().out
+    assert f"Read-only parent workspace {str(project.parent)!r}" in out
+    assert ".git/hooks" not in out
+    assert "Dropped runArgs: --net=host" in out
+    assert "EPICS Channel Access" in out and "#33" in out
+    assert "postCreateCommand" in out
+    plan.workspace = (project.parent.parent / "other", "/workspaces", True)
+    plan.summary()
+    out = capsys.readouterr().out
+    assert "Writable workspace mount" in out and "--writable-parent" not in out
+
+
+def test_writable_parent_must_exclude_launcher(project: Path):
+    data = configuration(project)
+    data["workspace"]["workspaceMount"] = (
+        f"source={project.parent},target=/workspaces,type=bind"
+    )
+    with patch.object(devcontainer, "protected", return_value=[project.parent / "t3"]):
+        make_plan(project, data)
+        with pytest.raises(ValueError, match="contains the t3-pod"):
+            make_plan(project, data, writable_parent=True)
+
+
+@pytest.mark.parametrize(
+    "setting",
+    [{"privileged": True}, {"capAdd": ["SYS_ADMIN"]}, {"dockerComposeFile": "x"}],
+)
+def test_unsupported_settings(project: Path, setting: dict[str, Any]):
+    data = configuration(project)
+    data["configuration"].update(setting)
+    with pytest.raises(ValueError, match="unsupported"):
+        make_plan(project, data)
+
+
+def test_approval_is_remembered_until_inputs_change(
+    project: Path, capsys: pytest.CaptureFixture[str]
+):
+    (project / ".devcontainer/devcontainer.json").write_text(
+        '{"remoteEnv": {"DISPLAY": "${localEnv:DISPLAY}"}}'
+    )
+    data = configuration(project)
+    data["configuration"]["build"]["options"] = ["--network=host"]
+    _, plan = make_plan(project, data)
+    with patch("builtins.input", return_value="n") as ask:
+        with pytest.raises(ValueError, match="not approved"):
+            plan.approve(False)
+        out = capsys.readouterr().out
+        assert "ON THIS HOST" in out and "initializeCommand" in out
+        assert "Podman build options" in out and "copies: DISPLAY" in out
+        assert str(project / "Dockerfile") in out
+        ask.return_value = "y"
+        plan.approve(False)
+        plan.approve(False)
+        assert ask.call_count == 2
+        (project / "Dockerfile").write_text("FROM other\n")
+        plan.approve(False)
+        assert ask.call_count == 3
+        assert "Changed devcontainer" in capsys.readouterr().out
+        (project / ".devcontainer/devcontainer-lock.json").write_text("{}")
+        with pytest.raises(ValueError):
+            ask.return_value = ""
+            plan.approve(False)
+
+
+def test_yes_refuses_a_first_launch(project: Path):
+    _, plan = make_plan(project)
+    with pytest.raises(ValueError, match="approved interactively once"):
+        plan.approve(True)
+    with patch("builtins.input", return_value="y") as ask:
+        plan.approve(False)
+        plan.approve(True)
+    ask.assert_called_once()
+
+
+def test_cli_archive_is_verified(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(devcontainer, "CACHE", tmp_path)
+    response = MagicMock()
+    response.__enter__.return_value.read.return_value = b"tampered"
+    with (
+        patch("urllib.request.urlopen", return_value=response),
+        pytest.raises(ValueError, match="checksum"),
+    ):
+        devcontainer.archive()
+    assert not list(tmp_path.iterdir())
+    monkeypatch.setattr(devcontainer, "SHA256", hashlib.sha256(b"good").hexdigest())
+    response.__enter__.return_value.read.return_value = b"good"
+    with patch("urllib.request.urlopen", return_value=response) as fetch:
+        assert devcontainer.archive() == b"good"
+        assert devcontainer.archive() == b"good"
+    fetch.assert_called_once()
+
+
+def test_cli_extracts_bundle(tmp_path: Path):
+    import tarfile
+
+    data = io.BytesIO()
+    with tarfile.open(fileobj=data, mode="w:gz") as tar:
+        info = tarfile.TarInfo("package/dist/spec-node/devContainersSpecCLI.js")
+        info.size = 2
+        tar.addfile(info, io.BytesIO(b"js"))
+    with patch.object(devcontainer, "archive", return_value=data.getvalue()):
+        node, bundle = devcontainer.cli(tmp_path)
+    assert Path(node).name == "node" and Path(bundle).read_text() == "js"
+
+
+def options(**values: Any) -> Any:
+    defaults = {"dedicated": False, "devcontainer": False, "yes": False}
+    defaults["strict"] = False
+    return type("Options", (), {**defaults, **values})()
+
+
+def test_offer_devcontainer(project: Path):
+    with patch("builtins.input", return_value="") as ask:
+        assert cli.choose_devcontainer(project, options())
+    prompt = ask.call_args.args[0]
+    assert prompt.startswith("\n\n") and prompt.endswith("[Y/n] ")
+    with patch("builtins.input", return_value="n"):
+        assert not cli.choose_devcontainer(project, options())
+    with patch("builtins.input") as ask:
+        assert cli.choose_devcontainer(project, options(devcontainer=True))
+        assert cli.choose_devcontainer(project, options(yes=True))
+        assert not cli.choose_devcontainer(project, options(dedicated=True, yes=True))
+        assert not cli.choose_devcontainer(project.parent, options())
+    ask.assert_not_called()
+    with pytest.raises(ValueError, match="Missing"):
+        cli.choose_devcontainer(project.parent, options(devcontainer=True))
+
+
+def test_devcontainer_flags_apply_at_launch_only():
+    for args in (
+        ["build", "--devcontainer"],
+        ["build", "--writable-parent"],
+        ["--dedicated", "--writable-parent"],
+        ["build", "--strict"],
+        ["reset", "--strict"],
+    ):
+        with pytest.raises(SystemExit):
+            cli.main(args)
+    with pytest.raises(SystemExit):
+        cli.main(["--devcontainer", "--dedicated"])
+
+
+def test_exec_replays_environment_with_tools_on_path(project: Path):
+    _, plan = make_plan(project)
+    command = plan.exec("bash")
+    assert command[:3] == ["node", "cli.js", "exec"]
+    assert command[command.index("--id-label") + 1] == plan.label
+    assert command[-1] == "bash"
+    assert devcontainer.PATH in command[-3]
+
+
+def test_pairing_reads_devcontainer_log(tmp_path: Path):
+    from t3_pod.pairing import browser_url
+
+    log = tmp_path / "t3.log"
+    log.write_bytes(b"pairingUrl: http://127.0.0.1:3773/pair#token=abc_1\n")
+    endpoint = MagicMock(cid="c" * 64)
+    endpoint.changed.return_value = False
+    with patch.object(subprocess, "check_output") as logs:
+        url = browser_url(endpoint, tmp_path, log)
+    logs.assert_not_called()
+    assert url == "http://127.0.0.1:3773/pair#token=abc_1"
+
+
+def test_plan_refuses_while_session_runs(project: Path):
+    import fcntl
+
+    workspace = Workspace(project)
+    with (workspace.state / "lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        with pytest.raises(ValueError, match="Session running"):
+            devcontainer.plan(workspace)
+
+
+def test_terminal_config_mount_is_replaced(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+):
+    login = project.parent.parent / "config"
+    login.mkdir()
+    for name in ("bashrc", "inputrc", "forge_auth"):
+        (login / name).write_text("x")
+    monkeypatch.setattr(devcontainer, "profile_path", MagicMock(return_value=login))
+    data = configuration(project)
+    data["configuration"]["mounts"][0]["source"] = str(login)
+    _, plan = make_plan(project, data)
+    assert plan.replaced == "/user-terminal-config"
+    assert all(target != "/user-terminal-config" for _, target, _ in plan.binds)
+    binds = plan.terminal_binds()
+    history = login / "t3-pod-history" / plan.state.name
+    assert binds == [
+        (login / "bashrc", "/user-terminal-config/bashrc", False),
+        (login / "inputrc", "/user-terminal-config/inputrc", False),
+        (
+            history / ".bash_eternal_history",
+            "/user-terminal-config/.bash_eternal_history",
+            True,
+        ),
+        (
+            history / ".zsh_eternal_history",
+            "/user-terminal-config/.zsh_eternal_history",
+            True,
+        ),
+    ]
+    assert (history / ".bash_eternal_history").is_file()
+    assert login.resolve() in devcontainer.protected()
+    (login / "zshrc").symlink_to(login / "forge_auth")
+    with pytest.raises(ValueError, match="symlink"):
+        plan.terminal_binds()
+    plan.replaced = None
+    assert plan.terminal_binds() == []
+
+
+def test_fingerprint_ignores_resolved_host_values(project: Path):
+    _, plan = make_plan(project)
+    before = plan.fingerprint()
+    plan.config["remoteEnv"] = {"DISPLAY": ":99"}
+    assert plan.fingerprint() == before
+    (project / ".devcontainer/devcontainer.json").write_text('{"x": 1}')
+    assert plan.fingerprint() != before
+
+
+def test_yes_refuses_changed_inputs(project: Path):
+    _, plan = make_plan(project)
+    with patch("builtins.input", return_value="y"):
+        plan.approve(False)
+    record = plan.state / "devcontainer-approval"
+    approved = record.read_text()
+    (project / "Dockerfile").write_text("FROM other\n")
+    with pytest.raises(ValueError, match="without --yes"):
+        plan.approve(True)
+    assert record.read_text() == approved
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [
+        ["--privileged"],
+        ["--cap-add", "ALL"],
+        ["--security-opt", "label=type:spc_t"],
+        ["--device", "/dev/fuse"],
+        ["--user", "ubuntu"],
+        ["-u", "root"],
+        ["-u", "0"],
+    ],
+)
+def test_exec_flags_refused(folder: Path, flags: list[str]):
+    cid = "c" * 64
+    (folder / "checked").write_text(cid)
+    (folder / "relays").touch()
+    with pytest.raises(ValueError):
+        engine.guarded(folder, ["exec", "-i", *flags, cid, "/bin/sh"])
+
+
+def test_exec_flags_from_cli_allowed(folder: Path):
+    cid = "c" * 64
+    (folder / "checked").write_text(cid)
+    (folder / "relays").touch()
+    args = ["exec", "-i", "-t", "-u", "ubuntu", "-e", "A=b c", "-w", "/w", cid, "sh"]
+    assert engine.guarded(folder, args) == args
+
+
+def test_extra_mount_inside_parent_refused_before_approval(
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+):
+    sibling = project.parent / "sibling"
+    sibling.mkdir()
+    workspace, plan = make_plan(project)
+    monkeypatch.setattr(cli, "Workspace", MagicMock(return_value=workspace))
+    monkeypatch.setattr(devcontainer, "plan", MagicMock(return_value=plan))
+    store = {k: str(project.parent.parent / k) for k in ("graphRoot", "runRoot")}
+    store["volumePath"] = str(project.parent.parent / "volumes")
+    monkeypatch.setattr(runtime, "podman", MagicMock(return_value=json.dumps(store)))
+    with (
+        patch.object(cli, "podman", return_value="true"),
+        patch.object(plan, "approve") as approve,
+    ):
+        status = cli.main(
+            ["shell", "--devcontainer", "--isolated", "--mount", str(sibling)]
+        )
+    assert status == 1
+    approve.assert_not_called()
+    assert "overlapping mount" in capsys.readouterr().err
+
+
+def outcome(cid: str) -> str:
+    return "log line\n" + json.dumps({"outcome": "success", "containerId": cid})
+
+
+def test_up_requires_the_validated_container(project: Path):
+    _, plan = make_plan(project)
+    cid = "c" * 64
+    (plan.folder / "checked").write_text(cid)
+    ok = subprocess.CompletedProcess([], 0, outcome(cid))
+    with patch.object(subprocess, "run", return_value=ok) as run:
+        assert plan.up() == cid
+    assert run.call_args.kwargs["stdout"] == subprocess.PIPE
+    assert "stderr" not in run.call_args.kwargs
+    other = subprocess.CompletedProcess([], 0, outcome("d" * 64))
+    with (
+        patch.object(subprocess, "run", return_value=other),
+        pytest.raises(ValueError, match="failed"),
+    ):
+        plan.up()
+    (plan.folder / "refusal").write_text("Unsafe devcontainer configuration")
+    with (
+        patch.object(subprocess, "run", return_value=ok),
+        pytest.raises(ValueError, match="Unsafe"),
+    ):
+        plan.up()
+
+
+def note(events: list[str]) -> Callable[..., None]:
+    def append(*_: object) -> None:
+        events.append("rm")
+
+    return append
+
+
+@pytest.mark.parametrize("error", [ValueError("boom"), KeyboardInterrupt()])
+def test_container_removed_on_failure(project: Path, error: BaseException):
+    workspace, plan = make_plan(project)
+    (project.parent / "bridge").mkdir()
+    removed: list[str] = []
+    with (
+        patch.object(devcontainer, "workspace_image", return_value="imageid"),
+        patch.object(workspace, "reuse", side_effect=note(removed)),
+        patch.object(workspace, "finish", side_effect=note(removed)),
+        patch.object(plan, "up", side_effect=error),
+        pytest.raises(type(error)),
+    ):
+        with plan.container(workspace, project.parent / "bridge", None, None, ()):
+            pass
+    assert removed == ["rm", "rm"]
+    assert not workspace.record.exists()
+
+
+def test_container_lifecycle(project: Path):
+    workspace, plan = make_plan(project, strict=True)
+    bridge = project.parent / "bridge"
+    bridge.mkdir()
+    cid = "c" * 64
+    events: list[str] = []
+    t3 = MagicMock(pid=12345)
+    with (
+        patch.object(devcontainer, "workspace_image", return_value="imageid"),
+        patch.object(workspace, "reuse", side_effect=note(events)),
+        patch.object(workspace, "finish", side_effect=note(events)),
+        patch.object(plan, "up", side_effect=lambda: events.append("up") or cid),
+        patch.object(subprocess, "Popen", return_value=t3) as popen,
+        patch.object(
+            subprocess, "run", return_value=subprocess.CompletedProcess([], 0)
+        ),
+        patch.object(devcontainer.os, "killpg") as kill,
+    ):
+        with plan.container(workspace, bridge, None, None, ()) as running:
+            assert running == cid
+            assert workspace.record.read_text() == cid
+            events.append("session")
+    assert events == ["rm", "up", "session", "rm"]
+    kill.assert_called_once()
+    start = popen.call_args.args[0][-1]
+    assert "gh-auth" in start and "verify-sandbox" not in start
+    override = json.loads((plan.folder / "override.json").read_text())
+    assert set(hardening.run_args(True)) <= set(override["runArgs"])
+    run = override["runArgs"]
+    assert "--userns=keep-id:uid=1000,gid=1000" in run and "--user=1000:1000" in run
+    assert f"--tmpfs={HOME}:rw,mode=700,U" in run and "IS_SANDBOX=1" not in run
+    assert override["remoteUser"] == "ubuntu"
+    assert override["containerEnv"] == {"GIT_AUTHOR_NAME": "Ada"}
+    expected = json.loads((plan.folder / "expected.json").read_text())
+    assert ["/t3pod", "image", "imageid", False] in expected["mounts"]
+
+
+def test_t3_failure_points_at_log(project: Path):
+    workspace, plan = make_plan(project)
+    bridge = project.parent / "bridge"
+    bridge.mkdir()
+    with (
+        patch.object(devcontainer, "workspace_image", return_value="imageid"),
+        patch.object(workspace, "reuse"),
+        patch.object(workspace, "finish"),
+        patch.object(plan, "up", return_value="c" * 64),
+        patch.object(subprocess, "Popen", return_value=MagicMock(pid=1)),
+        patch.object(
+            subprocess, "run", return_value=subprocess.CompletedProcess([], 7)
+        ),
+        patch.object(devcontainer.os, "killpg"),
+        pytest.raises(ValueError, match="t3.log"),
+    ):
+        with plan.container(workspace, bridge, None, None, ()):
+            pass
+
+
+def test_rc_bridge_hooks(tmp_path: Path):
+    """The bridge script gives the user root's terminal-config and rc hooks."""
+    import tarfile
+
+    source = tmp_path / "source"
+    source.mkdir()
+    ensure = source / "ensure-user-terminal-config.sh"
+    ensure.write_text("cp /root/terminal-config/bashrc-template x\n")
+    data = io.BytesIO()
+    with tarfile.open(fileobj=data, mode="w") as tar:
+        tar.add(source, ".")
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / ".bashrc").write_text("# image bashrc\n")
+    subprocess.run(
+        ["sh", "-ec", engine.HOOKS],
+        input=data.getvalue(),
+        env={"HOME": str(home), "PATH": "/usr/bin:/bin"},
+        check=True,
+    )
+    copied = home / "terminal-config/ensure-user-terminal-config.sh"
+    assert f"{home}/terminal-config/bashrc-template" in copied.read_text()
+    bashrc = (home / ".bashrc").read_text().splitlines()
+    assert bashrc[0] == "# image bashrc"
+    assert bashrc[-2:] == [str(copied), "source ${USER_TERMINAL_CONFIG}/bashrc"]
+    zshrc = (home / ".zshrc").read_text().splitlines()
+    assert zshrc[-1] == "source ${USER_TERMINAL_CONFIG}/zshrc"
+
+
+def test_rc_bridge_skips_other_images():
+    with (
+        patch.object(
+            subprocess, "run", return_value=subprocess.CompletedProcess([], 1)
+        ) as run,
+        patch.object(subprocess, "Popen") as popen,
+    ):
+        engine.bridge("c" * 64, HOME)
+    assert run.call_args.args[0][-1].endswith("ensure-user-terminal-config.sh")
+    popen.assert_not_called()
+
+
+def test_root_mode_plan(project: Path):
+    workspace, plan = make_plan(project)
+    assert not plan.strict
+    assert plan.override([])["remoteUser"] == "root"
+    bridge = project.parent / "bridge"
+    bridge.mkdir()
+    with (
+        patch.object(devcontainer, "workspace_image", return_value="imageid"),
+        patch.object(workspace, "reuse"),
+        patch.object(workspace, "finish"),
+        patch.object(plan, "up", side_effect=ValueError("stop")),
+        pytest.raises(ValueError),
+    ):
+        with plan.container(workspace, bridge, None, None, ()):
+            pass
+    run = json.loads((plan.folder / "override.json").read_text())["runArgs"]
+    assert "IS_SANDBOX=1" in run and "--read-only" not in run
+    assert "--cap-drop=all" in run
+    assert "--cap-add=CHOWN,DAC_OVERRIDE,FOWNER,SETUID,SETGID,SETFCAP" in run
+    assert "--user=0:0" in run
+    assert not any(a.startswith(("--userns", "--tmpfs")) for a in run)
+    assert json.loads((plan.folder / "expected.json").read_text())["strict"] is False
+
+
+@pytest.mark.parametrize(
+    ("args", "env", "mounts", "dropped"),
+    [
+        (["--security-opt=label=disable"], {}, [], []),
+        (["--security-opt", "label=type:container_runtime_t"], {}, [], []),
+        (["--net=host", "--network", "host"], {}, [], ["--net=host", "--network=host"]),
+        (["--device=/dev/net/tun"], {}, [], []),
+        (["--security-opt=unmask=/proc/*"], {}, [], ["--security-opt=unmask=/proc/*"]),
+        (["-e", "IOC=X", "--env=A=b=c"], {"IOC": "X", "A": "b=c"}, [], []),
+        (
+            ["-v", "/data:/data:ro,z", "--volume=cache:/cache"],
+            {},
+            [
+                {
+                    "type": "bind",
+                    "source": "/data",
+                    "target": "/data",
+                    "readonly": True,
+                },
+                {"type": "volume", "source": "cache", "target": "/cache"},
+            ],
+            [],
+        ),
+        (["--mount", "type=bind,src=/x,dst=/y"], {}, ["type=bind,src=/x,dst=/y"], []),
+    ],
+)
+def test_run_args_rules(
+    args: list[str], env: dict[str, str], mounts: list[Any], dropped: list[str]
+):
+    assert devcontainer.run_args(args) == (env, mounts, dropped)
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (["--privileged"], "--privileged"),
+        (["--cap-add=SYS_ADMIN"], "--cap-add"),
+        (["--network=bridge"], "--network=bridge"),
+        (["--device=/dev/fuse"], "/dev/fuse"),
+        (["--security-opt=seccomp=unconfined"], "seccomp"),
+        (["-e", "HTTPS_PROXY=http://x"], "HTTPS_PROXY"),
+        (["-e", "T3_POD_SHARED=1"], "T3_POD_SHARED"),
+        (["--env=DOCKER_HOST=unix:///run/user/1/podman/podman.sock"], "socket"),
+        (["-v", "/x:/y:shared"], "options"),
+        (["-e"], "Missing"),
+    ],
+)
+def test_run_args_refused(args: list[str], message: str):
+    with pytest.raises(ValueError, match=message):
+        devcontainer.run_args(args)
+
+
+def test_run_args_mounts_are_reviewed(project: Path, monkeypatch: pytest.MonkeyPatch):
+    runtime_dir = project.parent.parent / "run"
+    (runtime_dir / "podman").mkdir(parents=True)
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(runtime_dir))
+    data = configuration(project)
+    data["configuration"]["runArgs"] = ["-v", f"{runtime_dir}:{runtime_dir}"]
+    with pytest.raises(ValueError, match="socket"):
+        make_plan(project, data)
+    data["configuration"]["runArgs"] = ["-v", "shared2:/c2", "-e", "IOC=X"]
+    workspace, plan = make_plan(project, data)
+    assert ("shared2", f"{workspace.name}-cache-shared2", "/c2") in plan.volumes
+    assert plan.override([])["containerEnv"] == {"IOC": "X"}
+    data["configuration"]["containerEnv"] = {"HOME": "/x"}
+    with pytest.raises(ValueError, match="HOME"):
+        make_plan(project, data)
+
+
+def test_mounts_containing_home_are_refused(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+):
+    with monkeypatch.context() as patched:
+        patched.setattr(Path, "home", lambda: project.parent)
+        with pytest.raises(ValueError, match="contains your home"):
+            make_plan(project)
+    monkeypatch.setattr(Path, "home", lambda: project.parent.parent / "elsewhere")
+    data = configuration(project)
+    data["configuration"]["mounts"][0]["source"] = str(devcontainer.STATE)
+    with pytest.raises(ValueError, match="even read-only"):
+        make_plan(project, data)
+
+
+def test_mounts_overlapping_podman_storage_are_refused(project: Path):
+    data = configuration(project)
+    storage = devcontainer.container_storage()[0]
+    data["configuration"]["mounts"][0]["source"] = str(storage / "volumes")
+    with pytest.raises(ValueError, match="Podman's storage"):
+        make_plan(project, data)

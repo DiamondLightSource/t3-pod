@@ -8,11 +8,14 @@
 Run T3 Code in a dedicated rootless Podman workspace on Linux
 
 t3-pod runs T3 Code, Codex and Claude Code in a rootless Podman container
-with a read-only system, loopback-only networking and the project mounted
-at `/workspace`. Outbound HTTPS goes through a host broker with a live
+with loopback-only networking and the project mounted at
+`/workspaces/<folder name>`. Agents can `apt install` in a container that is
+kept per project, or `--strict` gives a read-only system that is removed at
+exit. Outbound HTTPS goes through a host broker with a live
 hostname policy, and the host keyring holds GitHub tokens. A confined
 Chromium window on your desktop connects to the container without a
-published host port.
+published host port. In a project with a python-copier-template
+devcontainer, t3-pod can launch that devcontainer with the same hardening.
 
 **Experimental.** The mounted folder, Git metadata, terminals, T3 state
 and shared provider files are accessible to the agent, by default

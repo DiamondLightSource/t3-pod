@@ -36,8 +36,8 @@ the previous policy in force. `--reset` restores the launch list, including
 unrestricted public IPv4 if launched without `--allow`.
 
 The launcher keeps these changes in memory for this session only. Its
-control socket lives outside the container mounts. CONNECT, GitHub and
-the optional [live tool](live-tools.md) helper share the policy. Withdrawal
+control socket lives outside the container mounts. CONNECT and GitHub
+share the policy. Withdrawal
 shuts down affected upstream sockets, including
 open tunnels. Interrupted GitHub downloads may be partial even when the
 response began with a success status. Already sent data and completed

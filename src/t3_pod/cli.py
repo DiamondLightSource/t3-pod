@@ -8,10 +8,9 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from . import __version__, control, development, relay, window
+from . import __version__, control, devcontainer, engine, relay, window
 from .endpoint import Endpoint
 from .github import grant_options, grant_readonly, manage, manage_profiles
-from .packages import TOOLS, install
 from .pairing import browser_url
 from .proxy import destination, parse_allowed
 from .runtime import (
@@ -27,7 +26,11 @@ from .runtime import (
 
 
 def open_window(workspace: Workspace) -> int:
-    endpoint = Endpoint(workspace.current())
+    cid = workspace.current()
+    log = None
+    if (workspace.state / cid / "devcontainer").exists():
+        log = workspace.state / "t3.log"
+    endpoint = Endpoint(cid)
     profile = workspace.state / "browser"
     profile.mkdir(mode=0o700, exist_ok=True)
     if window.window_open(profile):
@@ -39,7 +42,7 @@ def open_window(workspace: Workspace) -> int:
     window.restrict(profile)
     with window.Confined(3773, endpoint.connect) as confined:
         command = window.browser_command(browser, profile, 3773)
-        command[-1] = "--app=" + browser_url(endpoint, profile)
+        command[-1] = "--app=" + browser_url(endpoint, profile, log)
 
         # Let Confined.run reap Chrome and its process group on shell exit.
         def terminate(_signum: int, _frame: object) -> None:
@@ -58,12 +61,8 @@ def launch(
     profile: Path | None,
     env_file: Path | None,
     mounts: tuple[tuple[Path, bool], ...],
-    *,
-    live_tools: bool = False,
 ) -> int:
-    with workspace.session(
-        allowed, profile, env_file, mounts, live_tools=live_tools
-    ) as (cid, _):
+    with workspace.session(allowed, profile, env_file, mounts) as (cid, _):
         if auto_auth:
             grant_readonly(workspace.state, cid)
         proc = None
@@ -79,15 +78,40 @@ def launch(
                 ],
                 start_new_session=True,
             )
-        print("T3 is ready. Run verify-sandbox here. Exit this shell to stop.")
+        shell = ["podman", "exec", "-it", cid, "bash", "--noprofile", "--norc"]
+        if workspace.devcontainer:
+            shell = workspace.devcontainer.exec("bash")
+            print("T3 is ready in the devcontainer. Exit this shell to stop.")
+        else:
+            print("T3 is ready. Run verify-sandbox here. Exit this shell to stop.")
         try:
-            return subprocess.call(
-                ["podman", "exec", "-it", cid, "bash", "--noprofile", "--norc"]
-            )
+            return subprocess.call(shell)
         finally:
             if proc is not None and proc.poll() is None:
                 proc.terminate()
                 proc.wait()
+
+
+def stop(_signum: int, _frame: object) -> None:
+    for number in (signal.SIGHUP, signal.SIGTERM, signal.SIGINT):
+        signal.signal(number, signal.SIG_IGN)
+    raise SystemExit(129)
+
+
+def choose_devcontainer(project: Path, opts: argparse.Namespace) -> bool:
+    """Offer the project's devcontainer unless a flag or --yes decides."""
+    if opts.dedicated:
+        return False
+    if devcontainer.config_file(project) is None:
+        if opts.devcontainer:
+            raise ValueError(f"Missing {project / devcontainer.CONFIG}")
+        return False
+    if opts.devcontainer or opts.yes:
+        return True
+    return input(
+        "\n\nThis project has a devcontainer. Launch it with t3-pod hardening "
+        "instead of the dedicated image? [Y/n] "
+    ).lower() in ("", "y", "yes")
 
 
 def mount_path(value: str) -> Path:
@@ -151,7 +175,7 @@ def main(args: Sequence[str] | None = None) -> int:
                 "shell",
                 "build",
                 "pull",
-                "install",
+                "reset",
                 "window",
                 "verify",
                 "stop",
@@ -159,12 +183,6 @@ def main(args: Sequence[str] | None = None) -> int:
                 "gh-auth",
                 "tcp",
             ],
-        )
-        parser.add_argument("package", nargs="?", choices=TOOLS)
-        parser.add_argument(
-            "--live-tools",
-            action="store_true",
-            help="allow host installation of selected Ubuntu tools for this session",
         )
         parser.add_argument(
             "--allow",
@@ -176,7 +194,7 @@ def main(args: Sequence[str] | None = None) -> int:
             "-y",
             "--yes",
             action="store_true",
-            help="approve all mounts without prompting",
+            help="approve prompts, including a devcontainer's unchanged host code",
         )
         parser.add_argument(
             "--no-gh-auth",
@@ -192,15 +210,26 @@ def main(args: Sequence[str] | None = None) -> int:
                 metavar="PATH",
                 help=f"mount a file or directory {access} at /mnt/<name> (repeatable)",
             )
-        parser.add_argument(
+        image = parser.add_mutually_exclusive_group()
+        image.add_argument(
             "--devcontainer",
             action="store_true",
-            help="build or use this project's trusted developer image",
+            help="launch the project's .devcontainer/devcontainer.json without asking",
         )
         parser.add_argument(
-            "--trust-stage",
-            metavar="SHA256",
-            help="approve the reviewed developer stage for this build",
+            "--strict",
+            action="store_true",
+            help="run as uid 1000 with a read-only system and no capabilities or apt",
+        )
+        parser.add_argument(
+            "--writable-parent",
+            action="store_true",
+            help="let the agent write a devcontainer's parent workspace mount",
+        )
+        image.add_argument(
+            "--dedicated",
+            action="store_true",
+            help="use the dedicated t3-pod image without asking",
         )
         profiles = parser.add_mutually_exclusive_group()
         profiles.add_argument(
@@ -240,20 +269,15 @@ def main(args: Sequence[str] | None = None) -> int:
             parser.error("provider options apply at launch only")
         if (opts.mount or opts.mount_rw) and opts.command not in ("shell", "start"):
             parser.error("mount options apply at launch only")
-        if (opts.command == "install") != bool(opts.package):
-            parser.error("install requires one supported package")
-        if opts.live_tools and opts.command not in ("shell", "start"):
-            parser.error("--live-tools applies at launch only")
-        if opts.devcontainer and opts.command not in ("start", "shell", "build"):
-            parser.error("--devcontainer applies only to build, start and shell")
-        if opts.trust_stage is not None and not (
-            opts.command == "build" and opts.devcontainer
+        if opts.writable_parent and opts.dedicated:
+            parser.error("--writable-parent applies to devcontainers only")
+        if (
+            opts.devcontainer or opts.strict or opts.dedicated or opts.writable_parent
+        ) and opts.command not in (
+            "shell",
+            "start",
         ):
-            parser.error("--trust-stage requires build --devcontainer")
-        if opts.devcontainer and opts.live_tools:
-            parser.error(
-                "--live-tools requires the dedicated image. Remove --devcontainer."
-            )
+            parser.error("image and profile options apply at launch only")
         if opts.allow and opts.command not in ("shell", "start"):
             parser.error("--allow applies only when starting a workspace")
     os.umask(0o077)
@@ -266,8 +290,6 @@ def main(args: Sequence[str] | None = None) -> int:
         if podman("info", "--format", "{{.Host.Security.Rootless}}") != "true":
             raise ValueError("Use rootless Podman")
         if opts.command == "build":
-            if opts.devcontainer:
-                return development.build(Workspace(opts.project), opts.trust_stage)
             subprocess.run(
                 [
                     "podman",
@@ -307,8 +329,12 @@ def main(args: Sequence[str] | None = None) -> int:
         if opts.command == "gh-auth":
             manage(workspace.state, workspace.current(), opts)
             return 0
-        if opts.command == "install":
-            install(workspace, opts.package)
+        if opts.command == "reset":
+            workspace.reset()
+            print(
+                f"Removed {workspace.name}. Kept: T3 threads, devcontainer caches "
+                "and provider profiles."
+            )
             return 0
         if opts.command == "window":
             return open_window(workspace)
@@ -317,6 +343,11 @@ def main(args: Sequence[str] | None = None) -> int:
             return 0
         if opts.command in ("tcp", "verify"):
             cid = workspace.current()
+            if (
+                opts.command == "verify"
+                and (workspace.state / cid / "devcontainer").exists()
+            ):
+                raise ValueError("verify checks the dedicated image only")
             command = "list"
             if opts.command == "tcp":
                 if opts.grant is not None:
@@ -337,14 +368,32 @@ def main(args: Sequence[str] | None = None) -> int:
                     "--env",
                     f"T3_POD_PYPI={pypi}",
                     cid,
-                    "/usr/local/bin/verify-sandbox",
+                    *engine.VERIFY,
                 ]
             )
-        if opts.devcontainer:
-            workspace.image = workspace.development_image
-            print(f"Trusted developer image: {workspace.image}")
         allowed = parse_allowed(opts.allow)
-        print(f"Writable project including Git metadata: {str(workspace.project)!r}")
+        workspace.strict = opts.strict
+        if choose_devcontainer(workspace.project, opts):
+            workspace.devcontainer = devcontainer.plan(workspace, opts.writable_parent)
+            workspace.devcontainer.summary()
+        else:
+            print(
+                f"Writable project including Git metadata: {str(workspace.project)!r}"
+            )
+        if opts.strict:
+            print("Strict: uid 1000, read-only system, no capabilities or apt")
+            if workspace.kept():
+                print(
+                    "WARNING: --strict removes this project's kept container and "
+                    "everything installed in it"
+                )
+        else:
+            print(
+                "Root in the container (your account) with six capabilities and a "
+                "writable system that is kept for the next launch: the agent can "
+                "apt install and change system files. t3-pod reset discards it; "
+                "--strict runs as uid 1000 with a read-only system."
+            )
         print(
             "HTTPS destinations:", sorted(allowed) if allowed else "public IPv4 hosts"
         )
@@ -367,7 +416,9 @@ def main(args: Sequence[str] | None = None) -> int:
             for paths, writable in ((opts.mount, False), (opts.mount_rw, True))
             for path in paths
         )
-        binds = extra_mounts(requests, workspace.project, profile, env_file)
+        dev = workspace.devcontainer
+        writable = dev.workspace[0] if dev else workspace.project
+        binds = extra_mounts(requests, writable, profile, env_file)
         for source, target, writable in binds:
             access = "read/write" if writable else "read-only"
             print(f"Mount {str(source)!r} -> {target!r} ({access})")
@@ -377,10 +428,15 @@ def main(args: Sequence[str] | None = None) -> int:
         )
         if auto_auth:
             print("GitHub reads will use the readonly profile if available.")
+        if dev:
+            dev.approve(opts.yes)
         if not opts.yes and input(
             "Start with agent write access? [y/N] "
         ).lower() not in ("y", "yes"):
             return 1
+        # A closed terminal or kill stops or removes the container as an exit.
+        for number in (signal.SIGHUP, signal.SIGTERM):
+            signal.signal(number, stop)
         return launch(
             workspace,
             allowed,
@@ -389,7 +445,6 @@ def main(args: Sequence[str] | None = None) -> int:
             profile,
             env_file,
             mounts=tuple((src, rw) for src, _, rw in binds),
-            live_tools=opts.live_tools,
         )
     except (
         OSError,

@@ -29,6 +29,6 @@ RUN mkdir -p /user-terminal-config /etc/claude-code/.claude && ln -s /etc/codex/
 RUN /usr/sbin/usermod -G "" -d /root ubuntu
 ENV HOME=/root
 USER 1000:1000
-WORKDIR /workspace
+WORKDIR /workspaces
 ENTRYPOINT ["/usr/bin/tini","-g","--","/usr/local/bin/start"]
 LABEL org.opencontainers.image.source="https://github.com/DiamondLightSource/t3-pod"

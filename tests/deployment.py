@@ -10,7 +10,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from t3_pod import window
+from t3_pod import hardening, window
 from t3_pod.runtime import workspace_image
 
 # Run the image's loopback forwarding command against a one-shot Unix
@@ -19,7 +19,9 @@ PROBE = """
 import os, socket, subprocess, time
 from pathlib import Path
 
-assert (os.getuid(), os.getgid()) == (1000, 1000)
+assert (os.getuid(), os.getgid()) == (0, 0)
+status = Path('/proc/self/status').read_text()
+assert 'CapEff:\t00000000800000cb' in status and 'NoNewPrivs:\t1' in status
 assert socket.if_nameindex() == [(1, 'lo')]
 assert Path('input').read_text() == 'host'
 Path('output').write_text('container')
@@ -47,6 +49,7 @@ assert relay.poll() is None
 
 def check_container(project: Path, root: Path):
     image = workspace_image()
+    folder = f"/workspaces/{project.name}"
     bridge = root / "bridge"
     bridge.mkdir()
     (project / "input").write_text("host")
@@ -67,20 +70,11 @@ def check_container(project: Path, root: Path):
                 "--remote=false",
                 "run",
                 "--rm",
-                "--pull=never",
-                "--network=none",
-                "--userns=keep-id:uid=1000,gid=1000",
-                "--user=1000:1000",
-                "--ipc=private",
-                "--cap-drop=all",
-                "--security-opt=no-new-privileges",
-                "--security-opt=label=disable",
-                "--read-only",
-                "--http-proxy=false",
-                "--tmpfs",
-                "/root:rw,mode=700,U,notmpcopyup",
+                # The default profile: root with six capabilities.
+                *hardening.run_args(False),
                 "--mount",
-                f"type=bind,src={project},dst=/workspace,bind-nonrecursive",
+                f"type=bind,src={project},dst={folder},bind-nonrecursive",
+                f"--workdir={folder}",
                 "--mount",
                 f"type=bind,src={bridge},dst=/egress,ro,bind-nonrecursive",
                 "--entrypoint=python3",

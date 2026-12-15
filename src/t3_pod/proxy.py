@@ -154,16 +154,13 @@ class Connect(socketserver.BaseRequestHandler):
                 ):
                     sock.sendall(b"HTTP/1.1 403 Forbidden\r\n\r\n")
                     return
-                broker = cast(Broker, self.server)
-                policy = broker.policy
+                policy = cast(Broker, self.server).policy
                 for _ in range(64):
                     if src.readline(4096) == b"\r\n":
                         break
                 else:
                     return
                 host = policy.check(line[1].decode("ascii"))
-                if broker.exact_hosts is not None and host not in broker.exact_hosts:
-                    host = None
                 target = resolve(host) if host else None
                 if not host or not target or not policy.check(host + ":443"):
                     sock.sendall(b"HTTP/1.1 403 Forbidden\r\n\r\n")
@@ -183,9 +180,6 @@ class Broker(socketserver.ThreadingUnixStreamServer):
     daemon_threads = True
     request_queue_size = 32
 
-    def __init__(
-        self, path: Path, policy: Policy, *, exact_hosts: frozenset[str] | None = None
-    ):
-        self.exact_hosts = exact_hosts
+    def __init__(self, path: Path, policy: Policy):
         self.policy = policy
         super().__init__(str(path), Connect)

@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 import pytest
 
-from t3_pod import cli, control, proxy, relay, runtime
+from t3_pod import cli, control, engine, proxy, relay, runtime
 from t3_pod.control import command
 from t3_pod.runtime import grant_directory, serving
 
@@ -204,7 +204,7 @@ def test_https_cli_and_verify(tmp_path: Path, capsys: pytest.CaptureFixture[str]
                         "--env",
                         f"T3_POD_PYPI={expected}",
                         cid,
-                        "/usr/local/bin/verify-sandbox",
+                        *engine.VERIFY,
                     ]
                 )
                 execute.reset_mock()

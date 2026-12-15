@@ -5,6 +5,8 @@ import socket
 import subprocess
 import threading
 
+from .engine import SOCAT
+
 
 class Endpoint:
     def __init__(self, cid: str):
@@ -47,7 +49,8 @@ class Endpoint:
                         "exec",
                         "-i",
                         self.cid,
-                        "/usr/bin/socat",
+                        # The read-only image mount, not the agent's system.
+                        *SOCAT,
                         "-",
                         "TCP:127.0.0.1:3773",
                     ],

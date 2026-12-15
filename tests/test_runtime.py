@@ -1,11 +1,12 @@
 import json
+import subprocess
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
 import pytest
 
-from t3_pod import cli
+from t3_pod import cli, hardening
 from t3_pod.cli import parse_allowed
 from t3_pod.runtime import (
     ROOT,
@@ -19,6 +20,7 @@ from t3_pod.runtime import (
 
 def config() -> dict[str, Any]:
     return {
+        "Id": "c" * 64,
         "Image": "pinned",
         "Config": {"User": "1000:1000"},
         "EffectiveCaps": None,
@@ -32,10 +34,13 @@ def config() -> dict[str, Any]:
             "Devices": [],
             "CapAdd": [],
             "SecurityOpt": ["no-new-privileges", "label=disable"],
+            "UsernsMode": "private",
+            "IDMappings": {"UidMap": ["0:1:1000", "1000:0:1"], "GidMap": ["1000:0:1"]},
+            "Tmpfs": {"/root": "rw"},
         },
         "Mounts": [
             {
-                "Destination": "/workspace",
+                "Destination": "/workspaces/repo",
                 "Type": "bind",
                 "Source": "/repo",
                 "RW": True,
@@ -52,6 +57,7 @@ def config() -> dict[str, Any]:
                 "Name": "threads",
                 "RW": True,
             },
+            {"Destination": "/t3pod", "Type": "image", "Source": "pinned", "RW": False},
         ],
     }
 
@@ -86,6 +92,37 @@ def test_reject_root():
     info["Config"]["User"] = "0:0"
     with pytest.raises(ValueError):
         inspect_container(info)
+
+
+def test_default_profile():
+    """Root in the default mapping, a writable root and exactly six capabilities."""
+    info = config()
+    caps = ["CAP_" + c for c in hardening.CAPS]
+    info["Config"]["User"] = "0:0"
+    info["EffectiveCaps"] = info["BoundingCaps"] = caps
+    info["HostConfig"].update(
+        ReadonlyRootfs=False, UsernsMode="", IDMappings=None, Tmpfs={}
+    )
+    validate(info, Path("/repo"), Path("/bridge"), "threads", "pinned", strict=False)
+    with pytest.raises(ValueError):
+        inspect_container(info)
+    for key, value in (
+        ("BoundingCaps", [*caps, "CAP_SYS_ADMIN"]),
+        ("EffectiveCaps", caps[1:]),
+        ("ReadonlyRootfs", True),
+        ("CapAdd", ["CAP_NET_RAW"]),
+    ):
+        changed = json.loads(json.dumps(info))
+        (changed if key.endswith("Caps") else changed["HostConfig"])[key] = value
+        with pytest.raises(ValueError):
+            validate(
+                changed,
+                Path("/repo"),
+                Path("/bridge"),
+                "threads",
+                "pinned",
+                strict=False,
+            )
 
 
 def test_mounts():
@@ -149,7 +186,12 @@ def test_profile_selection(tmp_path: Path):
     ):
 
         def run(*args: str):
-            assert cli.main(["shell", "--project", str(project), "-y", *args]) == 0
+            assert (
+                cli.main(
+                    ["shell", "--project", str(project), "-y", "--dedicated", *args]
+                )
+                == 0
+            )
             return launch.call_args.args[-2:]
 
         default = tmp_path / ".config/terminal-config"
@@ -201,7 +243,7 @@ def test_provider_mounts(tmp_path: Path):
             {"Destination": dest, "Source": str(src), "Type": "bind", "RW": rw}
         )
     validate(info, Path("/repo"), Path("/bridge"), "threads", "pinned", mounts)
-    info["Mounts"][3]["RW"] = True
+    info["Mounts"][4]["RW"] = True
     with pytest.raises(ValueError):
         validate(info, Path("/repo"), Path("/bridge"), "threads", "pinned", mounts)
     with pytest.raises(ValueError):
@@ -242,3 +284,207 @@ def test_profile_path_resolves_linked_config(tmp_path: Path):
     assert profile == tmp_path / "network/.config/terminal-config"
     (profile / ".env").write_text("EXAMPLE=fixture")
     provider_mounts(profile, tmp_path / "project", profile / ".env")
+
+
+def test_profile_path_resolves_linked_profile(tmp_path: Path):
+    (tmp_path / "scratch/terminal-config").mkdir(parents=True)
+    (tmp_path / "home/.config/t3-pod/profiles").mkdir(parents=True)
+    (tmp_path / "home/.config/terminal-config").symlink_to(
+        tmp_path / "scratch/terminal-config"
+    )
+    (tmp_path / "scratch/work").mkdir()
+    (tmp_path / "home/.config/t3-pod/profiles/work").symlink_to(
+        tmp_path / "scratch/work"
+    )
+    with patch.object(Path, "home", return_value=tmp_path / "home"):
+        profile = profile_path(None)
+        assert profile_path("work") == tmp_path / "scratch/work"
+    assert profile == tmp_path / "scratch/terminal-config"
+    provider_mounts(profile, tmp_path / "project")
+    (profile / ".claude").rmdir()
+    (profile / ".claude").symlink_to(tmp_path / "elsewhere")
+    with pytest.raises(ValueError, match="symlink"):
+        provider_mounts(profile, tmp_path / "project")
+
+
+@pytest.fixture
+def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    from t3_pod import runtime
+
+    monkeypatch.setattr(runtime, "STATE", tmp_path / "state")
+    (tmp_path / "work/project").mkdir(parents=True)
+    workspace = runtime.Workspace(tmp_path / "work/project")
+    workspace.git = {}
+    return workspace
+
+
+def test_container_reused_until_launch_changes(
+    workspace: Any, capsys: pytest.CaptureFixture[str]
+):
+    from t3_pod import runtime
+
+    launch = {"workspace": "dedicated", "mounts": [["/a", "/mnt/a", False]]}
+    calls: list[tuple[object, ...]] = []
+
+    def record(*args: object) -> None:
+        calls.append(args)
+
+    exists = subprocess.CompletedProcess[str]([], 0)
+    with (
+        patch.object(runtime, "podman", side_effect=record),
+        patch.object(subprocess, "run", return_value=exists),
+    ):
+        assert not workspace.reuse(launch)
+        assert workspace.reuse(launch)
+        assert calls[-1] == ("stop", "-t", "5", workspace.name)
+        assert not workspace.reuse(launch | {"mounts": []})
+        assert "Recreating the container: mounts changed" in capsys.readouterr().out
+        assert calls[-1][:2] == ("rm", "--ignore")
+        workspace.strict = True
+        assert not workspace.reuse(launch | {"mounts": []})
+        workspace.finish(True)
+        assert calls[-1][:2] == ("rm", "--ignore")
+        workspace.strict = False
+        assert not workspace.reuse(launch)
+        workspace.finish(True)
+        assert calls[-1] == ("stop", "--ignore", "-t", "5", workspace.name)
+        assert (workspace.state / "launch.json").exists()
+        # A launch that never got T3 running is not kept or reused.
+        workspace.finish(False)
+        assert calls[-1][:2] == ("rm", "--ignore")
+        assert not (workspace.state / "launch.json").exists()
+        assert not workspace.reuse(launch)
+        workspace.reset()
+        assert calls[-1][:2] == ("rm", "--ignore")
+    assert not (workspace.state / "launch.json").exists()
+
+
+def test_reset_refused_while_session_runs(workspace: Any):
+    import fcntl
+
+    with (workspace.state / "lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        with pytest.raises(ValueError, match="Session running"):
+            workspace.reset()
+
+
+def test_apt_setup_rewrites_archive_sources(tmp_path: Path):
+    lists = tmp_path / "sources.list.d"
+    (tmp_path / "apt.conf.d").mkdir()
+    lists.mkdir()
+    (lists / "ubuntu.sources").write_text(
+        "URIs: http://archive.ubuntu.com/ubuntu/\n"
+        "URIs: http://security.ubuntu.com/ubuntu/\n"
+        "URIs: http://example.org/ubuntu/\n"
+    )
+    (tmp_path / "sources.list").write_text(
+        "deb http://ppa.launchpadcontent.net/x/y/ubuntu resolute main\n"
+    )
+    script = hardening.APT_SETUP.replace("/etc/apt", str(tmp_path))
+    subprocess.run(["sh", "-c", script], check=True)
+    assert (lists / "ubuntu.sources").read_text() == (
+        "URIs: https://archive.ubuntu.com/ubuntu/\n"
+        "URIs: https://security.ubuntu.com/ubuntu/\n"
+        "URIs: http://example.org/ubuntu/\n"
+    )
+    assert "https://ppa." in (tmp_path / "sources.list").read_text()
+    conf = (tmp_path / "apt.conf.d/99t3-pod").read_text()
+    assert conf == 'Acquire::https::Proxy "http://127.0.0.1:8181/";\n'
+
+
+def test_git_identity_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    from t3_pod import runtime
+
+    monkeypatch.setattr(runtime, "STATE", tmp_path / "state")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    (tmp_path / ".gitconfig").write_text(
+        "[user]\n\tname = Ada Lovelace\n[credential]\n\thelper = store\n"
+    )
+    (tmp_path / "work/project").mkdir(parents=True)
+    workspace = runtime.Workspace(tmp_path / "work/project")
+    assert workspace.git == {
+        "GIT_AUTHOR_NAME": "Ada Lovelace",
+        "GIT_COMMITTER_NAME": "Ada Lovelace",
+    }
+
+
+def test_kept_container(workspace: Any):
+    from t3_pod import runtime
+
+    record = workspace.state / "launch.json"
+    exists = subprocess.CompletedProcess[str]([], 0)
+    with patch.object(runtime.subprocess, "run", return_value=exists):
+        assert not workspace.kept()
+        record.write_text(json.dumps({"profile": True}))
+        assert not workspace.kept()
+        record.write_text(json.dumps({"profile": False}))
+        assert workspace.kept()
+
+
+def test_signals_exit_like_the_shell(monkeypatch: pytest.MonkeyPatch):
+    import signal
+
+    from t3_pod import cli
+
+    def ignore(*_: object) -> None:
+        pass
+
+    monkeypatch.setattr(signal, "signal", ignore)
+    with pytest.raises(SystemExit):
+        cli.stop(signal.SIGHUP, None)
+
+
+def test_dedicated_container_reuse_and_failure(
+    workspace: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    from t3_pod import runtime
+
+    cid = "c" * 64
+    info = config()
+    info["Mounts"][0]["Source"] = str(workspace.project)
+    info["Mounts"][0]["Destination"] = workspace.folder
+    info["Mounts"][1]["Source"] = str(tmp_path)
+    info["Mounts"][2]["Name"] = workspace.volume
+    calls: list[tuple[object, ...]] = []
+
+    def podman(*args: object) -> str:
+        calls.append(args)
+        return json.dumps([info]) if args == ("container", "inspect", cid) else cid
+
+    monkeypatch.setattr(runtime, "podman", podman)
+    monkeypatch.setattr(runtime, "workspace_image", lambda: "pinned")
+
+    def no_mounts(*_: object) -> list[runtime.Mount]:
+        return []
+
+    monkeypatch.setattr(runtime, "extra_mounts", no_mounts)
+    monkeypatch.setattr(runtime, "provider_mounts", no_mounts)
+    # The default profile: a kept container is inspected, validated, started.
+    caps = ["CAP_" + c for c in hardening.CAPS]
+    info["Config"]["User"] = "0:0"
+    info["EffectiveCaps"] = info["BoundingCaps"] = caps
+    info["HostConfig"].update(
+        ReadonlyRootfs=False, UsernsMode="", IDMappings=None, Tmpfs={}
+    )
+    with (
+        patch.object(workspace, "reuse", return_value=True),
+        patch.object(hardening, "apt") as apt,
+        patch.object(hardening, "ready", return_value=True),
+        workspace.container(tmp_path, None, None, ()) as running,
+    ):
+        assert running == cid
+    assert not any(c[0] == "create" for c in calls)
+    assert ("start", cid) in calls
+    assert calls[-1] == ("stop", "--ignore", "-t", "5", workspace.name)
+    apt.assert_called_once_with(cid)
+    # A new container that never starts T3 is removed, not kept.
+    calls.clear()
+    with (
+        patch.object(workspace, "reuse", return_value=False),
+        patch.object(hardening, "apt"),
+        patch.object(hardening, "ready", return_value=False),
+        pytest.raises(ValueError, match="T3 did not start"),
+        workspace.container(tmp_path, None, None, ()),
+    ):
+        pass
+    assert calls[0][0] == "create" and calls[-1][:2] == ("rm", "--ignore")
