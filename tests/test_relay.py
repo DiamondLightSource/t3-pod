@@ -238,3 +238,39 @@ def test_removed_container_ends_the_window_at_once():
         endpoint = Endpoint("c" * 64)
         assert endpoint.ended() == "the T3 container stopped or restarted"
     assert endpoint.gone
+
+
+@pytest.mark.parametrize(
+    "display, port",
+    [
+        ("localhost:10.0", 6010),
+        ("127.0.0.1:21", 6021),
+        (":0", None),
+        ("unix:0", None),
+        (":1.0", None),
+        ("otherhost:10.0", None),
+        ("", None),
+    ],
+)
+def test_tcp_display_gets_a_relay(display: str, port: int | None):
+    from t3_pod import window
+
+    assert list(window.x_display({"DISPLAY": display})) == ([port] if port else [])
+
+
+def test_confined_relays_each_port():
+    from t3_pod import window
+
+    with (
+        socket.create_server(("127.0.0.1", 0)) as main,
+        socket.create_server(("127.0.0.1", 0)) as display,
+    ):
+        port, other = main.getsockname()[1], display.getsockname()[1]
+        with window.Confined(port, more={6010: window.to_port(other)}) as confined:
+            for n, server in ((port, main), (6010, display)):
+                with socket.socket(socket.AF_UNIX) as client:
+                    client.connect(f"{confined.folder}/{n}")
+                    conn, _ = server.accept()
+                    with conn:
+                        conn.sendall(b"hi")
+                        assert client.recv(2) == b"hi"

@@ -39,7 +39,8 @@ def open_window(workspace: Workspace) -> int:
         raise ValueError("Install Chrome or Chromium, or use t3-pod shell")
     window.check()
     window.restrict(profile)
-    with window.Confined(3773, endpoint.connect) as confined:
+    display = window.x_display(os.environ)
+    with window.Confined(3773, endpoint.connect, display) as confined:
         command = window.browser_command(browser, profile, 3773)
         command[-1] = "--app=" + browser_url(endpoint, profile, log)
 

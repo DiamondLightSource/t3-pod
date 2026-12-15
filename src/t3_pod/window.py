@@ -4,6 +4,7 @@
 The only network listener there is loopback, relayed over a private Unix
 socket to podman exec in the inspected workspace. The preflight uses a
 short-lived local test listener instead. No application port gets published.
+A TCP display, as ``ssh -X`` sets, gets a second relay, to the display.
 """
 
 import contextlib
@@ -86,6 +87,18 @@ def to_port(port: int) -> Connect:
     return lambda: socket.create_connection(("127.0.0.1", port))
 
 
+def x_display(env: Mapping[str, str]) -> dict[int, Connect]:
+    """A relay for a TCP display on this host's loopback, such as ssh -X's
+    ``localhost:10.0``: the namespace cannot reach that. DISPLAY is kept, so
+    the same Xauthority cookie matches. Unix socket displays need none."""
+    host, _, rest = env.get("DISPLAY", "").rpartition(":")
+    number = rest.partition(".")[0]
+    if host not in ("localhost", "127.0.0.1") or not number.isdecimal():
+        return {}
+    port = 6000 + int(number)
+    return {port: lambda: socket.create_connection((host, port))}
+
+
 def to_socket(path: str) -> Connect:
     def connect() -> socket.socket:
         s = socket.socket(socket.AF_UNIX)
@@ -135,9 +148,14 @@ def enter_namespace(uid: int, gid: int) -> None:
 
 
 def inner(
-    path: str, port: int, uid: int, gid: int, piped: bool, command: Sequence[str]
+    folder: str,
+    ports: Sequence[int],
+    uid: int,
+    gid: int,
+    piped: bool,
+    command: Sequence[str],
 ) -> int:
-    """Enter the namespace, start the relay, and run ``command`` there."""
+    """Enter the namespace, start the relays, and run ``command`` there."""
     if piped:
         # Chromium has its control pipe on descriptors 3 and 4. It comes as
         # stdin and stdout, which podman is sure to pass on.
@@ -148,10 +166,11 @@ def inner(
     except OSError as e:
         print(f"t3-pod: no network namespace: {e.strerror}", file=sys.stderr)
         return NO_NAMESPACE
-    listener = socket.create_server(("127.0.0.1", port))
-    threading.Thread(
-        target=relay, args=(listener, to_socket(path)), daemon=True
-    ).start()
+    for port in ports:
+        listener = socket.create_server(("127.0.0.1", port))
+        threading.Thread(
+            target=relay, args=(listener, to_socket(f"{folder}/{port}")), daemon=True
+        ).start()
     keep = (3, 4) if piped else ()
     env = {**os.environ, **OWN_KEYS}
     return subprocess.call(command, stdin=subprocess.DEVNULL, pass_fds=keep, env=env)
@@ -198,30 +217,36 @@ for target in outside:
 
 
 class Confined:
-    """Runs commands in the namespace, relaying one port to them."""
+    """Runs commands in the namespace, relaying ``port``, and each of ``more``,
+    to them."""
 
-    def __init__(self, port: int, connect: Connect | None = None) -> None:
-        # Private to the user: whoever opens the socket reaches the server.
+    def __init__(
+        self,
+        port: int,
+        connect: Connect | None = None,
+        more: Mapping[int, Connect] | None = None,
+    ) -> None:
+        # Private to the user: whoever opens a socket reaches its server.
         self._dir = tempfile.TemporaryDirectory(prefix="t3-browser-")
-        self.port = port
-        self.path = f"{self._dir.name}/relay"
-        self._listener = socket.socket(socket.AF_UNIX)
-        self._listener.bind(self.path)
-        self._listener.listen(64)
-        threading.Thread(
-            target=relay,
-            args=(self._listener, connect or to_port(port)),
-            daemon=True,
-        ).start()
+        self.folder = self._dir.name
+        self.routes = {port: connect or to_port(port), **(more or {})}
+        self._listeners: list[socket.socket] = []
+        for n, target in self.routes.items():
+            listener = socket.socket(socket.AF_UNIX)
+            self._listeners.append(listener)
+            listener.bind(f"{self.folder}/{n}")
+            listener.listen(64)
+            threading.Thread(target=relay, args=(listener, target), daemon=True).start()
 
     def __enter__(self) -> "Confined":
         return self
 
     def __exit__(self, *_: object) -> None:
-        # Closing alone would leave the relay's thread waiting in accept().
-        with contextlib.suppress(OSError):
-            self._listener.shutdown(socket.SHUT_RDWR)
-        self._listener.close()
+        # Closing alone would leave a relay's thread waiting in accept().
+        for listener in self._listeners:
+            with contextlib.suppress(OSError):
+                listener.shutdown(socket.SHUT_RDWR)
+            listener.close()
         self._dir.cleanup()
 
     def run(
@@ -238,7 +263,8 @@ class Confined:
         # -I, and this file by path, so nothing in the current directory (the
         # project, which the agent can write) is imported.
         argv = [PODMAN, "unshare", sys.executable, "-I", str(Path(__file__).resolve())]
-        argv += [INNER, self.path, str(self.port), str(os.getuid()), str(os.getgid())]
+        ports = ",".join(map(str, self.routes))
+        argv += [INNER, self.folder, ports, str(os.getuid()), str(os.getgid())]
         output = subprocess.DEVNULL if quiet else None
         ours: list[int] = []
         theirs: list[int] = []
@@ -408,8 +434,9 @@ INNER = "_inner"
 def main(argv: Sequence[str]) -> int:
     if argv[:1] == [INNER]:
         signal.signal(signal.SIGINT, signal.SIG_DFL)
-        path, port, uid, gid, piped, *command = argv[1:]
-        return inner(path, int(port), int(uid), int(gid), bool(piped), command)
+        folder, ports, uid, gid, piped, *command = argv[1:]
+        numbers = [int(port) for port in ports.split(",")]
+        return inner(folder, numbers, int(uid), int(gid), bool(piped), command)
     return 2
 
 
