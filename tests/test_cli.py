@@ -98,7 +98,15 @@ def test_option_values_are_not_commands(
     assert len(seen) == 2
 
 
-def test_terminals_ignore_crashed_ones(workspace: Any):
+def test_terminals_ignore_crashed_ones(workspace: Any, monkeypatch: pytest.MonkeyPatch):
+    flock = fcntl.flock
+
+    def nfs_flock(file: Any, operation: int):
+        if operation & fcntl.LOCK_EX:
+            assert file.writable()
+        flock(file, operation)
+
+    monkeypatch.setattr(fcntl, "flock", nfs_flock)
     folder = workspace.state / "terminals"
     assert workspace.terminals() == 0
     with workspace.attached():

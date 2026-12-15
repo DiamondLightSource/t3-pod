@@ -383,7 +383,8 @@ class Workspace:
         count = 0
         for path in (self.state / kind).glob("[0-9]*"):
             try:
-                with path.open() as mark:
+                # NFS requires a writable descriptor for an exclusive lock.
+                with path.open("r+") as mark:
                     fcntl.flock(mark, fcntl.LOCK_EX | fcntl.LOCK_NB)
                     path.unlink()
             except BlockingIOError:
