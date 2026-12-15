@@ -1,9 +1,11 @@
 import json
+import subprocess
+from pathlib import Path
 from unittest.mock import call, patch
 
 import pytest
 
-from t3_pod import runtime
+from t3_pod import __version__, cli, runtime
 
 
 def inspection(version: str | None) -> str:
@@ -56,3 +58,44 @@ def test_recheck_local_label_before_create():
     ):
         runtime.workspace_image()
     run.assert_called_once_with("image", "inspect", runtime.IMAGE)
+
+
+def test_build_command_labels_and_checks_installed_image():
+    with (
+        patch.object(cli, "podman", return_value="true"),
+        patch.object(subprocess, "run") as build,
+        patch.object(cli, "workspace_image") as verify,
+    ):
+        assert cli.main(["build"]) == 0
+    build.assert_called_once_with(
+        [
+            "podman",
+            "build",
+            "--label",
+            f"{runtime.VERSION_LABEL}={__version__}",
+            "-t",
+            runtime.IMAGE,
+            str(Path(cli.__file__).with_name("image")),
+        ],
+        check=True,
+    )
+    verify.assert_called_once_with()
+
+
+def test_pull_command():
+    with (
+        patch.object(cli, "podman", return_value="true"),
+        patch.object(cli, "pull_image") as pull,
+    ):
+        assert cli.main(["pull"]) == 0
+    pull.assert_called_once_with()
+
+
+def test_failed_inspection_suggests_local_build():
+    failure = subprocess.CalledProcessError(125, ["podman", "image", "inspect"])
+    with (
+        patch.object(runtime, "podman", side_effect=failure),
+        pytest.raises(ValueError, match="Cannot inspect .*t3-pod build") as error,
+    ):
+        runtime.workspace_image()
+    assert error.value.__cause__ is failure
