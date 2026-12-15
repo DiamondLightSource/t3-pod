@@ -453,8 +453,12 @@ def test_dedicated_container_reuse_and_failure(
 
     monkeypatch.setattr(runtime, "podman", podman)
     monkeypatch.setattr(runtime, "workspace_image", lambda: "pinned")
-    monkeypatch.setattr(runtime, "extra_mounts", lambda *_: [])
-    monkeypatch.setattr(runtime, "provider_mounts", lambda *_: [])
+
+    def no_mounts(*_: object) -> list[runtime.Mount]:
+        return []
+
+    monkeypatch.setattr(runtime, "extra_mounts", no_mounts)
+    monkeypatch.setattr(runtime, "provider_mounts", no_mounts)
     # The default profile: a kept container is inspected, validated, started.
     caps = ["CAP_" + c for c in hardening.CAPS]
     info["Config"]["User"] = "0:0"
