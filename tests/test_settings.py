@@ -200,6 +200,7 @@ def test_missing_gh_grant_not_offered_as_removed(
     cid = "c" * 64
     (tmp_path / cid).mkdir()
     space = MagicMock(state=tmp_path, devcontainer=None)
+    space.terminals.return_value = 0
     broker = MagicMock()
     broker.policy.rules = None
 
@@ -215,7 +216,7 @@ def test_missing_gh_grant_not_offered_as_removed(
         patch.object(cli.subprocess, "call", return_value=0),
         patch.object(cli, "keep") as offer,
     ):
-        assert cli.launch(space, prepared, False) == 0
+        assert cli.launch(space, prepared, False, ["true"]) == 0
     assert offer.call_args.args[2]["gh_auth"] == ["edit"]
     assert "edit not applied (No token)" in capsys.readouterr().err
 

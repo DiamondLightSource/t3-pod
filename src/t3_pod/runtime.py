@@ -352,6 +352,43 @@ class Workspace:
             podman("stop", "--ignore", "-t", "5", self.name)
         self.record.unlink(missing_ok=True)
 
+    def running(self) -> bool:
+        """Whether a launch holds this project's session lock."""
+        with (self.state / "lock").open("w") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return True
+        return False
+
+    @contextlib.contextmanager
+    def attached(self):
+        """Mark this terminal as attached to the session while it runs."""
+        folder = self.state / "terminals"
+        folder.mkdir(mode=0o700, exist_ok=True)
+        path = folder / str(os.getpid())
+        with path.open("w") as mark:
+            # The lock ends with the process, so a crashed terminal never counts.
+            fcntl.flock(mark, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                path.unlink(missing_ok=True)
+
+    def terminals(self) -> int:
+        """Count the attached terminals, forgetting any that crashed."""
+        count = 0
+        for path in (self.state / "terminals").glob("[0-9]*"):
+            try:
+                with path.open() as mark:
+                    fcntl.flock(mark, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    path.unlink()
+            except BlockingIOError:
+                count += 1
+            except FileNotFoundError:
+                pass
+        return count
+
     def reset(self) -> None:
         with (self.state / "lock").open("w") as lock:
             try:
@@ -376,7 +413,7 @@ class Workspace:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 raise ValueError(
-                    "Session running. Use window, verify or stop."
+                    "Session running. Use shell, window, verify or stop."
                 ) from None
             # A kept container binds the same path at every start. The state
             # directory can be on NFS, which keep-id bind sources cannot reach.

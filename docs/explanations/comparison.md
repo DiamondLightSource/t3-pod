@@ -15,6 +15,7 @@ which processes share the network restrictions.
 | --- | --- | --- |
 | Default launch | Claude Code CLI | T3 server and confined browser |
 | Agents | Claude Code, Codex and Pi | Claude Code and Codex |
+| Terminal use | `claude-sandbox`, `claude-sandbox codex`, `shell` | `t3-pod claude`, `t3-pod codex`, `t3-pod shell`, `t3-pod exec`; any number of terminals attach to the session |
 | T3 Code | Not bundled since 5.5.0-beta.1 (moved to t3-sandbox) | Included, new threads default to Auto |
 | First browser pairing | Enter the terminal code | Automatic via one-time URL |
 | Project devcontainer | Install inside a compatible devcontainer | Launches python-copier-template devcontainers, including their hooks, with the same profiles and tools from the image (replaces the offline developer stage) |

@@ -100,9 +100,9 @@ def archive() -> bytes:
     return data
 
 
-def cli(folder: Path) -> list[str]:
+def node() -> str:
     try:
-        node = distribution("nodejs-wheel-binaries").locate_file(
+        path = distribution("nodejs-wheel-binaries").locate_file(
             "nodejs_wheel/bin/node"
         )
     except PackageNotFoundError:
@@ -110,13 +110,17 @@ def cli(folder: Path) -> list[str]:
             "Devcontainers need the installed t3-pod package with its Node "
             "dependency. Install it with uv tool install."
         ) from None
+    return str(path)
+
+
+def cli(folder: Path) -> list[str]:
     bundle = folder / "devcontainer.js"
     with tarfile.open(fileobj=io.BytesIO(archive())) as tar:
         script = tar.extractfile("package/dist/spec-node/devContainersSpecCLI.js")
         if script is None:
             raise ValueError("Missing devcontainer CLI bundle")
         bundle.write_bytes(script.read())
-    return [str(node), str(bundle)]
+    return [node(), str(bundle)]
 
 
 def parse_mount(value: Any) -> Mount:
@@ -634,7 +638,9 @@ def plan(workspace: "Workspace", writable_parent: bool = False) -> Plan:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise ValueError("Session running. Use window, verify or stop.") from None
+            raise ValueError(
+                "Session running. Use shell, window, verify or stop."
+            ) from None
         shutil.rmtree(folder, ignore_errors=True)
         folder.mkdir(mode=0o700)
         command = cli(folder)
@@ -739,3 +745,23 @@ def plan(workspace: "Workspace", writable_parent: bool = False) -> Plan:
                 "install t3-pod elsewhere."
             )
     return result_plan
+
+
+def running(workspace: "Workspace") -> Plan:
+    """Enough of the running session's plan to exec into its container.
+
+    The session's wrapper folder still holds the CLI, the override
+    configuration and the validated container ID.
+    """
+    folder = workspace.state / "devcontainer"
+    project = workspace.project
+    return Plan(
+        project,
+        workspace.name,
+        workspace.state,
+        {},
+        (project, "", True),
+        "",
+        folder=folder,
+        command=[node(), str(folder / "devcontainer.js")],
+    )

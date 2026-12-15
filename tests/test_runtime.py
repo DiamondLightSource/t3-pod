@@ -196,6 +196,7 @@ def test_profile_selection(tmp_path: Path):
     ):
         workspace.return_value.state = tmp_path
         workspace.return_value.devcontainer = None
+        workspace.return_value.running.return_value = False
 
         def run(*args: str):
             assert (
