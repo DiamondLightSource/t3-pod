@@ -115,6 +115,16 @@ When `DISPLAY` is a TCP display on loopback, as `ssh -X` sets, a second
 relay reaches only that display's port, which still checks its own
 Xauthority cookie.
 
+The launcher uses a private Chromium debugging pipe without a listening
+port. An isolated listener in the top-level T3 page cancels unhandled
+HTTP(S) link clicks before navigation. A trusted press can hand one
+destination to the host's `xdg-open`. A script opening the same link
+during the click shares that allowance and can briefly create a confined
+popup. Automatic navigation, frame content and menu commands without a
+link receive no allowance. Loopback addresses stay local. The page
+controls the link destination. The desktop browser has its own network
+access and sessions, outside the workspace's HTTPS policy.
+
 CONNECT limits destinations, not content. A tunnel can carry arbitrary
 traffic to an approved endpoint. DNS queries can disclose data. Shared
 hosting, public relays, route changes and globally addressed internal

@@ -13,7 +13,7 @@ import time
 from collections.abc import Sequence
 from pathlib import Path
 
-from . import __version__, control, devcontainer, engine, relay, window
+from . import __version__, control, devcontainer, engine, links, relay, window
 from .endpoint import Endpoint
 from .github import (
     active_profiles,
@@ -71,7 +71,8 @@ def open_window(workspace: Workspace) -> int:
             reason = endpoint.ended()
             return reason is not None
 
-        status = confined.run(command, quiet=True, until=ended)
+        control_pipe = links.configure(command)
+        status = confined.run(command, quiet=True, until=ended, control=control_pipe)
     # Say why, or the window just vanishes.
     if reason:
         where = log or (None if endpoint.gone else f"podman logs {cid}")

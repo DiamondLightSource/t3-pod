@@ -1,0 +1,239 @@
+# Adapted from DiamondLightSource/t3-sandbox and claude-sandbox (Apache-2.0).
+"""The private Chromium pipe and desktop link handoff."""
+
+import json
+import os
+import subprocess
+import threading
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from t3_pod import devcontainer, links
+
+DOCS = "https://docs.python.org/3/?q=a&b#c"
+
+
+class Browser:
+    def __init__(self):
+        self.sent: list[links.Message] = []
+        self.shown: list[str] = []
+        self.links = links.Links(self.sent.append, self.shown.append)
+        self.links.start()
+        self.event("Target.attachedToTarget", sessionId="main", targetInfo={})
+
+    def event(self, method: str, session: str = "main", **params: Any):
+        self.links.handle({"method": method, "sessionId": session, "params": params})
+
+    def click(self, payload: str):
+        self.event("Runtime.bindingCalled", name="clicked", payload=payload)
+
+
+def test_binding_is_private_and_installed_before_resume():
+    browser = Browser()
+    attach, page, runtime, binding, script, resume = browser.sent
+    assert attach["params"]["waitForDebuggerOnStart"]
+    assert attach["params"]["filter"] == [{"type": "page"}]
+    assert page["method"] == "Page.enable"
+    assert runtime["method"] == "Runtime.enable"
+    assert binding["method"] == "Runtime.addBinding"
+    assert script["method"] == "Page.addScriptToEvaluateOnNewDocument"
+    assert script["params"]["runImmediately"]
+    world = script["params"]["worldName"]
+    assert world and binding["params"]["executionContextName"] == world
+    assert resume["method"] == "Runtime.runIfWaitingForDebugger"
+
+
+@pytest.mark.parametrize("popup_first", [True, False])
+def test_anchor_and_script_share_one_handoff(popup_first: bool):
+    b = Browser()
+    b.click("+" + DOCS)
+    if not popup_first:
+        b.click("open")
+    b.event("Page.windowOpen", url=DOCS, userGesture=True)
+    b.click("open")
+    assert b.shown == [DOCS]
+    b.click("+http://example.org/")
+    b.click("open")
+    assert b.shown == [DOCS, "http://example.org/"]
+
+
+def test_no_unsolicited_or_unrelated_navigation():
+    b = Browser()
+    b.event("Runtime.bindingCalled", name="other", payload="+" + DOCS)
+    b.click("open")
+    b.event("Page.windowOpen", url=DOCS, userGesture=True)
+    b.click("+" + DOCS)
+    b.event("Page.windowOpen", url=DOCS, userGesture=False)
+    b.event("Page.windowOpen", "other", url=DOCS, userGesture=True)
+    b.event("Page.windowOpen", url=DOCS + "other", userGesture=True)
+    b.click("cancel")
+    b.event("Page.windowOpen", url=DOCS, userGesture=True)
+    b.click("+" + DOCS)
+    b.event("Runtime.executionContextsCleared")
+    b.click("open")
+    assert not b.shown
+
+
+def test_only_close_new_popups_navigating_off_site():
+    b = Browser()
+    for name in ("internal", "external"):
+        b.event(
+            "Target.attachedToTarget",
+            sessionId=name,
+            targetInfo={"targetId": name, "openerId": "main"},
+        )
+    b.event(
+        "Page.frameStartedNavigating",
+        "internal",
+        frameId="internal",
+        url="http://127.0.0.1:3773/preview",
+    )
+    for name in ("main", "internal", "external"):
+        b.event("Page.frameStartedNavigating", name, frameId=name, url=DOCS)
+    assert [m["params"] for m in b.sent if m["method"] == "Target.closeTarget"] == [
+        {"targetId": "external"}
+    ]
+    assert not b.shown
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://127.0.0.1:3773/pair#token=secret",
+        "https://localhost.:3773/",
+        "https://server.example/pair#token=example",
+        "http://[::1]/",
+        "http://[::ffff:127.0.0.1]/",
+        "http://127.1/",
+        "http://0x7f000001/",
+        "http://%31%32%37.0.0.1/",
+        "http://0.0.0.0/",
+        "http://127.0.0.1:3773@example.org/",
+        "file:///tmp/a",
+        "javascript:void(0)",
+        "--help",
+        "https:///path",
+        "https://[",
+        "https://a:99999/",
+        'http://a/"b',
+        "https://a/ x",
+        "http://a/\n",
+        "https://a/\\",
+        DOCS + "x" * 8192,
+    ],
+)
+def test_bad_or_local_urls_never_reach_the_opener(url: str):
+    b = Browser()
+    b.click("+" + url)
+    b.event("Page.windowOpen", url=url, userGesture=True)
+    b.click("open")
+    assert not b.shown
+
+
+def test_serve_speaks_the_pipes_framing() -> None:
+    (theirs, write), (read, ours) = os.pipe(), os.pipe()
+    shown: list[str] = []
+    done = threading.Thread(target=links.serve, args=(read, write, shown.append))
+    done.start()
+    assert json.loads(os.read(theirs, 4096).rstrip(b"\0"))["id"] == 1
+    info = {"sessionId": "s", "targetInfo": {"targetId": "t", "url": ""}}
+    event = json.dumps({"method": "Target.attachedToTarget", "params": info}).encode()
+    os.write(ours, event[:9])  # in two pieces, then two at once
+    os.write(ours, event[9:] + b'\0{"method": "Other"}\0')
+    told = b""
+    while b"runIfWaitingForDebugger" not in told:
+        told += os.read(theirs, 4096)
+    os.close(ours)
+    done.join(5)
+    assert not done.is_alive()
+    os.close(theirs)
+
+
+def test_open_outside_passes_one_argument(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    program = tmp_path / "open"
+    script = f'printf "%s|" "$PWD" "$#" "$@" > {out}.new; mv {out}.new {out}'
+    program.write_text(f"#!/bin/sh\n{script}\n")
+    program.chmod(0o755)
+    links.open_outside(str(program), "https://a/$(id)&b;c")
+    for _ in range(100):
+        if out.exists():
+            break
+        threading.Event().wait(0.05)
+    assert out.read_text() == "/|1|https://a/$(id)&b;c|"
+    links.open_outside(str(tmp_path / "absent"), "https://a/")  # no error
+
+
+def test_configure(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+):
+    command = ["chrome", "--app=http://127.0.0.1:3773/"]
+    monkeypatch.setenv("PATH", str(tmp_path))
+    assert links.configure(command) is None
+    assert "copy its address" in capsys.readouterr().err
+    assert len(command) == 2
+    opener = tmp_path / "xdg-open"
+    opener.touch(mode=0o700)
+    assert links.configure(command)
+    assert command == [
+        "chrome",
+        "--remote-debugging-pipe",
+        "--app=http://127.0.0.1:3773/",
+    ]
+
+
+def test_listener_cancels_only_unhandled_external_activations():
+    # Exercise the actual isolated script with capture, page action and bubble
+    # in order. A desktop check additionally covers Chromium's default action.
+    fixture = """
+const assert = require('node:assert/strict');
+const window = globalThis, top = window, location = new URL('http://127.0.0.1:3773/');
+const reports = [], clicked = value => reports.push(value);
+const capture = {}, bubble = {};
+const addEventListener = (type, fn, first) => (first ? capture : bubble)[type] = fn;
+const removeEventListener = type => delete bubble[type];
+class HTMLAnchorElement extends URL {
+  hasAttribute(name) { return name === 'href'; }
+}
+const a = new HTMLAnchorElement('https://example.org/path');
+"""
+    exercise = """
+function activate(type, options = {}, handled = false) {
+  const e = {isTrusted: true, cancelable: true, button: type === 'click' ? 0 : 1,
+             composedPath: () => [{}, a],
+             preventDefault() { this.defaultPrevented = true; },
+             ...options};
+  capture[type](e);
+  assert(!e.defaultPrevented);
+  if (handled) e.preventDefault();
+  bubble[type]?.(e);
+  return !!e.defaultPrevented;
+}
+for (const [type, options] of [['click', {}], ['click', {ctrlKey:true}],
+                               ['click', {shiftKey:true}], ['auxclick', {}]]) {
+  capture.pointerdown({isTrusted:true, button:type === 'click' ? 0 : 1});
+  assert(activate(type, options));
+  assert.deepEqual(reports.splice(0), ['+' + a.href, 'open']);
+  activate(type); // second click from the same press
+  assert.deepEqual(reports, []);
+}
+capture.keydown({isTrusted:true, key:'Enter'});
+assert(activate('click'));
+assert.deepEqual(reports.splice(0), ['+' + a.href, 'open']);
+capture.keydown({isTrusted:true, key:'Enter', repeat:true});
+activate('click');
+capture.pointerdown({isTrusted:true, button:0});
+activate('click', {isTrusted:false});
+assert.deepEqual(reports, []);
+activate('click', {}, true);
+assert.deepEqual(reports.splice(0), ['+' + a.href, 'cancel']);
+a.href = location.href + 'pair#token=example';
+capture.pointerdown({isTrusted:true, button:0});
+assert(!activate('click'));
+assert.deepEqual(reports, []);
+"""
+    subprocess.run(
+        [devcontainer.node(), "-e", fixture + links.CLICKS + exercise], check=True
+    )
