@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Give a workspace GitHub access &#8212; t3-pod 0.1.0b5.dev2+g80bd8473d documentation</title>
+    <title>Give a workspace GitHub access &#8212; t3-pod 0.1.0b5.dev4+gd845fc991 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=7fd6de30"></script>
+    <script src="../_static/documentation_options.js?v=7daf7418"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -502,11 +502,12 @@
 <code class="docutils literal notranslate"><span class="pre">gir1.2-secret-1</span></code> and an unlocked desktop keyring. Run these commands
 on the host, even without a running workspace.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>gh-auth<span class="w"> </span>--add<span class="w"> </span><span class="nb">readonly</span>
-t3-pod<span class="w"> </span>gh-auth<span class="w"> </span>--status
+t3-pod<span class="w"> </span>gh-auth<span class="w"> </span>--saved
 </pre></div>
 </div>
 <p>Choose a short-lived fine-grained PAT with public repository read access
-only. Adding a name again rotates its PAT after validation. Use
+only. Adding a name again rotates its PAT after validation. <code class="docutils literal notranslate"><span class="pre">--saved</span></code>
+lists saved token names in the host keyring. Use
 <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">gh-auth</span> <span class="pre">--delete</span> <span class="pre">NAME</span></code> to delete a local entry. Revoke the PAT
 separately on GitHub.</p>
 <p>At startup the launcher automatically grants the profile named
@@ -517,12 +518,16 @@ ones if you enabled them. No other profile is granted automatically.</p>
 <section id="grant-more-profiles">
 <h2>Grant more profiles<a class="headerlink" href="#grant-more-profiles" title="Link to this heading">#</a></h2>
 <p>Name profiles to help agents choose among them. From another <strong>host</strong>
-terminal grant one or more existing profiles to the current workspace.
+terminal grant one or more saved profiles to the current workspace with
+<code class="docutils literal notranslate"><span class="pre">--grant</span></code>, or name them alone. <code class="docutils literal notranslate"><span class="pre">--list</span></code> shows the workspace’s grants.
 Use <code class="docutils literal notranslate"><span class="pre">--project</span> <span class="pre">PATH</span></code> if running outside the project’s directory.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>gh-auth<span class="w"> </span>edit<span class="w"> </span>other-org
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>gh-auth<span class="w"> </span>--grant<span class="w"> </span>edit<span class="w"> </span>other-org
 t3-pod<span class="w"> </span>gh-auth<span class="w"> </span>--list
 </pre></div>
 </div>
+<p><code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">gh-auth</span> <span class="pre">--add</span> <span class="pre">NAME</span> <span class="pre">--grant</span></code> saves or rotates a token and grants
+it in one command. With no running workspace it saves the token and
+says that granting needs a running session.</p>
 </section>
 <section id="use-github-from-the-workspace">
 <h2>Use GitHub from the workspace<a class="headerlink" href="#use-github-from-the-workspace" title="Link to this heading">#</a></h2>
