@@ -82,7 +82,9 @@ These flags leave provider sharing and network restrictions unchanged.
 
 ## Live Ubuntu tools
 
-To add `tree` or `hello` without restarting T3, opt in at launch.
+On amd64, opt in at launch to add `tree` or `hello` without restarting T3.
+Live tools are unavailable on ARM64 because the configured Ubuntu archives
+serve amd64 packages. Other workspace features still support ARM64.
 Run the second command in another **host** terminal for the same project.
 
 ```bash
@@ -98,7 +100,11 @@ Copies made in the project or persistent volumes survive.
 The host downloads each tool in a fresh, unprivileged helper using the
 session image, without project, provider, GitHub or T3 mounts. A dedicated
 HTTPS broker allows only `archive.ubuntu.com` and `security.ubuntu.com`.
-If using `--allow`, both must already be permitted. APT checks Ubuntu
+Both names must be permitted at launch and by the current HTTPS policy.
+Withdrawing a name closes its open tunnels and blocks new installations
+until access returns. Existing tools remain available. The helper receives
+only its archive socket and has no access to TCP grants, extra mounts or
+host controls. APT checks Ubuntu
 archive signatures and package hashes for Resolute, updates and security.
 Versions can change. Only the requested executable is published. Running
 it gives it access to everything the workspace user can read or change.
@@ -324,8 +330,8 @@ the previous policy in force. `--reset` restores the launch list, including
 unrestricted public IPv4 if launched without `--allow`.
 
 The launcher keeps these changes in memory for this session only. Its
-control socket lives outside the container mounts. CONNECT and GitHub
-share the policy. Withdrawal shuts down affected upstream sockets, including
+control socket lives outside the container mounts. CONNECT, GitHub and
+the optional live tool helper share the policy. Withdrawal shuts down affected upstream sockets, including
 open tunnels. Interrupted GitHub downloads may be partial even when the
 response began with a success status. Already sent data and completed
 actions cannot be recalled.

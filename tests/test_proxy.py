@@ -85,7 +85,7 @@ class Policy(unittest.TestCase):
         # Only the CONNECT name is checked. Both tenants use one endpoint.
         from io import BytesIO
 
-        server = Mock(policy=proxy.Policy({"approved.example.org"}))
+        server = Mock(exact_hosts=None, policy=proxy.Policy({"approved.example.org"}))
         resolve.return_value = ("9.9.9.9", 443)
         client = Mock()
         for tenant in ("other", "approved"):

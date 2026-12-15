@@ -4,8 +4,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from .proxy import Broker
-from .runtime import ARCHIVES, Workspace, serving
+from .control import command
+from .runtime import Workspace, require_archives
 
 TOOLS = ("tree", "hello")
 
@@ -23,7 +23,7 @@ for suite in resolute resolute-updates resolute-security; do
     if [ "$suite" = resolute-security ]; then host=security.ubuntu.com; fi
     echo "deb [signed-by=$key] https://$host/ubuntu $suite main universe"
 done > sources.list
-socat TCP-LISTEN:8181,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:/broker/proxy &
+socat TCP-LISTEN:8181,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:/archive.sock &
 apt() {
     apt-get -o Dir::Etc::sourcelist=/tmp/sources.list \
         -o Dir::Etc::sourceparts=- -o Dir::State::lists=/tmp/lists \
@@ -47,12 +47,12 @@ def install(workspace: Workspace, name: str):
     if not record.is_file():
         raise ValueError("Start with --live-tools to enable package downloads")
     image, directory = record.read_text().splitlines()
-    with (
-        tempfile.TemporaryDirectory(dir="/tmp") as tmp,
-        Broker(Path(tmp) / "proxy", ARCHIVES) as broker,
-        serving(broker),
-        tempfile.NamedTemporaryFile(dir=workspace.state, delete=False) as output,
-    ):
+    folder = record.parent
+    require_archives(command(folder, "list", []))
+    archive = folder / "archive"
+    if not archive.is_socket():
+        raise ValueError("Archive proxy unavailable")
+    with tempfile.NamedTemporaryFile(dir=workspace.state, delete=False) as output:
         path = Path(output.name)
         try:
             subprocess.run(
@@ -70,7 +70,7 @@ def install(workspace: Workspace, name: str):
                     "--http-proxy=false",
                     "--workdir=/tmp",
                     "--mount",
-                    f"type=bind,src={tmp},dst=/broker,ro,bind-nonrecursive",
+                    f"type=bind,src={archive},dst=/archive.sock,ro,bind-nonrecursive",
                     "--entrypoint=/usr/bin/env",
                     image,
                     "-i",
@@ -87,6 +87,7 @@ def install(workspace: Workspace, name: str):
             )
             if workspace.current() != cid or not path.stat().st_size:
                 raise ValueError("Session changed or empty download")
+            require_archives(command(folder, "list", []))
             path.chmod(0o555)
             path.replace(Path(directory) / name)
         finally:

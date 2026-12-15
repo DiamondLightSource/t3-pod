@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 IMAGE = "localhost/t3-pod:" + __version__.replace("+", "_")
 REGISTRY = "ghcr.io/diamondlightsource/t3-pod"
 VERSION_LABEL = "org.opencontainers.image.version"
-ARCHIVES = {"archive.ubuntu.com", "security.ubuntu.com"}
+ARCHIVES = frozenset({"archive.ubuntu.com", "security.ubuntu.com"})
 STATE = Path.home() / ".local/share/t3-pod"
 
 
@@ -245,6 +245,21 @@ def grant_directory(folder: Path):
         shutil.rmtree(folder)
 
 
+def require_archives(allowed: set[str] | None):
+    if not all(destination(h + ":443", allowed) for h in ARCHIVES):
+        raise ValueError("Live tools require Ubuntu archive and security HTTPS access")
+
+
+@contextlib.contextmanager
+def archive_proxy(folder: Path, policy: Policy):
+    with (
+        address(folder, "archive") as path,
+        Broker(Path(path), policy, exact_hosts=ARCHIVES) as broker,
+        serving(broker),
+    ):
+        yield
+
+
 class Workspace:
     def __init__(self, project: Path):
         self.project = project.resolve()
@@ -289,10 +304,9 @@ class Workspace:
             bridge = Path(tmp)
             policy = Policy(allowed)
             if live_tools:
-                if not all(destination(h + ":443", allowed) for h in ARCHIVES):
-                    raise ValueError(
-                        "Live tools require Ubuntu archive and security HTTPS access"
-                    )
+                require_archives(allowed)
+                if any(c in str(self.state) for c in ',\n"'):
+                    raise ValueError("Unsupported state path")
             with (
                 Broker(bridge / "proxy", policy) as broker,
                 serving(broker),
@@ -301,7 +315,9 @@ class Workspace:
                     if live_tools
                     else contextlib.nullcontext()
                 ) as tools,
-                self.container(bridge, allowed, profile, env_file, mounts, tools) as cid,
+                self.container(
+                    bridge, allowed, profile, env_file, mounts, tools
+                ) as cid,
                 grant_directory(self.state / cid) as folder,
                 GitHub(bridge / "github", folder, policy) as gh,
                 serving(gh),
@@ -310,6 +326,7 @@ class Workspace:
                 serving(control),
                 relay.control(folder, bridge) as tcp,
                 serving(tcp),
+                archive_proxy(folder, policy) if tools else contextlib.nullcontext(),
             ):
                 if tools:
                     image = podman("container", "inspect", "-f", "{{.Image}}", cid)
@@ -335,8 +352,14 @@ class Workspace:
         extra: list[str] = []
         if tools:
             binds.append((Path(tools), "/opt/live-bin", False))
-            env = json.loads(podman("image", "inspect", image))[0]["Config"]["Env"]
-            path = next(item for item in env if item.startswith("PATH="))
+            info = json.loads(podman("image", "inspect", image))[0]
+            if info.get("Architecture") != "amd64":
+                raise ValueError("Live tools currently require an amd64 image")
+            env: list[str] = info["Config"]["Env"]
+            paths = [item for item in env if item.startswith("PATH=")]
+            if len(paths) != 1 or paths[0] == "PATH=":
+                raise ValueError("Expected one image PATH")
+            path = paths[0]
             extra.extend(["-e", path + ":/opt/live-bin"])
         for source, dest, rw in binds:
             mode = "rw" if rw else "ro"

@@ -61,7 +61,9 @@ def launch(
     *,
     live_tools: bool = False,
 ) -> int:
-    with workspace.session(allowed, profile, env_file, mounts, live_tools=live_tools) as (cid, _):
+    with workspace.session(
+        allowed, profile, env_file, mounts, live_tools=live_tools
+    ) as (cid, _):
         if auto_auth:
             grant_readonly(workspace.state, cid)
         proc = None
