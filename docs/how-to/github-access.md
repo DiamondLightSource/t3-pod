@@ -95,6 +95,12 @@ Repository rules still apply. T3's native merge button uses its own credential.
 
 ## Reviews, CI and releases
 
+Grant write access only for the operations needed. Reviews require
+[Pull requests](https://docs.github.com/en/rest/pulls/reviews#create-a-review-for-a-pull-request),
+reruns require [Actions](https://docs.github.com/en/rest/actions/workflow-runs#re-run-a-workflow),
+and releases require [Contents](https://docs.github.com/en/rest/releases/releases#create-a-release).
+Some releases also require Workflows write access.
+
 The following examples use the named grant `edit`. Check the PR head,
 run ID and repository before writing. A review records the specified
 commit. It does not prevent later changes to the branch.

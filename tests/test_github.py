@@ -661,7 +661,14 @@ def test_review_ci_and_release(tmp_path: Path):
     repo = "repos/org/repo/"
     sha = "b" * 40
     review = {"commit_id": sha, "event": "APPROVE"}
-    inline = {"commit_id": sha, "path": "hello", "line": "3", "body": "why?"}
+    changes = {**review, "event": "REQUEST_CHANGES", "body": "Please adjust"}
+    inline = {
+        "side": "LEFT",
+        "commit_id": sha,
+        "path": "hello",
+        "line": "3",
+        "body": "why?",
+    }
     release = {"tag_name": "1.0b1", "prerelease": "true", "draft": "false"}
     with write_broker(path) as (token, conn):
         response = conn.return_value.getresponse.return_value.__enter__.return_value
@@ -669,6 +676,7 @@ def test_review_ci_and_release(tmp_path: Path):
         response.getheader.return_value = "application/json"
         for endpoint, fields, expected in [
             ("pulls/1/reviews", review, review),
+            ("pulls/1/reviews", changes, changes),
             ("pulls/1/comments", inline, {**inline, "line": 3}),
             ("pulls/1/comments/2/replies", {"body": "reply"}, {"body": "reply"}),
             ("actions/runs/42/rerun", {}, {}),
@@ -692,6 +700,7 @@ def test_review_ci_and_release(tmp_path: Path):
         token.reset_mock()
         for endpoint, invalid in [
             ("pulls/1/reviews", {"event": "APPROVE"}),
+            ("pulls/1/reviews", {**changes, "body": ""}),
             ("pulls/1/reviews", {**review, "event": "OTHER"}),
             ("pulls/1/comments", {**inline, "line": "-1"}),
             ("actions/runs/42/rerun", {"enable_debug_logging": "true"}),
@@ -716,6 +725,9 @@ def test_fixed_review_threads(tmp_path: Path):
     path = tmp_path / "github"
     target = "review-threads/PRRT_id/resolve"
     with write_broker(path) as (token, conn):
+        assert b"403" in request(
+            path, "readonly/repos/org/repo/pulls/5/threads?after=a%26b"
+        )
         for url in ("readonly/" + target, "edit/graphql", "edit/" + target + "?other"):
             assert b"403" in request(path, url, "POST", body=b"{}")
         assert b"400" in request(
@@ -728,9 +740,9 @@ def test_fixed_review_threads(tmp_path: Path):
         for method, url, query, variables in [
             (
                 "GET",
-                "readonly/repos/org/repo/pulls/5/threads?after=abc",
+                "readonly/repos/org/repo/pulls/5/threads?after=a+b%3D%3D",
                 github.THREADS,
-                {"owner": "org", "repo": "repo", "number": 5, "after": "abc"},
+                {"owner": "org", "repo": "repo", "number": 5, "after": "a+b=="},
             ),
             ("POST", "edit/" + target, github.RESOLVE, {"id": "PRRT_id"}),
         ]:
@@ -767,6 +779,10 @@ def test_client_empty_rerun_and_graphql_errors():
         runpy.run_path(str(client))
         sys.argv[4] = "repos/o/r/releases"
         with pytest.raises(SystemExit, match="Empty GitHub response"):
+            runpy.run_path(str(client))
+        sys.argv[4] = "repos/o/r/pulls/1/reviews"
+        response.status = 400
+        with pytest.raises(SystemExit, match="commit_id"):
             runpy.run_path(str(client))
         sys.argv[4] = "review-threads/PRRT_id/resolve"
         response.status = 200

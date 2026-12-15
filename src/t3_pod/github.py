@@ -13,6 +13,7 @@ import sys
 import warnings
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
+from urllib.parse import unquote
 
 from . import settings
 from .forge import (
@@ -366,13 +367,17 @@ class GitHub(Broker):
     def prepare(self, method: str, target: str, write: bool, body: bytes) -> Upstream:
         if method == "GET" and (
             match := re.fullmatch(
-                rf"repos/({REPO})/pulls/([1-9][0-9]{{0,9}})/threads(?:[?]after=([A-Za-z0-9_+=/-]+))?",
+                rf"repos/({REPO})/pulls/([1-9][0-9]{{0,9}})/threads"
+                r"(?:[?]after=([A-Za-z0-9_+=/%-]+))?",
                 target,
             )
         ):
+            cursor = unquote(match[3]) if match[3] else None
+            if cursor and not re.fullmatch(r"[A-Za-z0-9_+=/-]+", cursor):
+                raise ValueError("Invalid review thread cursor")
             owner, repo = match[1].split("/")
             return graphql(
-                THREADS, owner=owner, repo=repo, number=int(match[2]), after=match[3]
+                THREADS, owner=owner, repo=repo, number=int(match[2]), after=cursor
             )
         if (
             write

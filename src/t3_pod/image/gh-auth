@@ -70,6 +70,8 @@ try:
             502: "Check GitHub's status and the host's CA certificates.",
             503: "Retry or check the host keyring and saved GitHub profile.",
         }.get(response.status, "")
+        if method == "POST" and response.status == 400:
+            hint = "Check required fields. Reviews need a full commit_id and event."
         if method == "PATCH" and response.status == 400:
             hint = "Supply title, body or state (open or closed)."
         if method == "PUT":
