@@ -284,6 +284,8 @@ class Workspace:
         self.state = STATE / key
         self.state.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.record = self.state / "container"
+        # The running session's TCP grants, read when it ends.
+        self.grants: relay.Control | None = None
 
     def current(self):
         if not self.record.exists():
@@ -360,6 +362,7 @@ class Workspace:
                 raise ValueError("Session running. Exit it first.") from None
             podman("rm", "--ignore", "-f", "-t", "5", self.name)
             (self.state / "launch.json").unlink(missing_ok=True)
+            (self.state / "options.json").unlink(missing_ok=True)
 
     @contextlib.contextmanager
     def session(
@@ -404,6 +407,7 @@ class Workspace:
             ):
                 if self.devcontainer:
                     (folder / "devcontainer").touch()
+                self.grants = grants
                 yield cid, broker
 
     @contextlib.contextmanager

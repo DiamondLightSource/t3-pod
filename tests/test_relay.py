@@ -588,11 +588,12 @@ def test_launch_summary(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
     with (
         patch.object(Path, "home", return_value=tmp_path),
         patch.object(cli, "podman", return_value="true"),
-        patch.object(cli, "Workspace"),
+        patch.object(cli, "Workspace") as workspace,
         patch.object(cli, "workspace_image"),
         patch.object(cli, "launch", return_value=0) as launch,
         patch.object(relay.socket, "getaddrinfo", return_value=answers("10.1.2.3")),
     ):
+        workspace.return_value.state = tmp_path
         args = ["shell", "--project", str(project), "-y", "--dedicated"]
         assert (
             cli.main(

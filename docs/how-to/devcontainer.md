@@ -62,7 +62,9 @@ exactly as before. To decide without the question:
    Values resolved from your environment, such as `${localEnv:DISPLAY}`, do
    not trigger a new approval. The approval record is kept in
    `~/.local/share/t3-pod/<key>/devcontainer-approval`.
-4. The usual `Start with agent write access? [y/N]` prompt.
+4. The usual `Start with agent write access? [y/N]` prompt, when the access
+   differs from the last approved launch (see
+   [](remember-launch-options.md)).
 5. `devcontainer up` runs. Its progress, the `initializeCommand` output, the
    Podman build and the lifecycle hooks stream to the terminal. On the first
    launch it creates the container and runs every hook. On later launches it

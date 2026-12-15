@@ -552,27 +552,22 @@ def test_cli_extracts_bundle(tmp_path: Path):
     assert Path(node).name == "node" and Path(bundle).read_text() == "js"
 
 
-def options(**values: Any) -> Any:
-    defaults = {"dedicated": False, "devcontainer": False, "yes": False}
-    defaults["strict"] = False
-    return type("Options", (), {**defaults, **values})()
-
-
 def test_offer_devcontainer(project: Path):
+    choose = cli.choose_devcontainer
     with patch("builtins.input", return_value="") as ask:
-        assert cli.choose_devcontainer(project, options())
+        assert choose(project, None, False)
     prompt = ask.call_args.args[0]
     assert prompt.startswith("\n\n") and prompt.endswith("[Y/n] ")
     with patch("builtins.input", return_value="n"):
-        assert not cli.choose_devcontainer(project, options())
+        assert not choose(project, None, False)
     with patch("builtins.input") as ask:
-        assert cli.choose_devcontainer(project, options(devcontainer=True))
-        assert cli.choose_devcontainer(project, options(yes=True))
-        assert not cli.choose_devcontainer(project, options(dedicated=True, yes=True))
-        assert not cli.choose_devcontainer(project.parent, options())
+        assert choose(project, True, False)
+        assert choose(project, None, True)
+        assert not choose(project, False, True)
+        assert not choose(project.parent, None, False)
     ask.assert_not_called()
     with pytest.raises(ValueError, match="Missing"):
-        cli.choose_devcontainer(project.parent, options(devcontainer=True))
+        choose(project.parent, True, False)
 
 
 def test_devcontainer_flags_apply_at_launch_only():

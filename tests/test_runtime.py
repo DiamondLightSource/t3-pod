@@ -190,10 +190,11 @@ def test_profile_selection(tmp_path: Path):
     with (
         patch.object(Path, "home", return_value=tmp_path),
         patch.object(cli, "podman", return_value="true"),
-        patch.object(cli, "Workspace"),
+        patch.object(cli, "Workspace") as workspace,
         patch.object(cli, "workspace_image"),
         patch.object(cli, "launch", return_value=0) as launch,
     ):
+        workspace.return_value.state = tmp_path
 
         def run(*args: str):
             assert (

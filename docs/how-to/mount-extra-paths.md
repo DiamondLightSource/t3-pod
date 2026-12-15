@@ -15,8 +15,8 @@ t3-pod shell --project "$project" --isolated --no-gh-auth \
 
 Inside the container, read `/mnt/reference data` and `/mnt/notes.txt`
 and write to `/mnt/results`. Review the absolute paths and access modes
-before confirming. `--yes` approves all mounts. Supply the flags again on
-each launch. Restart to pick up an individually mounted file replaced by
+before confirming. `--yes` approves all mounts. The next plain launch
+mounts them again (see [](remember-launch-options.md)). Restart to pick up an individually mounted file replaced by
 a host editor. Removing a mount does not erase copies in persistent state.
 
 ## Choose paths

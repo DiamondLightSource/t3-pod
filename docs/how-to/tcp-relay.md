@@ -17,8 +17,9 @@ t3-pod --allow-ip pmac-01 --allow-ip 172.23.10.0/24:22,23
 ```
 
 The launch summary lists each grant before you approve the launch, with the
-addresses that a host name resolved to on the host. Grants last for the
-session; the next launch has only the grants you give it.
+addresses that a host name resolved to on the host. A plain relaunch
+grants them again, and grants changed during a session can be kept for the
+next one (see [](remember-launch-options.md)).
 
 ## Grant and revoke during a session
 

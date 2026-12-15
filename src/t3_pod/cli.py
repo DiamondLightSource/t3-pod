@@ -11,7 +11,14 @@ from pathlib import Path
 
 from . import __version__, control, devcontainer, engine, relay, window
 from .endpoint import Endpoint
-from .github import grant_options, grant_readonly, manage, manage_profiles
+from .github import (
+    active_profiles,
+    grant_options,
+    grant_readonly,
+    manage,
+    manage_profiles,
+)
+from .github import grant as grant_profiles
 from .pairing import browser_url
 from .proxy import destination, parse_allowed
 from .runtime import (
@@ -23,6 +30,7 @@ from .runtime import (
     profile_path,
     workspace_image,
 )
+from .settings import LaunchOptions, confirm, keep, resolve_launch
 
 
 def open_window(workspace: Workspace) -> int:
@@ -78,10 +86,16 @@ def launch(
     env_file: Path | None,
     mounts: tuple[tuple[Path, bool], ...],
     tcp: tuple[relay.Grant, ...] = (),
+    options: LaunchOptions | None = None,
 ) -> int:
-    with workspace.session(allowed, profile, env_file, mounts, tcp) as (cid, _):
+    with workspace.session(allowed, profile, env_file, mounts, tcp) as (cid, broker):
         if auto_auth:
             grant_readonly(workspace.state, cid)
+        if options and options.gh_auth:
+            try:
+                grant_profiles(workspace.state / cid, options.gh_auth)
+            except (OSError, ValueError, subprocess.SubprocessError) as error:
+                print(f"t3-pod: no GitHub grants: {error}", file=sys.stderr)
         proc = None
         if desktop:
             proc = subprocess.Popen(
@@ -102,7 +116,15 @@ def launch(
         else:
             print("T3 is ready. Run verify-sandbox here. Exit this shell to stop.")
         try:
-            return subprocess.call(shell)
+            status = subprocess.call(shell)
+            # Not after a closed terminal or kill: stop() raises instead.
+            if options and workspace.grants:
+                profiles = set(active_profiles(workspace.state / cid))
+                if auto_auth:
+                    profiles.discard("readonly")
+                tcp_grants = list(workspace.grants.grants)
+                keep(workspace, options, broker.policy.rules, tcp_grants, [*profiles])
+            return status
         finally:
             if proc is not None and proc.poll() is None:
                 proc.terminate()
@@ -115,15 +137,16 @@ def stop(_signum: int, _frame: object) -> None:
     raise SystemExit(129)
 
 
-def choose_devcontainer(project: Path, opts: argparse.Namespace) -> bool:
-    """Offer the project's devcontainer unless a flag or --yes decides."""
-    if opts.dedicated:
+def choose_devcontainer(project: Path, choice: bool | None, yes: bool) -> bool:
+    """Offer the project's devcontainer unless a flag, saved choice or --yes
+    decides."""
+    if choice is False:
         return False
     if devcontainer.config_file(project) is None:
-        if opts.devcontainer:
+        if choice:
             raise ValueError(f"Missing {project / devcontainer.CONFIG}")
         return False
-    if opts.devcontainer or opts.yes:
+    if choice or yes:
         return True
     return input(
         "\n\nThis project has a devcontainer. Launch it with t3-pod hardening "
@@ -368,8 +391,8 @@ def main(args: Sequence[str] | None = None) -> int:
         if opts.command == "reset":
             workspace.reset()
             print(
-                f"Removed {workspace.name}. Kept: T3 threads, devcontainer caches "
-                "and provider profiles."
+                f"Removed {workspace.name} and its saved launch options. Kept: "
+                "T3 threads, devcontainer caches and provider profiles."
             )
             return 0
         if opts.command == "window":
@@ -407,18 +430,29 @@ def main(args: Sequence[str] | None = None) -> int:
                     *engine.VERIFY,
                 ]
             )
-        allowed = parse_allowed(opts.allow)
-        tcp = tuple(relay.parse(value) for value in opts.allow_ip)
+        options = resolve_launch(opts, workspace)
+        if options.saved:
+            print(
+                "Using this project's saved launch options. Any launch option "
+                "replaces them; t3-pod reset forgets them."
+            )
+        allowed = parse_allowed(options.allow)
+        tcp = tuple(relay.parse(value) for value in options.allow_ip)
         workspace_image()  # Pull a missing release image before any prompt.
-        workspace.strict = opts.strict
-        if choose_devcontainer(workspace.project, opts):
-            workspace.devcontainer = devcontainer.plan(workspace, opts.writable_parent)
+        workspace.strict = options.strict
+        options.devcontainer = choose_devcontainer(
+            workspace.project, options.devcontainer, opts.yes
+        )
+        if options.devcontainer:
+            workspace.devcontainer = devcontainer.plan(
+                workspace, options.writable_parent
+            )
             workspace.devcontainer.summary()
         else:
             print(
                 f"Writable project including Git metadata: {str(workspace.project)!r}"
             )
-        if opts.strict:
+        if options.strict:
             print("Strict: uid 1000, read-only system, no capabilities or apt")
             if workspace.kept():
                 print(
@@ -433,12 +467,13 @@ def main(args: Sequence[str] | None = None) -> int:
                 "--strict runs as uid 1000 with a read-only system."
             )
         print(
-            "HTTPS destinations:", sorted(allowed) if allowed else "public IPv4 hosts"
+            "HTTPS destinations:",
+            "public IPv4 hosts" if allowed is None else sorted(allowed),
         )
         for grant in tcp:
             ports = "" if grant.ports else " on all ports"
             print(f"TCP to {grant}{ports}, connected from this host")
-        profile = None if opts.isolated else profile_path(opts.config_profile)
+        profile = None if options.isolated else profile_path(options.config_profile)
         if profile:
             print(
                 f"Shared writable provider credentials, settings and history: {profile}"
@@ -446,15 +481,15 @@ def main(args: Sequence[str] | None = None) -> int:
         else:
             print("Temporary provider homes. Project and T3 state still persist.")
         env_file = None
-        if opts.env_file is not None:
-            env_file = opts.env_file.expanduser().absolute()
-        elif profile and not opts.no_env_file and (profile / ".env").exists():
+        if options.env_file is not None:
+            env_file = Path(options.env_file)
+        elif profile and not options.no_env_file and (profile / ".env").exists():
             env_file = profile / ".env"
         if env_file:
             print(f"All values in {env_file} are readable in the workspace.")
         requests = tuple(
-            (path, writable)
-            for paths, writable in ((opts.mount, False), (opts.mount_rw, True))
+            (Path(path), writable)
+            for paths, writable in ((options.mount, False), (options.mount_rw, True))
             for path in paths
         )
         dev = workspace.devcontainer
@@ -463,17 +498,17 @@ def main(args: Sequence[str] | None = None) -> int:
         for source, target, writable in binds:
             access = "read/write" if writable else "read-only"
             print(f"Mount {str(source)!r} -> {target!r} ({access})")
-        auto_auth = not opts.no_gh_auth and any(
+        auto_auth = not options.no_gh_auth and any(
             destination(host + ":443", allowed)
             for host in ("github.com", "api.github.com")
         )
         if auto_auth:
             print("GitHub reads will use the readonly profile if available.")
+        for name in options.gh_auth:
+            print(f"GitHub grant {name}, which may write")
         if dev:
             dev.approve(opts.yes)
-        if not opts.yes and input(
-            "Start with agent write access? [y/N] "
-        ).lower() not in ("y", "yes"):
+        if not confirm(workspace, options, opts.yes):
             return 1
         # A closed terminal or kill stops or removes the container as an exit.
         for number in (signal.SIGHUP, signal.SIGTERM):
@@ -487,6 +522,7 @@ def main(args: Sequence[str] | None = None) -> int:
             env_file,
             mounts=tuple((src, rw) for src, _, rw in binds),
             tcp=tcp,
+            options=options,
         )
     except (
         OSError,
