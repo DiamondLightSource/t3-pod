@@ -1,10 +1,13 @@
+import ipaddress
 import socket
 import subprocess
 import tempfile
-from contextlib import ExitStack, contextmanager
+from collections.abc import Generator
+from contextlib import contextmanager
 from io import BytesIO
 from pathlib import Path
-from unittest.mock import patch
+from typing import Any
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -13,118 +16,351 @@ from t3_pod.runtime import serving
 
 
 @pytest.mark.parametrize(
-    "target",
+    "value, text, ports",
     [
-        "localhost:80",
-        "127.1:80",
+        ("192.0.2.1", "192.0.2.1", ()),
+        ("192.0.2.1/32:22", "192.0.2.1:22", (22,)),
+        ("172.23.10.0/24:23,22,23", "172.23.10.0/24:22,23", (22, 23)),
+        ("10.0.0.0/255.0.0.0:5064", "10.0.0.0/8:5064", (5064,)),
+        ("8.8.8.8:65535", "8.8.8.8:65535", (65535,)),
+    ],
+)
+def test_parse_addresses(value: str, text: str, ports: tuple[int, ...]):
+    grant = relay.parse(value)
+    assert (grant.text, grant.name, grant.ports) == (text, None, ports)
+    assert str(grant) == text == relay.key(value)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "",
+        ":22",
+        "localhost",
         "127.0.0.1:80",
-        "169.254.1.2:80",
-        "0.0.0.0:80",
-        "224.0.0.1:80",
-        "255.255.255.255:80",
-        "::1:80",
-        "10.0.0.1",
+        "127.1:80",
+        "0.0.0.0",
+        "0.0.0.0/0",
+        "120.0.0.0/5",
+        "169.254.1.2",
+        "224.0.0.1",
+        "255.255.255.255",
+        "::1",
+        "[fe80::1]:22",
+        "10.0.0.1/24",
+        "10.0.0.1:",
         "10.0.0.1:*",
         "10.0.0.1:0",
         "10.0.0.1:65536",
         "10.0.0.1:080",
+        "10.0.0.1:22,,23",
+        "10.0.0.1:22-23",
         "10.0.0.1:80\n",
         "10.0.0.1:80/../proxy",
+        "10.1",
+        "1234",
+        "pmac_01",
+        "-pmac",
+        "pmac..diamond",
+        "pmäc",
+        "a" * 64,
+        "pmac 01",
     ],
 )
-def test_invalid_endpoint(target: str):
-    with pytest.raises(ValueError):
-        relay.endpoint(target)
+def test_invalid_grant(value: str):
+    with (
+        patch.object(relay.socket, "getaddrinfo", return_value=[]) as resolve,
+        pytest.raises(ValueError),
+    ):
+        relay.parse(value)
+    if value != "localhost":
+        resolve.assert_not_called()
+
+
+def answers(*ips: str) -> list[Any]:
+    return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, 0)) for ip in ips]
+
+
+def test_parse_host_name():
+    with patch.object(
+        relay.socket, "getaddrinfo", return_value=answers("10.1.2.3", "10.1.2.4") * 2
+    ) as resolve:
+        grant = relay.parse("PMAC-01:23,22")
+    resolve.assert_called_once_with("pmac-01", None, socket.AF_INET, socket.SOCK_STREAM)
+    assert grant.text == "pmac-01:22,23"
+    assert str(grant) == "pmac-01:22,23 (10.1.2.3, 10.1.2.4)"
+    assert grant.permits("10.1.2.4", 22)
+    assert not grant.permits("10.1.2.4", 24)
+    assert not grant.permits("10.1.2.5", 22)
+    for bad in (answers(), answers("10.1.2.3", "127.0.0.1"), OSError("no name")):
+        with (
+            patch.object(relay.socket, "getaddrinfo", side_effect=[bad]),
+            pytest.raises(ValueError),
+        ):
+            relay.parse("pmac-01")
+
+
+def test_permits_whole_range():
+    grant = relay.parse("172.23.10.0/24")
+    assert grant.permits("172.23.10.255", 1)
+    assert not grant.permits("172.23.11.0", 1)
+
+
+def test_configure():
+    grants = [
+        relay.parse("172.23.10.0/24:22,23"),
+        relay.parse("172.23.10.7"),
+        relay.parse("10.9.9.9:5064"),
+    ]
+    with patch.object(relay.subprocess, "run") as run:
+        relay.configure(1234, 4567, grants)
+    args, kwargs = run.call_args
+    assert args[0][:7] == ["podman", "unshare", "nsenter", "-t", "1234", "-n", "sh"]
+    # The single address inside the range is not added twice.
+    assert args[0][-2:] == ["10.9.9.9/32", "172.23.10.0/24"]
+    assert kwargs["input"].splitlines()[:5] == [
+        "table ip t3pod {}",
+        "delete table ip t3pod",
+        "table ip t3pod {",
+        "chain out {",
+        "type nat hook output priority -100; policy accept;",
+    ]
+    assert kwargs["input"].splitlines()[5:8] == [
+        "ip daddr 172.23.10.0/24 tcp dport { 22, 23 } redirect to :4567",
+        "ip daddr 172.23.10.7/32 meta l4proto tcp redirect to :4567",
+        "ip daddr 10.9.9.9/32 tcp dport { 5064 } redirect to :4567",
+    ]
+    assert kwargs["check"]
+
+
+def test_configure_none():
+    with patch.object(relay.subprocess, "run") as run:
+        relay.configure(1234, 4567, [])
+    args, kwargs = run.call_args
+    assert args[0][-2:] == [relay.APPLY, "sh"]
+    assert "redirect" not in kwargs["input"]
+
+
+def test_write_hosts(tmp_path: Path):
+    hosts = tmp_path / "hosts"
+    hosts.write_text(f"127.0.0.1\tlocalhost\n10.0.0.1\told\t{relay.MARK}\n")
+    with patch.object(relay.socket, "getaddrinfo", return_value=answers("10.1.2.3")):
+        grants = [relay.parse("pmac-01:22"), relay.parse("10.0.0.2")]
+    with patch.object(relay.subprocess, "run") as run:
+        relay.write_hosts(str(hosts), grants)
+    args, kwargs = run.call_args
+    assert args[0] == ["podman", "unshare", "tee", str(hosts)]
+    assert kwargs["input"] == (
+        f"127.0.0.1\tlocalhost\n10.1.2.3\tpmac-01\t{relay.MARK}\n"
+    )
+
+
+def grant(target: tuple[str, int]) -> relay.Grant:
+    """A grant for a loopback fixture, which parse() refuses."""
+    net = ipaddress.IPv4Network(target[0])
+    return relay.Grant(f"{target[0]}:{target[1]}", None, (net,), (target[1],))
+
+
+def loopback(_pid: int) -> socket.socket:
+    return socket.create_server(("127.0.0.1", 0))
 
 
 @contextmanager
-def session():
+def namespace(targets: dict[int, tuple[str, int]] | None = None):
+    """Stand in for the container's namespace: a loopback listener, whose
+    clients' original destinations come from ``targets`` by client port."""
+    mapping = targets if targets is not None else {}
+
+    def original(sock: socket.socket) -> tuple[str, int]:
+        return mapping[sock.getpeername()[1]]
+
+    with (
+        patch.object(relay, "Endpoint") as identity,
+        patch.object(
+            relay.subprocess, "check_output", return_value="4321 /hosts\n"
+        ) as inspect,
+        patch.object(relay, "listen", side_effect=loopback),
+        patch.object(relay, "configure") as configure,
+        patch.object(relay, "write_hosts") as hosts,
+        patch.object(relay, "original", side_effect=original),
+    ):
+        identity.return_value.changed.return_value = False
+        identity.return_value.cid = "a" * 64
+        yield identity, inspect, configure, hosts
+
+
+@contextmanager
+def session() -> Generator[tuple[Path, relay.Control]]:
     with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
         folder = Path(tmp) / ("a" * 64)
-        bridge = Path(tmp) / "egress"
         folder.mkdir()
-        bridge.mkdir()
-        with relay.control(folder, bridge) as control, serving(control):
-            yield folder, bridge
+        with relay.control(folder) as control, serving(control):
+            yield folder, control
+
+
+def dial(control: relay.Control, targets: dict[int, tuple[str, int]], target: Any):
+    assert control.relay
+    client = socket.socket()
+    client.settimeout(3)
+    client.bind(("127.0.0.1", 0))
+    targets[client.getsockname()[1]] = target
+    client.connect(control.relay.server_address)
+    return client
 
 
 def test_grants(capsys: pytest.CaptureFixture[str]):
-    target = "192.0.2.1:5000"
-    assert relay.endpoint(target) == ("192.0.2.1", 5000)
+    targets: dict[int, tuple[str, int]] = {}
     with (
         socket.create_server(("127.0.0.1", 0)) as fixture,
-        patch.object(relay, "Endpoint") as identity,
-        patch.object(relay, "endpoint", return_value=fixture.getsockname()),
+        namespace(targets) as (_, inspect, configure, hosts),
         patch.object(cli, "podman", return_value="true"),
         patch.object(cli, "Workspace") as workspace,
-        socket.socket(socket.AF_UNIX) as client,
+        session() as (folder, control),
     ):
         fixture.settimeout(3)
-        client.settimeout(3)
-        identity.return_value.changed.return_value = False
-        with session() as (folder, bridge), session() as (other, isolated):
-            workspace.return_value.state = folder.parent
-            workspace.return_value.current.return_value = folder.name
-            assert cli.main(["tcp"]) == 0
-            assert "TCP grants: none" in capsys.readouterr().out
-            assert not list(bridge.iterdir())
-            assert cli.main(["tcp", "--grant", target]) == 0
-            assert target in capsys.readouterr().out
-            assert relay.request(other, "list") == "TCP grants: none"
-            for path in (
-                isolated / "tcp-192.0.2.1-5000",
-                bridge / "tcp-192.0.2.2-5000",
-                bridge / "tcp-192.0.2.1-5001",
-                bridge / "control",
-            ):
-                with pytest.raises(FileNotFoundError):
-                    client.connect(str(path))
-            path = str(bridge / "tcp-192.0.2.1-5000")
-            client.connect(path)
+        target = fixture.getsockname()
+        workspace.return_value.state = folder.parent
+        workspace.return_value.current.return_value = folder.name
+        assert cli.main(["tcp"]) == 0
+        assert capsys.readouterr().out == "TCP grants: none\n"
+        configure.assert_not_called()
+        assert control.relay is None
+        assert cli.main(["tcp", "--grant", "192.0.2.1:22,23"]) == 0
+        assert capsys.readouterr().out == "TCP grants: 192.0.2.1:22,23\n"
+        inspect.assert_called_once()
+        assert control.relay
+        port = control.relay.server_address[1]
+        configure.assert_called_with(4321, port, [relay.parse("192.0.2.1:22,23")])
+        hosts.assert_called_with("/hosts", [relay.parse("192.0.2.1:22,23")])
+        # A loopback fixture as the device.
+        control.grants[f"{target[0]}:{target[1]}"] = grant(target)
+        with dial(control, targets, target) as client:
             with fixture.accept()[0] as peer:
                 peer.settimeout(3)
-                client.sendall(b"grant 192.0.2.2:5001\n")
-                assert peer.recv(128) == b"grant 192.0.2.2:5001\n"
-                assert relay.request(folder, "list") == "TCP grants: " + target
-                peer.sendall(b"ok")
-                assert client.recv(2) == b"ok"
-                assert cli.main(["tcp", "--revoke", target]) == 0
+                client.sendall(b"ping")
+                assert peer.recv(4) == b"ping"
+                peer.sendall(b"pong")
+                assert client.recv(4) == b"pong"
+                # Revoking another grant leaves this connection open.
+                assert cli.main(["tcp", "--revoke", "192.0.2.1:23,22"]) == 0
+                assert "192.0.2.1" not in capsys.readouterr().out
+                configure.assert_called_with(4321, port, [grant(target)])
+                client.sendall(b"more")
+                assert peer.recv(4) == b"more"
+                relay.request(folder, f"revoke {target[0]}:{target[1]}")
                 assert peer.recv(1) == client.recv(1) == b""
-            assert not list(bridge.iterdir())
-            relay.request(folder, "grant " + target)
-            identity.return_value.changed.return_value = True
-            with socket.socket(socket.AF_UNIX) as denied:
-                denied.settimeout(3)
-                denied.connect(path)
-                assert denied.recv(1) == b""
-            with pytest.raises(ValueError, match="lifetime"):
-                relay.request(folder, "list")
-            assert not list(bridge.iterdir())
-        identity.return_value.changed.return_value = False
-        with session() as (fresh, bridge):
-            assert relay.request(fresh, "list") == "TCP grants: none"
-            assert not list(bridge.iterdir())
+        # Not granted, so no upstream connection is made.
+        with dial(control, targets, target) as client:
+            assert client.recv(1) == b""
+        fixture.settimeout(0.2)
+        with pytest.raises(TimeoutError):
+            fixture.accept()
+        inspect.assert_called_once()
+
+
+def test_half_close():
+    """A client that ends its request with a half-close, like nc, still gets
+    the reply."""
+    targets: dict[int, tuple[str, int]] = {}
+    with (
+        socket.create_server(("127.0.0.1", 0)) as fixture,
+        namespace(targets),
+        session() as (folder, control),
+    ):
+        fixture.settimeout(3)
+        target = fixture.getsockname()
+        relay.request(folder, "grant 192.0.2.1")
+        control.grants["fixture"] = grant(target)
+        with dial(control, targets, target) as client:
+            client.sendall(b"status")
+            client.shutdown(socket.SHUT_WR)
+            with fixture.accept()[0] as peer:
+                peer.settimeout(3)
+                assert peer.recv(6) == b"status"
+                assert peer.recv(1) == b""
+                peer.sendall(b"ready")
+            assert client.recv(5) == b"ready"
+            assert client.recv(1) == b""
+
+
+def test_direct_connection_refused():
+    """A client that reaches the listener without the redirect has no
+    original destination."""
+    with (
+        namespace() as _,
+        patch.object(relay, "original", side_effect=OSError),
+        session() as (folder, control),
+    ):
+        relay.request(folder, "grant 192.0.2.1")
+        with dial(control, {}, None) as client:
+            assert client.recv(1) == b""
+
+
+def test_lifetime_change_clears_grants():
+    with namespace() as (identity, *_), session() as (folder, control):
+        relay.request(folder, "grant 192.0.2.1")
+        identity.return_value.changed.return_value = True
+        with pytest.raises(ValueError, match="lifetime"):
+            relay.request(folder, "list")
+        assert control.grants == {}
+        assert control.relay is None
+
+
+def test_launch_grants():
+    with (
+        namespace() as (_, _, configure, hosts),
+        tempfile.TemporaryDirectory(dir="/tmp") as tmp,
+    ):
+        folder = Path(tmp) / ("a" * 64)
+        folder.mkdir()
+        grants = (relay.parse("192.0.2.1"), relay.parse("192.0.2.0/24:22"))
+        with relay.control(folder, grants) as control, serving(control):
+            assert relay.request(folder, "list") == (
+                "TCP grants: 192.0.2.1; 192.0.2.0/24:22"
+            )
+        assert configure.call_args.args[2] == list(grants)
+        assert hosts.call_args.args[1] == list(grants)
 
 
 def test_invalid_grant_state():
-    with patch.object(relay, "Endpoint") as identity, session() as (folder, bridge):
-        identity.return_value.changed.return_value = False
-        target = "192.0.2.1:5000"
-        with pytest.raises(ValueError, match="grant state"):
-            relay.request(folder, "revoke " + target)
-        assert not list(bridge.iterdir())
-        expected = relay.request(folder, "grant " + target)
+    with namespace() as (_, _, configure, _), session() as (folder, _):
+        with pytest.raises(ValueError, match="Not granted"):
+            relay.request(folder, "revoke 192.0.2.1")
+        expected = relay.request(folder, "grant 192.0.2.1:22")
+        calls = configure.call_count
         for bad in (
-            "grant " + target,
-            "clear " + target,
+            "grant 192.0.2.1:22",
+            "clear 192.0.2.1:22",
             "grant 127.0.0.1:80",
-            "revoke 192.0.2.1:5001",
-            "grant " + target + " ",
+            "revoke 192.0.2.1",
+            "revoke 192.0.2.1:23",
+            "grant 192.0.2.1:22 ",
+            "grant",
         ):
             with pytest.raises(ValueError):
                 relay.request(folder, bad)
             assert relay.request(folder, "list") == expected
-        assert relay.request(folder, "revoke " + target) == "TCP grants: none"
+        assert configure.call_count == calls
+        assert relay.request(folder, "revoke 192.0.2.1:22") == "TCP grants: none"
+
+
+def test_failed_configuration_keeps_grants():
+    with namespace() as (_, _, configure, _), session() as (folder, _):
+        relay.request(folder, "grant 192.0.2.1")
+        configure.side_effect = subprocess.CalledProcessError(1, "nft")
+        with pytest.raises(ValueError, match="nft"):
+            relay.request(folder, "grant 192.0.2.2")
+        assert relay.request(folder, "list") == "TCP grants: 192.0.2.1"
+
+
+def test_connection_limit():
+    targets: dict[int, tuple[str, int]] = {}
+    with namespace(targets), session() as (folder, control):
+        relay.request(folder, "grant 192.0.2.1")
+        for n in range(64):
+            control.active[MagicMock(), MagicMock()] = ("192.0.2.1", n)
+        with dial(control, targets, ("192.0.2.1", 1)) as client:
+            assert client.recv(1) == b""
 
 
 @pytest.mark.parametrize(
@@ -134,7 +370,9 @@ def test_invalid_grant_state():
         ["tcp", "--grant", "192.0.2.1:5000", "--revoke", "192.0.2.1:5000"],
         ["tcp", "--gr", "192.0.2.1:5000"],
         ["tcp", "--allow", "example.org"],
+        ["tcp", "--allow-ip", "192.0.2.1"],
         ["https", "--grant", "192.0.2.1:5000"],
+        ["verify", "--allow-ip", "192.0.2.1"],
     ],
 )
 def test_tcp_option_order(args: list[str]):
@@ -144,61 +382,18 @@ def test_tcp_option_order(args: list[str]):
     podman.assert_not_called()
 
 
-def test_revoke_after_refused_connection():
+@pytest.mark.parametrize("value", ["10.0.0.1:0", "pmac_01", "::1"])
+def test_invalid_live_grant_is_not_sent(value: str):
     with (
-        socket.socket() as refused,
-        patch.object(relay, "Endpoint") as identity,
-        session() as (folder, bridge),
+        patch.object(cli, "podman", return_value="true"),
+        patch.object(cli, "Workspace"),
+        patch.object(relay, "request") as request,
     ):
-        identity.return_value.changed.return_value = False
-        refused.bind(("127.0.0.1", 0))
-        with patch.object(relay, "endpoint", return_value=refused.getsockname()):
-            relay.request(folder, "grant 192.0.2.1:5000")
-            path = str(bridge / "tcp-192.0.2.1-5000")
-            with socket.socket(socket.AF_UNIX) as client:
-                client.settimeout(3)
-                client.connect(path)
-                assert client.recv(1) == b""
-            assert relay.request(folder, "revoke 192.0.2.1:5000") == "TCP grants: none"
-            with (
-                socket.socket(socket.AF_UNIX) as denied,
-                pytest.raises(FileNotFoundError),
-            ):
-                denied.connect(path)
+        assert cli.main(["tcp", "--grant", value]) == 1
+    request.assert_not_called()
 
 
-def test_connection_limit():
-    with (
-        socket.create_server(("127.0.0.1", 0)) as fixture,
-        patch.object(relay, "Endpoint") as identity,
-        patch.object(relay, "endpoint", return_value=fixture.getsockname()),
-        session() as (folder, bridge),
-        ExitStack() as stack,
-    ):
-        fixture.settimeout(3)
-        identity.return_value.changed.return_value = False
-        relay.request(folder, "grant 192.0.2.1:5000")
-        path = str(bridge / "tcp-192.0.2.1-5000")
-        peers: list[socket.socket] = []
-        for _ in range(32):
-            client = stack.enter_context(socket.socket(socket.AF_UNIX))
-            client.settimeout(3)
-            client.connect(path)
-            peer = stack.enter_context(fixture.accept()[0])
-            peer.settimeout(3)
-            peers.append(peer)
-        with socket.socket(socket.AF_UNIX) as overflow:
-            overflow.settimeout(3)
-            overflow.connect(path)
-            assert overflow.recv(1) == b""
-        relay.request(folder, "revoke 192.0.2.1:5000")
-        assert all(peer.recv(1) == b"" for peer in peers)
-
-
-@pytest.mark.parametrize(
-    "reply",
-    [b"", b"TCP grants: none", b"TCP grants: *\n", b"TCP grants: 127.0.0.1:80\n"],
-)
+@pytest.mark.parametrize("reply", [b"", b"TCP grants: none", b"Error: no\n"])
 def test_invalid_grant_reply_stops_verify(tmp_path: Path, reply: bytes):
     with (
         patch.object(cli, "podman", return_value="true"),
@@ -213,6 +408,37 @@ def test_invalid_grant_reply_stops_verify(tmp_path: Path, reply: bytes):
         stream.__enter__.return_value = BytesIO(reply)
         assert cli.main(["verify"]) == 1
         execute.assert_not_called()
+
+
+def test_launch_summary(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    project = tmp_path / "project"
+    project.mkdir()
+    with (
+        patch.object(Path, "home", return_value=tmp_path),
+        patch.object(cli, "podman", return_value="true"),
+        patch.object(cli, "Workspace"),
+        patch.object(cli, "workspace_image"),
+        patch.object(cli, "launch", return_value=0) as launch,
+        patch.object(relay.socket, "getaddrinfo", return_value=answers("10.1.2.3")),
+    ):
+        args = ["shell", "--project", str(project), "-y", "--dedicated"]
+        assert (
+            cli.main(
+                [*args, "--allow-ip", "pmac-01:22,23", "--allow-ip", "10.2.0.0/16"]
+            )
+            == 0
+        )
+        assert launch.call_args.kwargs["tcp"] == (
+            relay.parse("pmac-01:22,23"),
+            relay.parse("10.2.0.0/16"),
+        )
+        out = capsys.readouterr().out
+        assert "TCP to pmac-01:22,23 (10.1.2.3), connected from this host\n" in out
+        assert "TCP to 10.2.0.0/16 on all ports, connected from this host\n" in out
+        assert cli.main([*args, "--allow-ip", "127.0.0.1"]) == 1
+        assert "Refusing loopback" in capsys.readouterr().err
+        assert cli.main(args) == 0
+        assert launch.call_args.kwargs["tcp"] == ()
 
 
 def test_window_outlasts_a_podman_hiccup():

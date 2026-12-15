@@ -76,8 +76,9 @@ def launch(
     profile: Path | None,
     env_file: Path | None,
     mounts: tuple[tuple[Path, bool], ...],
+    tcp: tuple[relay.Grant, ...] = (),
 ) -> int:
-    with workspace.session(allowed, profile, env_file, mounts) as (cid, _):
+    with workspace.session(allowed, profile, env_file, mounts, tcp) as (cid, _):
         if auto_auth:
             grant_readonly(workspace.state, cid)
         proc = None
@@ -162,8 +163,8 @@ def main(args: Sequence[str] | None = None) -> int:
         parser.prog += " tcp"
         parser.set_defaults(command="tcp")
         actions = parser.add_mutually_exclusive_group()
-        actions.add_argument("--grant", metavar="IP:PORT")
-        actions.add_argument("--revoke", metavar="IP:PORT")
+        actions.add_argument("--grant", metavar="HOST[:PORTS]")
+        actions.add_argument("--revoke", metavar="HOST[:PORTS]")
         opts = parser.parse_args(args[1:])
     elif auth:
         parser.prog += " gh-auth"
@@ -203,6 +204,14 @@ def main(args: Sequence[str] | None = None) -> int:
             nargs="+",
             metavar="DOMAIN",
             help="restrict HTTPS tunnels to these names or *.suffix rules",
+        )
+        parser.add_argument(
+            "--allow-ip",
+            action="append",
+            default=[],
+            metavar="HOST[:PORTS]",
+            help="transparent TCP to an IPv4 address, CIDR or host name, "
+            "optionally only these comma-separated ports (repeatable)",
         )
         parser.add_argument(
             "-y",
@@ -292,8 +301,8 @@ def main(args: Sequence[str] | None = None) -> int:
             "start",
         ):
             parser.error("image and profile options apply at launch only")
-        if opts.allow and opts.command not in ("shell", "start"):
-            parser.error("--allow applies only when starting a workspace")
+        if (opts.allow or opts.allow_ip) and opts.command not in ("shell", "start"):
+            parser.error("--allow and --allow-ip apply only when starting a workspace")
     os.umask(0o077)
     try:
         if auth and (opts.status or opts.add or opts.delete is not None):
@@ -362,10 +371,10 @@ def main(args: Sequence[str] | None = None) -> int:
             command = "list"
             if opts.command == "tcp":
                 if opts.grant is not None:
-                    relay.endpoint(opts.grant)
+                    relay.key(opts.grant)
                     command = "grant " + opts.grant
                 elif opts.revoke is not None:
-                    relay.endpoint(opts.revoke)
+                    relay.key(opts.revoke)
                     command = "revoke " + opts.revoke
             print(relay.request(workspace.state / cid, command), flush=True)
             if opts.command == "tcp":
@@ -383,6 +392,7 @@ def main(args: Sequence[str] | None = None) -> int:
                 ]
             )
         allowed = parse_allowed(opts.allow)
+        tcp = tuple(relay.parse(value) for value in opts.allow_ip)
         workspace_image()  # Pull a missing release image before any prompt.
         workspace.strict = opts.strict
         if choose_devcontainer(workspace.project, opts):
@@ -409,6 +419,9 @@ def main(args: Sequence[str] | None = None) -> int:
         print(
             "HTTPS destinations:", sorted(allowed) if allowed else "public IPv4 hosts"
         )
+        for grant in tcp:
+            ports = "" if grant.ports else " on all ports"
+            print(f"TCP to {grant}{ports}, connected from this host")
         profile = None if opts.isolated else profile_path(opts.config_profile)
         if profile:
             print(
@@ -457,6 +470,7 @@ def main(args: Sequence[str] | None = None) -> int:
             profile,
             env_file,
             mounts=tuple((src, rw) for src, _, rw in binds),
+            tcp=tcp,
         )
     except (
         OSError,
