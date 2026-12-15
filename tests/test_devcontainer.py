@@ -915,6 +915,7 @@ def test_container_lifecycle(project: Path, shared: bool):
     assert events == ["rm", "up", "session", "rm"]
     kill.assert_called_once()
     start = popen.call_args.args[0][-1]
+    assert "export NODE_USE_ENV_PROXY=1; exec t3 " in start
     assert "gh-auth" in start and "verify-sandbox" in start
     assert "~/.agents/skills" in start
     assert ("~/.claude/skills" in start) != shared

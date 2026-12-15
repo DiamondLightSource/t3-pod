@@ -40,12 +40,16 @@ comments and pushes. **Merge requires separate, explicit owner approval.**
   The `readonly` profile cannot write.
 - For broker-backed Git use `gh-auth readonly git fetch origin` and prefix
   an authorized push with `gh-auth edit`. The bundled `gh` only supports
-  restricted `gh api` GET/POST with string fields. POST requires a write
-  grant. For a manual snapshot, read `repos/OWNER/REPO/pulls/NUMBER`
+  restricted `gh api` with string fields. POST, PATCH and merge-only PUT
+  require a write grant. PATCH accepts `title`, `body` and `state` (open or
+  closed) on numbered issues and PRs. For a manual snapshot, read
+  `repos/OWNER/REPO/pulls/NUMBER`
   and use its full `head.sha` for `commits/SHA/check-runs` and
   `commits/SHA/status` under the same repository. Report denied or
-  incomplete results as unverified. The broker supports ordinary PR
-  creation but lacks `gh pr`, GraphQL, draft creation and merge. It
+  incomplete results as unverified. The broker supports PR creation,
+  reviews, thread resolution, CI reruns, merges and releases. See the
+  bundled `gh-auth` skill for commands. It lacks `gh pr`, arbitrary
+  GraphQL and draft PR creation. It
   cannot authenticate native T3 PR views or watches. Use native PR tools when
   available. If unavailable, report the gap and arrange owner handoff for
   unsupported steps. Never silently switch credentials or bypass the broker.
@@ -112,7 +116,11 @@ base branch and test suite. The letters below stand for full commit SHAs.
 7. Only after the owner explicitly approves merging, verify current green
    checks and reviewed head C. If changed, repeat review and seek approval
    for the new head. Otherwise use `pull_request_merge` with the PR’s
-   `repository` and `number`, setting `expectedHeadSha` to C. After merge
+   `repository` and `number`, setting `expectedHeadSha` to C. For an explicitly
+   authorized broker merge with an active write grant, use
+   `gh-auth edit gh api repos/OWNER/REPO/pulls/NUMBER/merge -X PUT -f sha=C`
+   with the actual profile and full reviewed SHA. On HTTP 409 stop for
+   fresh review and approval. Verify the PR is merged. After merge
    clean up only this cycle’s branch and worktree when safe.
 
 ## Writer instructions

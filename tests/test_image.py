@@ -63,3 +63,8 @@ def test_bad_checksum():
     result = install("arm64", "checksum")
     assert result.returncode
     assert "codex" not in result.stdout
+
+
+def test_t3_proxy_in_dedicated_image():
+    script = (ROOT / "t3_pod/image/start").read_text()
+    assert "export NODE_USE_ENV_PROXY=1\nexec t3 --no-browser" in script

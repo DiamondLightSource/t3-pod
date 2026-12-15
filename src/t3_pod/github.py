@@ -8,27 +8,28 @@ import getpass
 import http.client
 import json
 import re
-import socket
-import socketserver
-import ssl
 import subprocess
 import sys
-import threading
 import warnings
-from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
+from urllib.parse import unquote
 
 from . import settings
-from .proxy import Policy, resolve
+from .forge import (
+    NAME,
+    Broker,
+    InvalidBodyError,
+    Upstream,
+    git_route,
+)
+from .forge import active_profiles as active_profiles
 from .tls import tls_context
 
 if TYPE_CHECKING:
     from .runtime import Workspace
 
-NAME = r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}"
 REPO = r"[A-Za-z0-9-]+/[A-Za-z0-9_-][A-Za-z0-9_.-]*"
-LIMIT = 32 * 1024 * 1024
 
 
 def keyring(action: str, profile: str = "", token: str = "") -> str:
@@ -138,10 +139,6 @@ def grant_options(parser: argparse.ArgumentParser):
     )
 
 
-def active_profiles(folder: Path) -> list[str]:
-    return sorted(path.stem for path in folder.glob("*.grant"))
-
-
 def grant(folder: Path, profiles: list[str]):
     for profile in profiles:
         credential(profile)
@@ -212,19 +209,14 @@ def proposed(options: settings.LaunchOptions, automatic: bool, yes: bool) -> lis
     return names if answer.lower() in ("", "y", "yes") else []
 
 
+CREATE = r"issues|pulls|issues/[1-9][0-9]*/comments"
+
+
 def route(method: str, target: str, write: bool) -> tuple[str, str, str]:
     """Restrict the broker protocol and destinations. GitHub authorizes repos."""
-    git = re.fullmatch(
-        rf"({REPO})/(info/refs[?]service=)?(git-upload-pack|git-receive-pack)", target
-    )
+    git = git_route(method, target, write, "github.com", REPO)
     if git:
-        repo = git[1].removesuffix(".git")
-        service = git[3]
-        if (service == "git-upload-pack" or write) and method == (
-            "GET" if git[2] else "POST"
-        ):
-            prefix = "info/refs?service=" if git[2] else ""
-            return "github.com", f"/{repo}.git/{prefix}{service}", service
+        return git
     path, _, query = target.partition("?")
     if (
         method == "GET"
@@ -232,6 +224,8 @@ def route(method: str, target: str, write: bool) -> tuple[str, str, str]:
             rf"repos/{REPO}(?:/"
             r"(?:issues(?:/[1-9][0-9]*(?:/comments)?)?"
             r"|pulls(?:/[1-9][0-9]*(?:/(?:comments|reviews))?)?"
+            r"|actions/runs(?:/[1-9][0-9]*(?:/jobs)?)?"
+            r"|releases(?:/(?:latest|[1-9][0-9]*|tags/[A-Za-z0-9_-][A-Za-z0-9_.-]*))?"
             r"|commits/[0-9a-f]{40}/(?:check-runs|status)))?",
             path,
         )
@@ -242,138 +236,169 @@ def route(method: str, target: str, write: bool) -> tuple[str, str, str]:
         write
         and method == "POST"
         and re.fullmatch(
-            rf"repos/{REPO}/(?:issues|pulls|issues/[1-9][0-9]*/comments)", target
+            rf"repos/{REPO}/(?:{CREATE}"
+            r"|pulls/[1-9][0-9]*/(?:reviews|comments(?:/[1-9][0-9]*/replies)?)"
+            r"|actions/(?:runs/[1-9][0-9]*/rerun(?:-failed-jobs)?|jobs/[1-9][0-9]*/rerun)"
+            r"|releases)",
+            target,
         )
+    ):
+        return "api.github.com", "/" + target, ""
+    if (
+        write
+        and method == "PATCH"
+        and re.fullmatch(rf"repos/{REPO}/(?:issues|pulls)/[1-9][0-9]*", target)
+    ):
+        return "api.github.com", "/" + target, ""
+    if (
+        write
+        and method == "PUT"
+        and re.fullmatch(rf"repos/{REPO}/pulls/[1-9][0-9]*/merge", target)
     ):
         return "api.github.com", "/" + target, ""
     raise ValueError("Unsupported GitHub request")
 
 
-class GitHub(socketserver.ThreadingUnixStreamServer):
-    daemon_threads = True
-
-    def __init__(self, path: Path, folder: Path, policy: Policy):
-        self.slots = threading.BoundedSemaphore(4)
-        self.folder = folder
-        self.policy = policy
-        super().__init__(str(path), Request)
-
-
-class Request(BaseHTTPRequestHandler):
-    timeout = 20
-
-    def log_message(self, format: str, *args: object):
-        pass
-
-    def do_GET(self):  # noqa: N802
-        server = cast(GitHub, self.server)
-        if not server.slots.acquire(blocking=False):
-            self.send_error(503)
-            return
-        try:
-            self.forward(server)
-        except ssl.SSLError:
-            # Certificate failures are also ValueErrors. Don't report a refusal.
-            self.diagnostic(
-                502,
-                "Cannot verify GitHub's certificate. Check the host's CA certificates.",
-            )
-        except (ValueError, FileNotFoundError, KeyError):
-            self.send_error(403)
-        except (OSError, http.client.HTTPException, subprocess.SubprocessError):
-            self.send_error(502)
-        finally:
-            server.slots.release()
-
-    do_POST = do_GET  # noqa: N815
-
-    def diagnostic(self, status: int, message: str):
-        # Git displays plain-text errors from the HTTP transport.
-        self.send_response(status, message)
-        self.send_header("Content-Type", "text/plain")
-        self.end_headers()
-        self.wfile.write((message + "\n").encode())
-
-    def forward(self, server: GitHub):
-        alias, _, target = self.path[1:].partition("/")
-        if not re.fullmatch(NAME, alias):
-            raise ValueError
-        if "Transfer-Encoding" in self.headers:
-            self.diagnostic(
-                411, "Chunked uploads unsupported. Keep pushes below 32 MiB."
-            )
-            return
-        size = int(self.headers.get("Content-Length", "0"))
-        if size > LIMIT:
-            self.diagnostic(413, "GitHub request exceeds the 32 MiB limit.")
-            return
-        if size < 0 or (self.command == "GET" and size):
-            raise ValueError
-        body = self.rfile.read(size)
-        if len(body) != size:
-            raise ValueError
-        if self.path == "/profiles" and self.command == "GET":
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.end_headers()
-            self.wfile.write(json.dumps(active_profiles(server.folder)).encode())
-            return
-        if not (server.folder / (alias + ".grant")).is_file():
-            raise ValueError("Inactive profile")
-        host, path, service = route(self.command, target, alias != "readonly")
-        if not server.policy.check(host + ":443"):
-            raise ValueError
-        address = resolve(host)
-        if not address or not server.policy.check(host + ":443"):
-            raise ValueError
-        headers = {"User-Agent": "t3-pod"}
-        if service:
-            if self.headers.get("Git-Protocol") == "version=2":
-                headers["Git-Protocol"] = "version=2"
-            if self.command == "POST":
-                headers["Content-Type"] = f"application/x-{service}-request"
-                if self.headers.get("Content-Encoding") == "gzip":
-                    headers["Content-Encoding"] = "gzip"
-        else:
-            headers["Content-Type"] = "application/json"
-        try:
-            token = credential(alias)
-        except (ValueError, OSError, subprocess.SubprocessError):
-            self.diagnostic(503, "Check the host keyring and saved GitHub profile.")
-            return
-        auth = base64.b64encode(("x-access-token:" + token).encode()).decode()
-        headers["Authorization"] = "Basic " + auth if service else "Bearer " + token
-        if not server.policy.check(host + ":443"):
-            raise ValueError
-        # Pin the checked IP, verify the original DNS name. No redirects or
-        # caller-controlled upstream headers, even on errors.
-        with (
-            socket.create_connection(address, timeout=30) as raw,
-            server.policy.track(host, raw),
-            contextlib.closing(http.client.HTTPSConnection(host, timeout=30)) as conn,
+def validated_body(method: str, path: str, body: bytes) -> bytes:
+    """Accept only the supported fields for each operation."""
+    if method == "PUT" and len(body) > 512:
+        raise ValueError("Oversized merge request")
+    data = json.loads(body)
+    if not isinstance(data, dict):
+        raise ValueError("Expected fields")
+    fields = cast(dict[str, object], data)
+    if not all(isinstance(value, str) for value in fields.values()):
+        raise ValueError("Expected string values")
+    if method == "POST":
+        fields = post_fields(path, fields)
+    elif method == "PATCH":
+        if not fields:
+            raise ValueError("Missing edit fields")
+        state = fields.get("state", "open")
+        if fields.keys() - {"title", "body", "state"} or state not in (
+            "open",
+            "closed",
         ):
-            conn.sock = tls_context().wrap_socket(raw, server_hostname=host)
-            conn.request(
-                self.command, path, body if self.command == "POST" else None, headers
+            raise ValueError("Invalid issue or pull request edit")
+    else:
+        sha = fields.get("sha")
+        if (
+            fields.keys() - {"sha", "merge_method"}
+            or not isinstance(sha, str)
+            or not re.fullmatch("[0-9a-f]{40}", sha)
+            or fields.get("merge_method", "merge") not in ("merge", "squash", "rebase")
+        ):
+            raise ValueError("Invalid merge request")
+    return json.dumps(fields).encode()
+
+
+def post_fields(path: str, fields: dict[str, object]) -> dict[str, object]:
+    """Translate the client's string fields to GitHub JSON types."""
+    if path.endswith(("/rerun", "/rerun-failed-jobs")):
+        if fields:
+            raise ValueError("Reruns take no fields")
+    elif path.endswith("/releases"):
+        flags = {"draft", "prerelease", "generate_release_notes"}
+        if not fields.get("tag_name") or fields.keys() - flags - {
+            "name",
+            "body",
+            "tag_name",
+            "target_commitish",
+        }:
+            raise ValueError("Invalid release fields")
+        for key in flags & fields.keys():
+            if fields[key] not in ("true", "false"):
+                raise ValueError("Expected true or false")
+            fields[key] = fields[key] == "true"
+    elif path.endswith("/replies"):
+        if fields.keys() != {"body"} or not fields["body"]:
+            raise ValueError("Missing reply")
+    else:
+        commit = fields.get("commit_id")
+        if not isinstance(commit, str) or not re.fullmatch("[0-9a-f]{40}", commit):
+            raise ValueError("Expected reviewed commit")
+        if path.endswith("/reviews"):
+            event = fields.get("event")
+            if (
+                fields.keys() - {"commit_id", "event", "body"}
+                or event not in ("APPROVE", "REQUEST_CHANGES", "COMMENT")
+                or (event != "APPROVE" and not fields.get("body"))
+            ):
+                raise ValueError("Invalid review")
+        else:
+            line = fields.get("line")
+            if (
+                fields.keys() - {"commit_id", "path", "line", "side", "body"}
+                or not fields.get("path")
+                or not fields.get("body")
+                or fields.get("side", "RIGHT") not in ("LEFT", "RIGHT")
+                or not isinstance(line, str)
+                or not re.fullmatch("[1-9][0-9]{0,8}", line)
+            ):
+                raise ValueError("Invalid review comment")
+            fields["line"] = int(line)
+    return fields
+
+
+# Only these fixed operations can reach GraphQL. The client supplies variables.
+THREADS = """query($owner:String!,$repo:String!,$number:Int!,$after:String){
+  repository(owner:$owner,name:$repo){pullRequest(number:$number){
+    reviewThreads(first:50,after:$after){pageInfo{hasNextPage endCursor}
+      nodes{id isResolved path line comments(first:1){nodes{url body}}}}}}}"""
+RESOLVE = """mutation($id:ID!){
+  resolveReviewThread(input:{threadId:$id}){thread{id isResolved}}}"""
+
+
+def graphql(query: str, **variables: object) -> Upstream:
+    payload = json.dumps({"query": query, "variables": variables}).encode()
+    return Upstream("POST", "api.github.com", "/graphql", payload)
+
+
+class GitHub(Broker):
+    def authorization(self, alias: str, git: bool) -> str:
+        token = credential(alias)
+        if git:
+            return (
+                "Basic "
+                + base64.b64encode(("x-access-token:" + token).encode()).decode()
             )
-            with conn.getresponse() as response:
-                # A 401 would make Git prompt for credentials inside the pod.
-                if response.status == 401:
-                    self.diagnostic(403, "Check the saved GitHub profile on the host.")
-                    return
-                if not 200 <= response.status < 300:
-                    self.send_error(response.status if response.status >= 400 else 502)
-                    return
-                self.send_response(response.status)
-                self.send_header(
-                    "Content-Type",
-                    response.getheader("Content-Type") or "application/octet-stream",
+        return "Bearer " + token
+
+    def prepare(self, method: str, target: str, write: bool, body: bytes) -> Upstream:
+        if method == "GET" and (
+            match := re.fullmatch(
+                rf"repos/({REPO})/pulls/([1-9][0-9]{{0,9}})/threads"
+                r"(?:[?]after=([A-Za-z0-9_+=/%-]+))?",
+                target,
+            )
+        ):
+            cursor = unquote(match[3]) if match[3] else None
+            if cursor and not re.fullmatch(r"[A-Za-z0-9_+=/-]+", cursor):
+                raise ValueError("Invalid review thread cursor")
+            owner, repo = match[1].split("/")
+            return graphql(
+                THREADS, owner=owner, repo=repo, number=int(match[2]), after=cursor
+            )
+        if (
+            write
+            and method == "POST"
+            and (
+                match := re.fullmatch(
+                    r"review-threads/([A-Za-z0-9_-]+)/resolve", target
                 )
-                self.end_headers()
-                # Headers are committed. A withdrawn or interrupted stream
-                # must end here, without appending an HTTP error to its body.
-                try:
-                    while chunk := response.read(65536):
-                        self.wfile.write(chunk)
-                except (OSError, http.client.HTTPException):
-                    self.close_connection = True
+            )
+        ):
+            if body not in (b"", b"{}"):
+                raise InvalidBodyError
+            return graphql(RESOLVE, id=match[1])
+        host, path, service = route(method, target, write)
+        if method in ("PUT", "PATCH") or (
+            method == "POST"
+            and not service
+            and not re.fullmatch(rf"/repos/{REPO}/(?:{CREATE})", path)
+        ):
+            try:
+                body = validated_body(method, path, body)
+            except ValueError as error:
+                raise InvalidBodyError from error
+        return Upstream(method, host, path, None if method == "GET" else body, service)

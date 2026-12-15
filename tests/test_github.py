@@ -7,17 +7,27 @@ import runpy
 import socket
 import ssl
 import sys
+from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from t3_pod import github, proxy, settings
+from t3_pod import forge, github, proxy, settings
 from t3_pod.runtime import Workspace, grant_directory, serving
 
 
-def request(path: Path, target: str, method: str = "GET", framing: str = "") -> bytes:
-    body = b'{"title":"test"}' if method == "POST" else b""
+def request(
+    path: Path,
+    target: str,
+    method: str = "GET",
+    framing: str = "",
+    *,
+    body: bytes = b"",
+) -> bytes:
+    if method == "POST" and not body:
+        body = b'{"title":"test"}'
     framing = framing or f"Content-Length: {len(body)}"
     with socket.socket(socket.AF_UNIX) as client:
         client.settimeout(3)
@@ -32,6 +42,107 @@ def request(path: Path, target: str, method: str = "GET", framing: str = "") -> 
         )
         with client.makefile("rb") as stream:
             return stream.read()
+
+
+@contextmanager
+def write_broker(path: Path) -> Generator[tuple[MagicMock, MagicMock], None, None]:
+    with (
+        grant_directory(path.parent / "session") as folder,
+        github.GitHub(path, folder, proxy.Policy({"api.github.com"})) as server,
+        serving(server),
+        patch.object(github, "credential", return_value="fixture-secret") as token,
+        patch.object(forge, "resolve", return_value=("1.1.1.1", 443)),
+        patch("socket.create_connection"),
+        patch("ssl.create_default_context"),
+        patch("http.client.HTTPSConnection") as conn,
+    ):
+        github.grant(folder, ["readonly", "edit"])
+        token.reset_mock()
+        yield token, conn
+
+
+@pytest.mark.parametrize("resource", ["issues", "pulls"])
+def test_edit(tmp_path: Path, resource: str):
+    path = tmp_path / "github"
+    endpoint = f"repos/org/repo/{resource}/42"
+    target = "edit/" + endpoint
+    body = json.dumps(
+        {"title": "Updated", "body": "Details\n", "state": "closed"}
+    ).encode()
+    with write_broker(path) as (token, conn):
+        for denied in [
+            "readonly/" + endpoint,
+            "inactive/" + endpoint,
+            target + "/comments",
+            target + "?state=open",
+            target + "/merge",
+            "edit/repos/org/repo",
+        ]:
+            assert b"403" in request(path, denied, "PATCH", body=body)
+        for bad in [
+            b"{}",
+            b'{"state":"merged"}',
+            b'{"title":null}',
+            b'{"body":[]}',
+            b'{"title":"ok","base":"main"}',
+            b'{"labels":["new"]}',
+        ]:
+            assert b"400" in request(path, target, "PATCH", body=bad)
+        token.assert_not_called()
+        response = conn.return_value.getresponse.return_value.__enter__.return_value
+        response.status = 200
+        response.getheader.return_value = "application/json"
+        for payload in (body, b'{"state": "open"}', b'{"body": ""}'):
+            response.read.side_effect = [payload, b""]
+            assert payload in request(path, target, "PATCH", body=payload)
+            token.assert_called_with("edit")
+            assert conn.return_value.request.call_args.args[:3] == (
+                "PATCH",
+                "/" + endpoint,
+                payload,
+            )
+
+
+def test_merge(tmp_path: Path):
+    path = tmp_path / "github"
+    endpoint = "repos/org/repo/pulls/42/merge"
+    sha = "a" * 40
+    body = json.dumps({"sha": sha, "merge_method": "squash"}).encode()
+    with write_broker(path) as (token, conn):
+        for target in [
+            "readonly/" + endpoint,
+            "inactive/" + endpoint,
+            "edit/" + endpoint + "?sha=other",
+            "edit/repos/org/repo/pulls/42/update-branch",
+        ]:
+            assert b"403" in request(path, target, "PUT", body=body)
+        target = "edit/" + endpoint
+        for bad in [
+            b"",
+            b"[]",
+            b"{}",
+            b'{"sha":123}',
+            b'{"sha":"abc"}',
+            body.replace(b"squash", b"other"),
+            body[:-1] + b',"extra":true}',
+        ]:
+            assert b"400" in request(path, target, "PUT", body=bad)
+        token.assert_not_called()
+        response = conn.return_value.getresponse.return_value.__enter__.return_value
+        response.status = 200
+        response.getheader.return_value = "application/json"
+        response.read.side_effect = [b'{"merged":true}', b""]
+        assert b'{"merged":true}' in request(path, target, "PUT", body=body)
+        token.assert_called_once_with("edit")
+        assert conn.return_value.request.call_args.args[:3] == (
+            "PUT",
+            "/" + endpoint,
+            body,
+        )
+        response.status = 409
+        assert b"409" in request(
+            path, target, "PUT", body=json.dumps({"sha": sha}).encode()
+        )
 
 
 def test_grants(tmp_path: Path):
@@ -52,7 +163,7 @@ def test_grants(tmp_path: Path):
         github.GitHub(path, folder, proxy.Policy({"api.github.com"})) as server,
         serving(server),
         patch.object(github, "credential", return_value="fixture-secret") as token,
-        patch.object(github, "resolve", return_value=("1.1.1.1", 443)),
+        patch.object(forge, "resolve", return_value=("1.1.1.1", 443)),
         patch("socket.create_connection"),
         patch("ssl.create_default_context") as tls,
         patch("http.client.HTTPSConnection") as conn,
@@ -79,7 +190,7 @@ def test_grants(tmp_path: Path):
             assert b"403" in request(path, name, method)
         for framing, status in [
             ("Transfer-Encoding: chunked", b"411"),
-            (f"Content-Length: {github.LIMIT + 1}", b"413"),
+            (f"Content-Length: {forge.LIMIT + 1}", b"413"),
         ]:
             error = request(path, "edit/org/repo.git/git-receive-pack", "POST", framing)
             assert status in error and b"32 MiB" in error
@@ -295,7 +406,7 @@ def test_pr_snapshot(tmp_path: Path):
         github.GitHub(path, folder, proxy.Policy({"api.github.com"})) as server,
         serving(server),
         patch.object(github, "credential", return_value="fixture-secret") as token,
-        patch.object(github, "resolve", return_value=("1.1.1.1", 443)),
+        patch.object(forge, "resolve", return_value=("1.1.1.1", 443)),
         patch("socket.create_connection"),
         patch("ssl.create_default_context"),
         patch("http.client.HTTPSConnection") as conn,
@@ -360,7 +471,7 @@ def test_withdraw_review_download(tmp_path: Path):
         github.GitHub(path, folder, policy) as server,
         serving(server),
         patch.object(github, "credential", return_value="fixture"),
-        patch.object(github, "resolve", return_value=("127.0.0.1", 1)),
+        patch.object(forge, "resolve", return_value=("127.0.0.1", 1)),
         patch("socket.create_connection", return_value=upstream),
         patch("ssl.create_default_context") as tls,
         socket.socket(socket.AF_UNIX) as client,
@@ -395,7 +506,7 @@ def test_certificate_failure(tmp_path: Path):
         github.GitHub(path, folder, proxy.Policy({"api.github.com"})) as server,
         serving(server),
         patch.object(github, "credential", return_value="fixture-secret"),
-        patch.object(github, "resolve", return_value=("1.1.1.1", 443)),
+        patch.object(forge, "resolve", return_value=("1.1.1.1", 443)),
         patch("socket.create_connection"),
         patch("ssl.create_default_context") as tls,
     ):
@@ -460,6 +571,42 @@ def test_client(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
         conn.getresponse.return_value.status = 502
         with pytest.raises(SystemExit, match="CA certificates"):
             runpy.run_path(str(client))
+        issue = endpoint + "/42"
+        sys.argv = [
+            "gh-auth",
+            "edit",
+            "gh",
+            "api",
+            issue,
+            "-X",
+            "PATCH",
+            "-f",
+            "state=closed",
+        ]
+        conn.getresponse.return_value.status = 200
+        runpy.run_path(str(client))
+        conn.request.assert_called_with(
+            "PATCH", "/edit/" + issue, b'{"state": "closed"}'
+        )
+        merge = "repos/org/repo/pulls/42/merge"
+        sha = "a" * 40
+        sys.argv = [
+            "gh-auth",
+            "edit",
+            "gh",
+            "api",
+            merge,
+            "-X",
+            "PUT",
+            "-f",
+            f"sha={sha}",
+        ]
+        conn.getresponse.return_value.status = 409
+        with pytest.raises(SystemExit, match="head changed"):
+            runpy.run_path(str(client))
+        conn.request.assert_called_with(
+            "PUT", "/edit/" + merge, json.dumps({"sha": sha}).encode()
+        )
         sys.argv = ["gh-auth", "--list"]
         conn.getresponse.return_value = io.BytesIO(b'["edit"]')
         with pytest.raises(SystemExit) as exit_info:
@@ -507,3 +654,138 @@ def test_secret_service(capsys: pytest.CaptureFixture[str]):
         secret.password_clear_sync.return_value = False
         with pytest.raises(SystemExit, match="unlocked"):
             _keyring.main()
+
+
+def test_review_ci_and_release(tmp_path: Path):
+    path = tmp_path / "github"
+    repo = "repos/org/repo/"
+    sha = "b" * 40
+    review = {"commit_id": sha, "event": "APPROVE"}
+    changes = {**review, "event": "REQUEST_CHANGES", "body": "Please adjust"}
+    inline = {
+        "side": "LEFT",
+        "commit_id": sha,
+        "path": "hello",
+        "line": "3",
+        "body": "why?",
+    }
+    release = {"tag_name": "1.0b1", "prerelease": "true", "draft": "false"}
+    with write_broker(path) as (token, conn):
+        response = conn.return_value.getresponse.return_value.__enter__.return_value
+        response.status = 201
+        response.getheader.return_value = "application/json"
+        for endpoint, fields, expected in [
+            ("pulls/1/reviews", review, review),
+            ("pulls/1/reviews", changes, changes),
+            ("pulls/1/comments", inline, {**inline, "line": 3}),
+            ("pulls/1/comments/2/replies", {"body": "reply"}, {"body": "reply"}),
+            ("actions/runs/42/rerun", {}, {}),
+            ("actions/runs/42/rerun-failed-jobs", {}, {}),
+            ("actions/jobs/17/rerun", {}, {}),
+            ("releases", release, {**release, "draft": False, "prerelease": True}),
+        ]:
+            target = repo + endpoint
+            body = json.dumps(fields).encode()
+            token.reset_mock()
+            assert b"403" in request(path, "readonly/" + target, "POST", body=body)
+            token.assert_not_called()
+            response.read.side_effect = [b"{}", b""]
+            assert b"201" in request(path, "edit/" + target, "POST", body=body)
+            method, url, payload, _ = conn.return_value.request.call_args.args
+            assert (method, url, json.loads(payload)) == (
+                "POST",
+                "/" + target,
+                expected,
+            )
+        token.reset_mock()
+        for endpoint, invalid in [
+            ("pulls/1/reviews", {"event": "APPROVE"}),
+            ("pulls/1/reviews", {**changes, "body": ""}),
+            ("pulls/1/reviews", {**review, "event": "OTHER"}),
+            ("pulls/1/comments", {**inline, "line": "-1"}),
+            ("actions/runs/42/rerun", {"enable_debug_logging": "true"}),
+            ("releases", {**release, "draft": "invalid"}),
+        ]:
+            assert b"400" in request(
+                path,
+                "edit/" + repo + endpoint,
+                "POST",
+                body=json.dumps(invalid).encode(),
+            )
+        token.assert_not_called()
+    for endpoint in (
+        "actions/runs?head_sha=" + sha,
+        "actions/runs/42/jobs",
+        "releases/tags/1.0b1",
+    ):
+        assert github.route("GET", repo + endpoint, False)[1] == "/" + repo + endpoint
+
+
+def test_fixed_review_threads(tmp_path: Path):
+    path = tmp_path / "github"
+    target = "review-threads/PRRT_id/resolve"
+    with write_broker(path) as (token, conn):
+        assert b"403" in request(
+            path, "readonly/repos/org/repo/pulls/5/threads?after=a%26b"
+        )
+        for url in ("readonly/" + target, "edit/graphql", "edit/" + target + "?other"):
+            assert b"403" in request(path, url, "POST", body=b"{}")
+        assert b"400" in request(
+            path, "edit/" + target, "POST", body=b'{"query":"other"}'
+        )
+        token.assert_not_called()
+        response = conn.return_value.getresponse.return_value.__enter__.return_value
+        response.status = 200
+        response.getheader.return_value = "application/json"
+        for method, url, query, variables in [
+            (
+                "GET",
+                "readonly/repos/org/repo/pulls/5/threads?after=a+b%3D%3D",
+                github.THREADS,
+                {"owner": "org", "repo": "repo", "number": 5, "after": "a+b=="},
+            ),
+            ("POST", "edit/" + target, github.RESOLVE, {"id": "PRRT_id"}),
+        ]:
+            response.read.side_effect = [b"{}", b""]
+            assert b"200" in request(
+                path, url, method, body=b"{}" if method == "POST" else b""
+            )
+            verb, endpoint, body, _ = conn.return_value.request.call_args.args
+            assert (verb, endpoint) == ("POST", "/graphql")
+            assert json.loads(body) == {"query": query, "variables": variables}
+
+
+def test_client_empty_rerun_and_graphql_errors():
+    client = Path(github.__file__).parent / "image/gh-auth"
+    with (
+        patch("http.client.HTTPConnection") as http,
+        patch.object(
+            sys,
+            "argv",
+            [
+                "gh-auth",
+                "edit",
+                "gh",
+                "api",
+                "repos/o/r/actions/runs/1/rerun",
+                "-X",
+                "POST",
+            ],
+        ),
+    ):
+        response = http.return_value.getresponse.return_value
+        response.status = 201
+        response.read.return_value = b""
+        runpy.run_path(str(client))
+        sys.argv[4] = "repos/o/r/releases"
+        with pytest.raises(SystemExit, match="Empty GitHub response"):
+            runpy.run_path(str(client))
+        sys.argv[4] = "repos/o/r/pulls/1/reviews"
+        response.status = 400
+        with pytest.raises(SystemExit, match="commit_id"):
+            runpy.run_path(str(client))
+        sys.argv[4] = "review-threads/PRRT_id/resolve"
+        response.status = 200
+        response.read.return_value = b'{"errors":[{"message":"denied"}]}'
+        with pytest.raises(SystemExit, match="reported errors"):
+            runpy.run_path(str(client))
