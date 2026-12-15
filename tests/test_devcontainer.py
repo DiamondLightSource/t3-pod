@@ -252,9 +252,10 @@ def test_first_exec_starts_relays_once(folder: Path):
         assert engine.guarded(folder, args) == args
         assert engine.guarded(folder, args) == args
     bridge.assert_called_once_with(cid, HOME)
-    proxy, github, markers = run.call_args_list
+    proxy, github, gitlab, markers = run.call_args_list
     assert proxy.args[:4] == ("exec", "-d", cid, *engine.LOADER[:1])
     assert proxy.args[-1] == "UNIX-CONNECT:/egress/proxy"
+    assert gitlab.args[-1] == "UNIX-CONNECT:/egress/gitlab"
     assert github.args[-1] == "UNIX-CONNECT:/egress/github"
     assert markers == call("exec", cid, "touch", *engine.MARKERS)
 
@@ -271,7 +272,7 @@ def test_first_exec_sets_up_apt_as_root(folder: Path):
         engine.guarded(folder, ["exec", "-i", "-u", "root", cid, "/bin/sh"])
     apt.assert_called_once_with(cid)
     bridge.assert_not_called()
-    assert len(run.call_args_list) == 2
+    assert len(run.call_args_list) == len(engine.RELAYS)
 
 
 @pytest.mark.parametrize(

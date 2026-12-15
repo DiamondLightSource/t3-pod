@@ -1,6 +1,6 @@
 ---
 name: gh-auth
-description: Use for GitHub reads and authorized writes, especially when native T3 permissions fail or gh pr commands are unavailable. Covers Git, PRs, merges, reviews, CI and releases.
+description: Use for GitHub and GitLab reads and authorized writes, especially when native T3 permissions fail or gh pr commands are unavailable. Covers Git, PRs, merges, reviews, CI and releases.
 ---
 
 T3 may show PRs and watch CI with read-only access. It never automatically
@@ -27,7 +27,7 @@ same repository. Read `pulls/NUMBER/reviews`, `pulls/NUMBER/comments` and
 `issues/NUMBER/comments` for reviews, inline and conversation comments.
 Use the current full head.sha for `commits/SHA/check-runs` and
 `commits/SHA/status`. Refresh manually and report unavailable data.
-The owner can opt into sharing the readonly PAT with T3 and pod processes.
+The owner can opt into sharing the GitHub readonly PAT with T3 and pod processes.
 
 For an explicitly authorized merge, verify review and green CI, respect
 branch protections and use the full
@@ -49,3 +49,8 @@ For authorized writes use `gh-auth NAME gh api` with the repository prefix
 - `releases` accepts tag_name, target_commitish, name, body, draft,
   prerelease and generate_release_notes. Use draft=true unless authorized
   to publish. Check for existing tag-based automation first.
+
+For GitLab use `glab list` to see active grants. The bundled client supports
+`glab api projects/123/merge_requests` and `glab git fetch origin`.
+Put `--hostname HOST` and `--profile NAME` before the command for a
+self-managed instance or named grant. Only push when authorized.

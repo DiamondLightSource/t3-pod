@@ -4,13 +4,11 @@ import argparse
 import base64
 import contextlib
 import fcntl
-import getpass
 import http.client
 import json
 import re
 import subprocess
 import sys
-import warnings
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 from urllib.parse import unquote
@@ -19,40 +17,20 @@ from . import settings
 from .forge import (
     NAME,
     Broker,
+    Grant,
     InvalidBodyError,
     Upstream,
     git_route,
+    prompt_token,
 )
 from .forge import active_profiles as active_profiles
+from .forge import keyring as keyring
 from .tls import tls_context
 
 if TYPE_CHECKING:
     from .runtime import Workspace
 
 REPO = r"[A-Za-z0-9-]+/[A-Za-z0-9_-][A-Za-z0-9_.-]*"
-
-
-def keyring(action: str, profile: str = "", token: str = "") -> str:
-    # Use the host GI bindings even when the launcher runs from a uv tool venv.
-    if action != "status" and not re.fullmatch(NAME, profile):
-        raise ValueError("invalid profile")
-    result = subprocess.run(
-        [
-            "/usr/bin/python3",
-            "-I",
-            Path(__file__).with_name("_keyring.py"),
-            action,
-            profile,
-        ],
-        input=token,
-        cwd="/",
-        capture_output=True,
-        text=True,
-        timeout=15,
-    )
-    if result.returncode:
-        raise ValueError(result.stderr.strip() or "Keyring unavailable")
-    return result.stdout
 
 
 FINE_GRAINED = r"github_pat_[a-zA-Z0-9_]+"
@@ -95,17 +73,8 @@ def confirm_sharing(token: str, scopes: str | None) -> bool:
 
 
 def add_profile(profile: str):
-    if not re.fullmatch(NAME, profile):
-        raise ValueError("invalid profile")
-    if not sys.stdin.isatty():
-        raise ValueError("Run --add in an interactive terminal")
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", getpass.GetPassWarning)
-        try:
-            kind = "GitHub" if profile == "readonly" else "Fine-grained GitHub"
-            token = getpass.getpass(f"{kind} PAT for {profile}: ").strip()
-        except getpass.GetPassWarning:
-            raise ValueError("Could not disable terminal echo") from None
+    kind = "GitHub" if profile == "readonly" else "Fine-grained GitHub"
+    token = prompt_token(profile, f"{kind} PAT")
     if not valid_pat(profile, token):
         if profile == "readonly":
             raise ValueError("Expected a classic or fine-grained GitHub PAT")
@@ -403,8 +372,8 @@ class GitHub(Broker):
             raise ValueError
         return token
 
-    def authorization(self, alias: str, git: bool) -> str:
-        token = credential(alias)
+    def authorization(self, grant: Grant, git: bool) -> str:
+        token = credential(grant.name)
         if git:
             return (
                 "Basic "
@@ -412,7 +381,8 @@ class GitHub(Broker):
             )
         return "Bearer " + token
 
-    def prepare(self, method: str, target: str, write: bool, body: bytes) -> Upstream:
+    def prepare(self, method: str, target: str, grant: Grant, body: bytes) -> Upstream:
+        write = grant.name != "readonly"
         if method == "GET" and (
             match := re.fullmatch(
                 rf"repos/({REPO})/pulls/([1-9][0-9]{{0,9}})/threads"

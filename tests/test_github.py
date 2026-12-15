@@ -872,7 +872,7 @@ def test_shared_lookup(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
         store.side_effect = ValueError("Token sharing disabled")
         lookup()
         store.side_effect = None
-        assert server.authorization("readonly", False) == "Bearer " + token
+        assert server.authorization(forge.Grant("readonly"), False) == "Bearer " + token
         cached = lookup(True)
         store.assert_called_with("get-shared", "readonly")
         with patch.object(sys, "argv", ["gh", "auth", "token", "--hostname", "other"]):
@@ -951,10 +951,14 @@ def test_sharing_consent(capsys: pytest.CaptureFixture[str]):
     secret.password_clear_sync.side_effect = clear
     secret.password_search_sync.side_effect = search
 
-    def run(action: str, value: str = "", profile: str = "readonly"):
+    def run(
+        action: str, value: str = "", profile: str = "readonly", *, gitlab: str = ""
+    ):
         with (
             patch.object(_keyring, "import_module", return_value=secret),
-            patch.object(sys, "argv", ["bridge", action, profile]),
+            patch.object(
+                sys, "argv", ["bridge", action, profile, *([gitlab] if gitlab else [])]
+            ),
             patch.object(sys, "stdin", io.StringIO(value)),
         ):
             _keyring.main()
@@ -971,6 +975,19 @@ def test_sharing_consent(capsys: pytest.CaptureFixture[str]):
     assert capsys.readouterr().out == ""
     run("get-shared")
     assert capsys.readouterr().out == token
+    # Even an identical hostname and profile in the GitLab schema must
+    # neither consume nor change the GitHub-only sharing consent.
+    gl = "local.glab-auth.Token"
+    for host in ("gitlab.com", "github.com"):
+        run("put", "glpat-fixture", gitlab=host)
+        assert entries == {pat: token, consent: digest, gl: "glpat-fixture"}
+        for action in ("get-shared", "put-shared"):
+            with pytest.raises(SystemExit, match="Only readonly"):
+                run(action, "glpat-other", gitlab=host)
+        assert entries == {pat: token, consent: digest, gl: "glpat-fixture"}
+        run("delete", gitlab=host)
+        assert entries == {pat: token, consent: digest}
+    assert capsys.readouterr().out == ""
     entries[pat] = "ghp_external"
     with pytest.raises(SystemExit, match="disabled"):
         run("get-shared")

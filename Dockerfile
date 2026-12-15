@@ -22,6 +22,7 @@ RUN python3 /tmp/provider_auth.py && rm /tmp/provider_auth.py
 ENV PATH=/opt/t3:/opt/codex/bin:/usr/local/bin:/usr/bin:/bin
 RUN t3 --version && codex --version && claude --version
 COPY --chmod=0755 ${IMAGE_DIR}/gh-auth /usr/local/bin/gh-auth
+COPY --chmod=0755 ${IMAGE_DIR}/glab /usr/local/bin/glab
 RUN ln -s gh-auth /usr/local/bin/gh
 COPY ${IMAGE_DIR}/policy.json /etc/t3code/policy.json
 COPY --chmod=0755 ${IMAGE_DIR}/verify-sandbox ${IMAGE_DIR}/start /usr/local/bin/

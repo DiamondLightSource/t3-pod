@@ -5,6 +5,7 @@ import json
 import os
 import socket
 import socketserver
+from collections.abc import Callable
 from pathlib import Path
 from typing import Literal, TypeGuard, cast
 
@@ -37,7 +38,11 @@ class Change(socketserver.StreamRequestHandler):
             data = json.loads(payload)
             if not strings(data) or not data:
                 raise ValueError("Invalid command")
-            rules = cast(Control, self.server).policy.update(data[0], data[1:])
+            server = cast(Control, self.server)
+            if data[0] == "gitlab" and server.gitlab:
+                rules = server.gitlab(data[1:])
+            else:
+                rules = server.policy.update(data[0], data[1:])
             reply = None if rules is None else sorted(rules)
         except ValueError as exc:
             reply = str(exc)
@@ -45,7 +50,13 @@ class Change(socketserver.StreamRequestHandler):
 
 
 class Control(socketserver.UnixStreamServer):
-    def __init__(self, path: str, policy: Policy):
+    def __init__(
+        self,
+        path: str,
+        policy: Policy,
+        gitlab: Callable[[list[str]], set[str]] | None = None,
+    ):
+        self.gitlab = gitlab
         self.policy = policy
         super().__init__(path, Change)
 
@@ -67,6 +78,8 @@ def command(folder: Path, action: str, values: list[str]) -> set[str] | None:
         return None
     if not strings(reply):
         raise ValueError("Invalid policy response")
+    if action == "gitlab":
+        return set(reply)
     rules = parse_allowed(reply)
     if action == "set" and rules != parse_allowed(values):
         raise ValueError("Policy replacement was not confirmed")

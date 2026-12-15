@@ -95,9 +95,11 @@ limit how long such a change lasts.
 - Provider files are shared through a profile. See
   [](../how-to/provider-profiles.md) for what is mounted and who must be
   trusted.
-- [Extra mounts](../how-to/mount-extra-paths.md) and
-  [GitHub grants](../how-to/github-access.md) are visible to every process
-  in the workspace. If you opt into sharing `readonly`, every process
+- [Extra mounts](../how-to/mount-extra-paths.md),
+  [GitHub grants](../how-to/github-access.md) and
+  [GitLab grants](../how-to/gitlab-access.md) are visible to every process
+  in the workspace. GitLab tokens stay on the host. If you opt into
+  sharing GitHub `readonly`, every process
   there can copy the raw PAT and use all its permissions outside the broker,
   including in isolated projects. Revoke it on GitHub to invalidate copies.
 
@@ -153,6 +155,11 @@ has been checked on a DLS RHEL 8 workstation with enforcing SELinux, but
 full deployment validation there and on production networks is still
 outstanding. See [](../how-to/deployment.md).
 
+A separate GitLab broker accepts a session grant for one DNS name and
+profile. An explicit private IPv4 pin allows only GitLab routes on port 443
+at that address, subject to DNS, host route checks, the live HTTPS hostname policy
+and TLS verification. CONNECT and TCP permissions stay unchanged.
+
 ### Explicit loopback forwarding
 
 [Loopback forwards](../how-to/tcp-relay.md) expose one workspace port to
@@ -167,7 +174,7 @@ Both directions share the private TCP relay's 64-connection limit.
 
 [TCP grants](../how-to/tcp-relay.md) (`--allow-ip`, `t3-pod tcp`) are a
 separate path, approved per session and independent of the HTTPS
-allowlist. The broker still refuses every private, literal or non-global
+allowlist. The CONNECT broker still refuses every private, literal or non-global
 destination; a grant never widens it.
 
 For each grant the launcher, from outside the container through Podman's
@@ -254,7 +261,7 @@ Known limitations:
   on x86-64.
 - With `--strict`, the uv-managed Python lives in the tmpfs home and is
   downloaded again by the setup hooks at each launch.
-- The `gh` and `gh-auth` clients and in-container `verify-sandbox` need
+- The `gh`, `gh-auth` and `glab` clients and in-container `verify-sandbox` need
   `/usr/bin/python3`. Verification also needs `/usr/bin/curl` in the project image.
 - The T3 log in the state directory is rewritten at each launch, but grows
   without limit during a session.
