@@ -62,6 +62,15 @@ def test_anchor_and_script_share_one_handoff(popup_first: bool):
     assert b.shown == [DOCS, "http://example.org/"]
 
 
+def test_direct_handoff_opens_once_and_clears_pending_anchor():
+    b = Browser()
+    b.click("+https://example.org/")
+    b.click("!" + DOCS)
+    b.click("open")
+    b.event("Page.windowOpen", url="https://example.org/", userGesture=True)
+    assert b.shown == [DOCS]
+
+
 def test_no_unsolicited_or_unrelated_navigation():
     b = Browser()
     b.event("Runtime.bindingCalled", name="other", payload="+" + DOCS)
