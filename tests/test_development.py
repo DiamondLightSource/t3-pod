@@ -102,7 +102,7 @@ def test_review_and_build(project: Path):
 
     with (
         patch.object(development, "check_base"),
-        patch.object(development, "podman", return_value=PIN) as lookup,
+        patch.object(development, "workspace_image", return_value=PIN) as lookup,
         patch.object(development.subprocess, "call", side_effect=inspect) as call,
     ):
         with pytest.raises(ValueError, match="--trust-stage") as error:
@@ -114,6 +114,7 @@ def test_review_and_build(project: Path):
         lookup.return_value = PIN
         call.assert_not_called()
         assert development.build(workspace, digest) == 0
+        lookup.assert_called_with(workspace.development_image)
         (project / "Dockerfile").write_text(f"FROM {BASE} AS developer\nRUN true")
         with pytest.raises(ValueError):
             development.build(workspace, digest)
@@ -168,14 +169,15 @@ def test_preprovisioned_base(project: Path):
     with (
         patch.object(runtime, "STATE", project.parent / "state"),
         patch.object(development, "check_base"),
+        patch.object(development, "workspace_image", return_value=PIN),
         patch.object(development, "podman") as lookup,
         patch.object(development.subprocess, "call") as call,
     ):
         workspace = runtime.Workspace(project)
-        lookup.side_effect = [PIN, '["dedicated"]', '["unrelated"]']
+        lookup.side_effect = ['["dedicated"]', '["unrelated"]']
         with pytest.raises(ValueError, match="Rebuild"):
             development.build(workspace, None)
-        lookup.side_effect = [PIN, '["dedicated"]', '["dedicated","graphviz"]']
+        lookup.side_effect = ['["dedicated"]', '["dedicated","graphviz"]']
         with pytest.raises(ValueError, match="--trust-stage"):
             development.build(workspace, None)
         call.assert_not_called()
@@ -226,7 +228,7 @@ def test_verify_pinned_base(triggers: object):
 def test_fail_closed_base(project: Path, info: object):
     with (
         patch.object(runtime, "STATE", project.parent / "state"),
-        patch.object(development, "podman", return_value=PIN),
+        patch.object(development, "workspace_image", return_value=PIN),
         patch.object(
             development.subprocess, "check_output", return_value=json.dumps(info)
         ),
@@ -235,3 +237,95 @@ def test_fail_closed_base(project: Path, info: object):
     ):
         development.build(runtime.Workspace(project), None)
     call.assert_not_called()
+
+
+@pytest.mark.parametrize("command", ["shell", "start"])
+def test_no_live_tools(command: str, capsys: pytest.CaptureFixture[str]):
+    with patch.object(cli, "podman") as run, pytest.raises(SystemExit):
+        cli.main([command, "--devcontainer", "--live-tools"])
+    assert "--live-tools requires the dedicated image" in capsys.readouterr().err
+    run.assert_not_called()
+
+
+def test_developer_session_guards(project: Path):
+    with patch.object(runtime, "STATE", project.parent / "state"):
+        workspace = runtime.Workspace(project)
+    workspace.image = workspace.development_image
+    assert workspace.image.endswith(":" + runtime.__version__.replace("+", "_"))
+    with (
+        pytest.raises(ValueError, match="dedicated"),
+        workspace.session(live_tools=True),
+    ):
+        pytest.fail("launched developer image as a package helper")
+    with (
+        patch.object(runtime, "podman", return_value='[{"Labels":{}}]') as inspect,
+        pytest.raises(ValueError, match="build --devcontainer"),
+        workspace.container(project.parent, None, None, None, ()),
+    ):
+        pytest.fail("launched unlabelled developer image")
+    inspect.assert_called_once_with("image", "inspect", workspace.image)
+
+
+@pytest.mark.parametrize("bad", ["", "1234", "F" * 64, "x" * 64, PIN + "\n", "--help"])
+def test_invalid_image_id(bad: str):
+    with (
+        patch.object(development.subprocess, "check_output") as inspect,
+        pytest.raises(ValueError, match="full local image ID"),
+    ):
+        development.check_base(bad)
+    inspect.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        '{"build": {}, "build": {"dockerfile":"../Dockerfile","target":"developer"}}',
+        '{"build":{"dockerfile":"../Dockerfile","target":"other","target":"developer"}}',
+    ],
+)
+def test_duplicate_settings(project: Path, config: str):
+    (project / ".devcontainer/t3-pod.json").write_text(config)
+    with pytest.raises(ValueError, match="Duplicate devcontainer"):
+        development.developer_stage(project)
+
+
+def test_cli_build_requires_matching_base(
+    project: Path, capsys: pytest.CaptureFixture[str]
+):
+    with (
+        patch.object(runtime, "STATE", project.parent / "state"),
+        patch.object(cli, "podman", return_value="true"),
+        patch.object(runtime, "podman", return_value='[{"Labels":{}}]') as inspect,
+        patch.object(development.subprocess, "call") as run,
+    ):
+        assert cli.main(["build", "--project", str(project), "--devcontainer"]) == 1
+    assert "Expected workspace version" in capsys.readouterr().err
+    inspect.assert_called_once_with("image", "inspect", runtime.IMAGE)
+    run.assert_not_called()
+
+
+def test_cli_build_forwards_review(project: Path):
+    with (
+        patch.object(runtime, "STATE", project.parent / "state"),
+        patch.object(cli, "podman", return_value="true"),
+        patch.object(development, "build", return_value=0) as build,
+        patch.object(cli, "workspace_image") as dedicated,
+    ):
+        assert (
+            cli.main(
+                [
+                    "build",
+                    "--devcontainer",
+                    "--project",
+                    str(project),
+                    "--trust-stage",
+                    PIN,
+                ]
+            )
+            == 0
+        )
+    build.assert_called_once()
+    workspace, digest = build.call_args.args
+    assert workspace.project == project
+    assert digest == PIN
+    dedicated.assert_not_called()

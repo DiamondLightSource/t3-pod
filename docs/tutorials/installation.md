@@ -78,7 +78,7 @@ CI compares the wheels, checks the installed commands and image files and
 builds the workspace from the installation. The image is versioned but its
 Ubuntu base and apt packages can change between builds. CI does not push
 the image.
- 
+
 ## Trusted offline developer images
 
 First run `t3-pod build` to provision the dedicated image. That separate
@@ -90,7 +90,7 @@ with `buildah inspect` and rejects inherited ONBUILD triggers and unverifiable
 metadata. It explicitly selects rootless build isolation.
 
 Project builds run offline with no pulls, host proxy forwarding
-or layer cache reuse. Its only context file is the generated Containerfile.
+or layer cache reuse. The only context file is the generated Containerfile.
 
 In your project, create **.devcontainer/t3-pod.json** with this strict JSON.
 
@@ -99,10 +99,13 @@ In your project, create **.devcontainer/t3-pod.json** with this strict JSON.
 ```
 
 Create **.devcontainer/Dockerfile.t3-pod** alongside it. This example needs
-only tools included in the dedicated image.
+only tools included in the dedicated image for your architecture. Replace
+`VERSION` with the output of `t3-pod --version`, changing any `+` to `_`.
+The launcher verifies the installed version label on the selected base,
+the built project image and the image selected for launch.
 
 ```dockerfile
-FROM localhost/t3-pod:dev AS developer
+FROM localhost/t3-pod:VERSION AS developer
 RUN python3 -m venv /opt/project && \
     ln -s /opt/project/bin/python /usr/local/bin/project-python
 ```
@@ -156,14 +159,21 @@ image's filesystem layers in order. After updating the dedicated image,
 rebuild any extensions first, then review and rebuild every project image,
 including projects based directly on the dedicated image. Existing project
 images continue using the old tools and policy until rebuilt. Review the
-whole extension including its environment and installed tools. Layer ancestry alone cannot establish
-trust. No project build can opt into network access for package installs.
+whole extension including its environment and installed tools. The extension
+must preserve the dedicated version label. Layer ancestry and labels alone
+cannot establish trust. No project build can opt into network access for package installs.
 
 Use `--devcontainer` with shell or start to select the last successful
-developer image for this project path. Rebuild explicitly after changes or
+developer image for this project path and launcher version. Update the FROM
+tag on launcher upgrades. Rebuild explicitly after changes or
 replacing a checkout. Launch never builds. Omitting the flag uses the
 dedicated image. Both share project state and runtime controls, including
 mapped UID/GID 1000, inspected mounts, read-only system files and brokered
 HTTPS. The default profile shares writable provider homes and any optional
 profile .env is mounted read-only. Keep `--isolated --no-gh-auth` for a
 first check.
+
+Developer launches support the usual `--mount`, `--mount-rw`, HTTPS policy
+and explicit TCP controls. The CLI rejects `--devcontainer --live-tools`
+because package downloads require the dedicated image as a trusted helper.
+Preinstall required tools in the trusted base instead.

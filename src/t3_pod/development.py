@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from .runtime import IMAGE, Workspace, podman
+from .runtime import IMAGE, Workspace, podman, workspace_image
 
 
 def read_input(path: Path) -> str:
@@ -94,7 +94,7 @@ def check_base(base_id: str) -> None:
 
 def build(workspace: Workspace, approved: str | None) -> int:
     source, base, instructions = developer_stage(workspace.project)
-    base_id = podman("image", "inspect", "-f", "{{.Id}}", base)
+    base_id = workspace_image(base)
     check_base(base_id)
     # The dedicated image supplies the tools, policy and launcher. A local
     # extension must retain its layers. This checks compatibility, not trust.
@@ -105,7 +105,7 @@ def build(workspace: Workspace, approved: str | None) -> int:
                 podman("image", "inspect", "-f", "{{json .RootFS.Layers}}", image)
             )
 
-        required = layers(IMAGE)
+        required = layers(workspace_image(IMAGE))
         if not required or layers(base_id)[: len(required)] != required:
             raise ValueError(f"Rebuild {base} FROM the current {IMAGE}")
     recipe = "\n".join(
@@ -128,7 +128,7 @@ def build(workspace: Workspace, approved: str | None) -> int:
         )
     with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
         (Path(tmp) / "Containerfile").write_text(recipe)
-        return subprocess.call(
+        status = subprocess.call(
             [
                 "podman",
                 "build",
@@ -142,3 +142,6 @@ def build(workspace: Workspace, approved: str | None) -> int:
                 tmp,
             ]
         )
+        if status == 0:
+            workspace_image(workspace.development_image)
+        return status

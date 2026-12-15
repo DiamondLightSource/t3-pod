@@ -248,8 +248,10 @@ def main(args: Sequence[str] | None = None) -> int:
             opts.command == "build" and opts.devcontainer
         ):
             parser.error("--trust-stage requires build --devcontainer")
-        if opts.command == "gh-auth":
-            parser.error("put gh-auth before --project")
+        if opts.devcontainer and opts.live_tools:
+            parser.error(
+                "--live-tools requires the dedicated image. Remove --devcontainer."
+            )
         if opts.allow and opts.command not in ("shell", "start"):
             parser.error("--allow applies only when starting a workspace")
     os.umask(0o077)
@@ -263,9 +265,7 @@ def main(args: Sequence[str] | None = None) -> int:
             raise ValueError("Use rootless Podman")
         if opts.command == "build":
             if opts.devcontainer:
-                return development.build(
-                    Workspace(opts.project), opts.trust_stage
-                )
+                return development.build(Workspace(opts.project), opts.trust_stage)
             subprocess.run(
                 [
                     "podman",
