@@ -66,6 +66,7 @@ try:
     if not 200 <= response.status < 300:
         hint = {
             403: "Check the active grant, allowed destination and GitHub permissions.",
+            502: "Check GitHub's status and the host's CA certificates.",
             503: "Retry or check the host keyring and saved GitHub profile.",
         }.get(response.status, "")
         sys.exit(f"GitHub broker returned HTTP {response.status} {hint}".rstrip())
