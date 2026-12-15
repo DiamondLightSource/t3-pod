@@ -79,7 +79,8 @@ External web links in replies open in your default desktop browser via
 If the opener is unavailable or a menu action appears to do nothing,
 right-click the link and copy its address into your browser. In Linked
 Items, right-click a link for **Open in desktop browser** or use the
-ellipsis for T3's own actions.
+ellipsis for T3's own actions. Some buttons, such as **Manage usage**,
+still cannot open the desktop browser.
 
 ## Next steps
 

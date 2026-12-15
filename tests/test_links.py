@@ -344,6 +344,20 @@ external();
 assert.deepEqual(reports.splice(0), ['!https://example.org/']);
 pr.eventPhase = 0;
 assert(!blank());
+press('Open claude.ai');
+assert(!blank());
+location.pathname = '/welcome';
+for (const label of ['Open claude.ai', 'Open auth.openai.com', 'Open again',
+                     'Open the sign-in page']) {
+  press(label);
+  external();
+  assert.deepEqual(reports.splice(0), ['!https://example.org/']);
+}
+press('Open settings');
+assert(!blank());
+press('Open again', false);
+assert(!blank());
+location.pathname = '/';
 const auth = press('Open browser');
 const finish = blank();
 auth.eventPhase = 0;

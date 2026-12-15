@@ -177,7 +177,10 @@ CLICKS = r"""
         }
         const label = button.getAttribute("aria-label") || button.innerText.trim();
         const consent = label === "Open browser";
-        if (consent || /^Open (pull|merge|change) request #\d+ on host$/.test(label) ||
+        const welcome = location.pathname === "/welcome" &&
+          /^Open (again|the sign-in page|(?:[a-z0-9-]+\.)+[a-z]{2,})$/i.test(label);
+        if (consent || welcome ||
+            /^Open (pull|merge|change) request #\d+ on host$/.test(label) ||
             ["Open sign-in page", "Open ChatGPT sign-in",
              "Try sign-in in your browser"].includes(label))
           activation = {event:e, consent};
