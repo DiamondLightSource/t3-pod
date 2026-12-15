@@ -73,7 +73,8 @@ exactly as before. To decide without the question:
    on `PATH`. `t3-pod` opens the T3 window, and `t3-pod shell` opens a shell
    in the devcontainer with the same environment. Exiting stops the container,
    or removes it with `--strict`. T3's output is written to
-   `~/.local/share/t3-pod/<key>/t3.log`.
+   `~/.local/share/t3-pod/<key>/t3.log`, and the previous session's to
+   `t3.log.1`.
 
 `window`, `stop`, `reset`, `https`, `tcp` and `gh-auth` work as they do
 with the dedicated image. `t3-pod verify` supports only the dedicated image.
@@ -91,7 +92,9 @@ These are replaced:
 
 - **`runArgs`** are merged with the [profile](#profiles)'s hardening, the
   same as the dedicated image's:
-  - no network: HTTPS goes through the host broker via `HTTPS_PROXY`;
+  - no network: HTTPS goes through the host broker via `HTTPS_PROXY`, and
+    `NO_PROXY` keeps loopback, where T3 serves its MCP tools, direct (a
+    project's own `NO_PROXY` or `no_proxy` is kept, with loopback added);
   - `no-new-privileges`, private IPC and PID namespaces;
   - by default, root with six capabilities and a writable system; with
     `--strict`, user `ubuntu` (uid 1000) with no capabilities, a read-only

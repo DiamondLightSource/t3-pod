@@ -13,13 +13,17 @@ class Endpoint:
         if not re.fullmatch("[0-9a-f]{64}", cid):
             raise ValueError("expected inspected full container ID")
         self.cid = cid
+        self.gone = False
         self.started = self.state()
+        self.misses = 0
         if not self.started:
             raise ConnectionRefusedError
 
     def state(self):
+        """StartedAt while running; empty once stopped or removed; None when
+        podman does not answer."""
         try:
-            return subprocess.check_output(
+            result = subprocess.run(
                 [
                     "podman",
                     "container",
@@ -28,14 +32,31 @@ class Endpoint:
                     "{{if .State.Running}}{{.State.StartedAt}}{{end}}",
                     self.cid,
                 ],
-                stderr=subprocess.DEVNULL,
+                capture_output=True,
                 timeout=5,
-            ).strip()
+            )
         except (OSError, subprocess.SubprocessError):
             return None
+        if result.returncode == 0:
+            return result.stdout.strip()
+        if b"no such container" in result.stderr:
+            self.gone = True
+            return b""
+        return None
 
     def changed(self):
         return self.state() != self.started
+
+    def ended(self) -> str | None:
+        """For the window, polled each second: why this lifetime is over, if it
+        is. Unlike changed(), one podman that fails to answer is not enough."""
+        state = self.state()
+        self.misses = 0 if state is not None else self.misses + 1
+        if state is not None and state != self.started:
+            return "the T3 container stopped or restarted"
+        if self.misses >= 5:
+            return "podman stopped answering about the T3 container"
+        return None
 
     def connect(self):
         if self.changed():

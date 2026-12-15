@@ -50,7 +50,22 @@ def open_window(workspace: Workspace) -> int:
 
         signal.signal(signal.SIGTERM, terminate)
         signal.signal(signal.SIGHUP, terminate)
-        return confined.run(command, quiet=True, until=endpoint.changed)
+        reason = None
+
+        def ended() -> bool:
+            nonlocal reason
+            reason = endpoint.ended()
+            return reason is not None
+
+        status = confined.run(command, quiet=True, until=ended)
+    # Say why, or the window just vanishes.
+    if reason:
+        where = log or (None if endpoint.gone else f"podman logs {cid}")
+        found = f". T3's log: {where}" if where else ""
+        print(f"t3-pod: window closed: {reason}{found}", file=sys.stderr)
+    elif status:
+        print(f"t3-pod: the browser exited with status {status}", file=sys.stderr)
+    return status
 
 
 def launch(
