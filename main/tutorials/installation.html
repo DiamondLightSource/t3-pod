@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Installation &#8212; t3-pod 0.1.dev52+g7613b55ba documentation</title>
+    <title>Installation &#8212; t3-pod 0.1.0b2.dev4+gbce1ae0cd documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=9b2df3fb"></script>
+    <script src="../_static/documentation_options.js?v=1b85bd2d"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
     <link rel="icon" href="../_static/dls-logo.svg"/>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="How-to Guides" href="../how-to.html" />
+    <link rel="next" title="Try a disposable workspace" href="try-it.html" />
     <link rel="prev" title="Tutorials" href="../tutorials.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
@@ -423,6 +423,7 @@
   <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
   <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
 <li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="try-it.html">Try a disposable workspace</a></li>
 </ul>
 </div>
 </nav></div>
@@ -486,8 +487,26 @@
   <section id="installation">
 <h1>Installation<a class="headerlink" href="#installation" title="Link to this heading">#</a></h1>
 <p>On an x86-64 or ARM64 Linux host with rootless Podman, iproute2 and uv,
-which supplies Python 3.11 or later, install the launcher from a trusted
-checkout.</p>
+which supplies Python 3.11 or later, install the launcher from PyPI and
+provide the workspace image for its version.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>tool<span class="w"> </span>install<span class="w"> </span>t3-pod
+t3-pod<span class="w"> </span>--version
+t3-pod<span class="w"> </span>pull
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">pull</span></code> is the normal path for a released launcher. It explicitly
+downloads <code class="docutils literal notranslate"><span class="pre">ghcr.io/diamondlightsource/t3-pod:VERSION</span></code> for the installed
+version, which CI publishes for each release tag. Only use this if you
+trust the publisher. The OCI version label checks compatibility, not
+authenticity. Published images are x86-64 only, so use <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">build</span></code>
+on ARM64. Development and local versions also require <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">build</span></code>.
+If you prefer not to trust a registry image, or no image exists for
+your version, build it locally from the files bundled with the launcher
+instead.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>build
+</pre></div>
+</div>
+<p>To install from a trusted checkout instead of PyPI:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/DiamondLightSource/t3-pod.git
 <span class="nb">cd</span><span class="w"> </span>t3-pod
 uv<span class="w"> </span>tool<span class="w"> </span>install<span class="w"> </span>.
@@ -516,12 +535,8 @@ t3-pod<span class="w"> </span>--version
 t3-pod<span class="w"> </span>build
 </pre></div>
 </div>
-<p>When a matching release image is available, you can use <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">pull</span></code>
-instead of building. This explicitly downloads
-<code class="docutils literal notranslate"><span class="pre">ghcr.io/diamondlightsource/t3-pod:VERSION</span></code> for the installed version.
-Only use this if you trust the publisher. The OCI version label checks
-compatibility, not authenticity. Development and local versions require
-<code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">build</span></code>. No registry image or published wheel is required.</p>
+<p>As above, <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">pull</span></code> can replace the build for a released version.
+No registry image or published wheel is required to build locally.</p>
 <p>Both commands select <code class="docutils literal notranslate"><span class="pre">localhost/t3-pod:VERSION</span></code> (with <code class="docutils literal notranslate"><span class="pre">+</span></code> encoded as <code class="docutils literal notranslate"><span class="pre">_</span></code>).
 Launch checks the version label again and uses the inspected image ID.
 It never pulls or builds automatically. If the image is missing, the
@@ -551,8 +566,12 @@ cmp<span class="w"> </span>dist/*.whl<span class="w"> </span>build/repeat/*.whl
 </div>
 <p>CI compares the wheels, checks the installed commands and image files and
 builds the workspace from the installation. The image is versioned but its
-Ubuntu base and apt packages can change between builds. CI does not push
-the image.</p>
+Ubuntu base and apt packages can change between builds. For release tags,
+CI also builds the <code class="docutils literal notranslate"><span class="pre">runtime</span></code> stage of the root <code class="docutils literal notranslate"><span class="pre">Dockerfile</span></code> and pushes it
+to <code class="docutils literal notranslate"><span class="pre">ghcr.io/diamondlightsource/t3-pod</span></code> (see <a class="reference internal" href="../how-to/run-container.html"><span class="std std-doc">Use the published workspace image</span></a>).
+In the repository the bundled <code class="docutils literal notranslate"><span class="pre">Containerfile</span></code> is a symbolic link to the
+root <code class="docutils literal notranslate"><span class="pre">Dockerfile</span></code>, and the sdist and wheel contain it as a regular file,
+so both images use the same recipe.</p>
 </section>
 <section id="trusted-offline-developer-images">
 <h2>Trusted offline developer images<a class="headerlink" href="#trusted-offline-developer-images" title="Link to this heading">#</a></h2>
@@ -662,11 +681,11 @@ Preinstall required tools in the trusted base instead.</p>
       </div>
     </a>
     <a class="right-next"
-       href="../how-to.html"
+       href="try-it.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">How-to Guides</p>
+        <p class="prev-next-title">Try a disposable workspace</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>
