@@ -41,8 +41,12 @@ comments and pushes. **Merge requires separate, explicit owner approval.**
 - For broker-backed Git use `gh-auth readonly git fetch origin` and prefix
   an authorized push with `gh-auth edit`. The bundled `gh` only supports
   restricted `gh api` GET/POST with string fields. POST requires a write
-  grant. It lacks `gh pr`, GraphQL, draft creation, CI status and merge. A broker
-  grant does not establish native T3 access. Use native PR tools when
+  grant. For a manual snapshot, read `repos/OWNER/REPO/pulls/NUMBER`
+  and use its full `head.sha` for `commits/SHA/check-runs` and
+  `commits/SHA/status` under the same repository. Report denied or
+  incomplete results as unverified. The broker supports ordinary PR
+  creation but lacks `gh pr`, GraphQL, draft creation and merge. It
+  cannot authenticate native T3 PR views or watches. Use native PR tools when
   available. If unavailable, report the gap and arrange owner handoff for
   unsupported steps. Never silently switch credentials or bypass the broker.
 
@@ -92,12 +96,14 @@ base branch and test suite. The letters below stand for full commit SHAs.
    push, set `C` to the reviewed SHA and use
    `git push origin "${C}:refs/heads/docs/42-offline"` with the broker
    prefix in the pod. Verify the remote SHA and report any missing PR.
-6. The lead links the returned URL with `link_pull_request`. Use the PR’s
+6. The lead confirms the PR link. `pull_request_create` links automatically.
+   For a PR created elsewhere, call `link_pull_request`. Use the PR’s
    repository and number with `pull_request_read` to verify the branch,
    base and head C. Handle existing comments, then call
    `watch_pull_request` with the URL and end the turn while waiting.
-   If watch tools are absent, hand monitoring to the owner with the PR
-   link and mark CI unverified. On wake inspect checks, logs and comments.
+   If watches are unavailable, report the latest authorized snapshot,
+   identify any unverified checks and hand monitoring to the owner with
+   the PR link. On wake inspect checks, logs and comments.
    Address failures through the same write, check and review process.
    Keep the existing watch active across pushes.
    Respond only as authorized. Stop watching with `unwatch_pull_request`

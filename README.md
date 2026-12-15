@@ -135,8 +135,9 @@ The read-only runtime does not support interactive system package installs.
 - The project path selects the T3 volume and private browser profile.
   Moving a project changes its identity. Reusing a path reuses its state.
   T3 worktrees live in the volume. Avoid pruning them from the host.
-- The root filesystem is read-only. The launcher uses a dedicated image
-  and does not run project devcontainer hooks. It imports no SSH agent.
+- The root filesystem is read-only. The launcher defaults to the dedicated
+  image. Use `--devcontainer` to select a previously built, trusted developer
+  image. The launcher skips editor hooks and imports no SSH agent.
 
 ### Provider profiles
 
@@ -173,11 +174,15 @@ t3-pod --isolated --no-gh-auth # temporary provider homes, no automatic PAT
 
 **Trust every project that uses the same profile.** Agents can read
 and copy all mounted secrets, including read-only files. They can edit
-shared provider settings and hooks used later by other projects or host
-tools. Root-level host shell startup files are excluded. Use separate
-profiles for unrelated groups of projects. Avoid concurrent writers to
-the same settings. Profile paths and the mounted entries must not be
-symlinks.
+shared settings, hooks, scripts, skills and Git metadata that can run
+code on the host or in another project. Use separate profiles for
+unrelated projects. Profile paths and mounted entries must not be symlinks.
+
+The shared `.claude.json` includes login and MCP settings. Linux prevents
+atomic replacement of an individually mounted file. The bundled Claude
+version falls back to writing in place. Concurrent saves can lose updates
+or corrupt the file. Avoid simultaneous settings changes and restart all
+sharing sessions after a host-side file replacement.
 
 `--isolated` affects provider files only. It does not erase the project,
 T3 volume or browser profile. Data already copied into those locations
@@ -223,18 +228,20 @@ GitHub CLI subcommands and GraphQL are unavailable.
 gh-auth --list
 gh api repos/OWNER/REPO/issues
 gh-auth readonly git fetch origin
-gh-auth edit git push origin HEAD
-gh-auth edit gh api repos/OWNER/REPO/pulls -f head=my-branch -f base=main -f title=Example
+gh-auth edit git push origin HEAD:refs/heads/my-branch
+gh-auth edit gh api repos/OWNER/REPO/pulls \
+  -f head=my-branch -f base=main -f title=Example
 ```
 
 GitHub enforces repository access and permissions on each PAT. Names
 other than `readonly` are hints and do not restrict token permissions.
-The broker supports Git fetch,
-repository metadata, issues, pull requests and their comments. Writes
+The broker supports Git fetch and reads of repository metadata, issues,
+pull requests, reviews, comments, check runs and commit statuses. Writes
 also allow Git pushes (including force pushes and ref deletions where
 GitHub permits them), creating issues and pull requests, and posting
 issue or PR conversation comments. Pushes may trigger workflows.
-Requests are limited to 32 MiB. Git LFS is unsupported.
+Requests are limited to 32 MiB. Split larger pushes into smaller pushes.
+Chunked uploads and Git LFS are unsupported.
 
 **Every process in the workspace can use every active grant.** Selecting
 a name is a convenience, not an approval prompt. Remove one profile grant with
@@ -246,8 +253,8 @@ A separate Unix socket in the existing read-only bridge carries these
 requests. The host constructs the upstream request and adds credentials
 after checking the operation and destination. It refuses
 redirects. With `--allow`, include `github.com` for Git and `api.github.com`
-for REST. This policy covers brokered access only. Ordinary HTTPS tunnels
-remain subject to their own destination rules. Codex's inner sandbox may
+for REST. The same live HTTPS policy applies to broker requests and
+ordinary CONNECT tunnels. Codex's inner sandbox may
 block loopback connections, so try the T3 terminal if a request is blocked.
 
 ### Read pull requests from the T3 terminal
@@ -302,7 +309,8 @@ can request a tunnel to a public IPv4 destination on port 443. To narrow
 this to specific DNS names at launch, use an allowlist.
 
 ```bash
-./t3-pod shell --project "$project" --allow github.com pypi.org files.pythonhosted.org
+./t3-pod shell --project "$project" \
+  --allow github.com pypi.org files.pythonhosted.org
 ```
 
 Quote wildcard entries such as `'*.example.org'`. They cover subdomains
@@ -419,16 +427,22 @@ uv run pyright src tests
 uv run pre-commit run --all-files
 uv run --locked t3-pod build
 uv run --locked python -m tests.relay_smoke
+uv run --locked python -m tests.providers
 uv run --locked python -m tests.smoke
 ```
 
 The relay smoke test uses a disposable rootless workspace and substitutes
 a host loopback echo fixture for the approved address.
 
-The broader opt-in smoke test runs a real T3 server and Codex with a scripted
+The offline provider test runs two workspaces against a disposable
+profile. It checks Claude skill discovery, concurrent writes, file
+replacement, recreation and isolation with a loopback model fixture.
+
+The opt-in smoke test runs a real T3 server and Codex with a scripted
 local model. It checks a worktree edit and test, branch naming,
 browser pairing and reopening, broker shutdown, cross-project provider
-history, optional read-only file access, and persistence after recreation. It requires live PyPI access and a supported local browser.
+history, optional read-only file access, and persistence after recreation.
+It requires live PyPI access and a supported local browser.
 It needs no provider login. No live model inference is tested.
 
 For the browser-free, two-image test and manual release checks, see

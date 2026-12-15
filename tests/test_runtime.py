@@ -212,3 +212,22 @@ def test_provider_mounts(tmp_path: Path):
     (profile / ".codex").symlink_to(tmp_path)
     with pytest.raises(ValueError):
         provider_mounts(profile, project)
+
+
+def test_concurrent_profile_creation(tmp_path: Path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    profile = tmp_path / "shared"
+
+    def initialize(i: int):
+        return provider_mounts(profile, tmp_path / str(i))
+
+    with ThreadPoolExecutor(4) as pool:
+        mounts = list(pool.map(initialize, range(8)))
+    assert all(m == mounts[0] for m in mounts)
+    settings = profile / ".claude.json"
+    assert json.loads(settings.read_text()) == {}
+    settings.unlink()
+    settings.symlink_to(tmp_path / "external")
+    with pytest.raises(ValueError, match="symlink"):
+        provider_mounts(profile, tmp_path / "project")

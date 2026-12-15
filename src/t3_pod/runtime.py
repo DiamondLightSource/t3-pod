@@ -176,11 +176,22 @@ def provider_mounts(
             raise ValueError(f"Refusing symlink in provider profile: {name}")
         if name in (".codex", ".claude"):
             source.mkdir(mode=0o700, exist_ok=True)
-        elif not source.exists():
-            with source.open("x") as out:
-                out.write("{}\n")
-        elif not source.is_file() or source.stat().st_nlink != 1:
-            raise ValueError(f"Expected a regular provider file: {name}")
+        else:
+            # Two projects can initialize the same profile concurrently.
+            fd = os.open(profile, os.O_DIRECTORY)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX)
+                if not source.exists():
+                    with source.open("x") as out:
+                        out.write("{}\n")
+                if (
+                    source.is_symlink()
+                    or not source.is_file()
+                    or source.stat().st_nlink != 1
+                ):
+                    raise ValueError(f"Expected a regular provider file: {name}")
+            finally:
+                os.close(fd)
         mounts.append((source, "/root/" + name, True))
     return mounts
 

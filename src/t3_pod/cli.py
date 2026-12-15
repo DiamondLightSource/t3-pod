@@ -223,7 +223,11 @@ def main(args: Sequence[str] | None = None) -> int:
         env.add_argument(
             "--no-env-file", action="store_true", help="skip the optional profile .env"
         )
-        opts = parser.parse_args(args)
+        opts, extra = parser.parse_known_args(args)
+        if opts.command in ("gh-auth", "https", "tcp"):
+            parser.error(f"put {opts.command} before --project")
+        if extra:
+            parser.error("unrecognized arguments: " + " ".join(extra))
         if (
             opts.isolated
             or opts.config_profile is not None
@@ -234,8 +238,6 @@ def main(args: Sequence[str] | None = None) -> int:
             "shell",
         ):
             parser.error("provider options apply at launch only")
-        if opts.command in ("gh-auth", "https", "tcp"):
-            parser.error(f"put {opts.command} before --project")
         if (opts.mount or opts.mount_rw) and opts.command not in ("shell", "start"):
             parser.error("mount options apply at launch only")
         if (opts.command == "install") != bool(opts.package):
