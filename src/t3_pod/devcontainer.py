@@ -347,10 +347,20 @@ class Plan:
             else dockerfile.parent
         )
 
-    def fingerprint(self, *, approval: bool = False) -> tuple[str, str]:
+    def fingerprint(self) -> str:
+        """Track config and Dockerfile edits for kept containers."""
+        digest = hashlib.sha256()
+        files = sorted(p for p in self.file.parent.rglob("*") if p.is_file())
+        if dockerfile := self.dockerfile():
+            files.append(dockerfile.resolve())
+        for path in files:
+            digest.update(str(path).encode() + b"\0" + path.read_bytes())
+        return digest.hexdigest()
+
+    def approval_inputs(self) -> tuple[str, str]:
         """Return the digest and any reason approval cannot be remembered."""
         digest = hashlib.sha256()
-        reason = self.review_reason() if approval else ""
+        reason = self.review_reason()
 
         def include(path: Path) -> None:
             nonlocal reason
@@ -361,7 +371,7 @@ class Plan:
             if stat.S_ISDIR(info.st_mode):
                 for child in sorted(path.iterdir()):
                     include(child)
-                    if approval and reason:
+                    if reason:
                         break
             elif stat.S_ISREG(info.st_mode):
                 with path.open("rb") as stream:
@@ -375,11 +385,11 @@ class Plan:
             roots.add(dockerfile)
         # Editing source should not discard a kept container. Only approval
         # needs the whole context, including ignored and untracked files.
-        if approval and (context := self.context()):
+        if context := self.context():
             digest.update(os.fsencode(context) + b"\0")
             roots.add(context)
         for path in sorted(roots):
-            if approval and reason:
+            if reason:
                 break
             if any(parent in roots for parent in path.parents):
                 continue
@@ -455,7 +465,7 @@ class Plan:
                 "settings, which run on this host outside t3-pod."
             )
         record = self.state / "devcontainer-approval"
-        digest, reason = self.fingerprint(approval=True)
+        digest, reason = self.approval_inputs()
         previous = record.read_text() if record.exists() else ""
         if reason:
             message = f"{reason}. Interactive approval is required on every launch."
@@ -473,7 +483,10 @@ class Plan:
                 else "The first launch of a devcontainer must be approved "
                 "interactively once. Launch without --yes."
             )
-        status = "Review" if reason else "Changed" if previous else "New"
+        # A review-only record can flag config edits but never authorises a launch.
+        if reason:
+            digest = "review:" + hashlib.sha256(self.file.read_bytes()).hexdigest()
+        status = "Review" if previous == digest else "Changed" if previous else "New"
         print(f"{status} devcontainer. These run ON THIS HOST with network access:")
         if "initializeCommand" in self.config:
             command = self.config["initializeCommand"]
@@ -496,8 +509,7 @@ class Plan:
             "Approve this devcontainer's host commands and build? [y/N] "
         ).lower() not in ("y", "yes"):
             raise ValueError("Devcontainer not approved")
-        if not reason:
-            record.write_text(digest)
+        record.write_text(digest)
 
     def terminal_binds(self) -> list[Mount]:
         """Shell settings read-only and a per-project history, if replaced."""
@@ -651,7 +663,7 @@ class Plan:
         workspace.reuse(
             {
                 "workspace": "devcontainer",
-                "devcontainer configuration": self.fingerprint()[0],
+                "devcontainer configuration": self.fingerprint(),
                 "profile": self.strict,
                 "mounts": expected,
             }

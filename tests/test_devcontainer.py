@@ -722,13 +722,49 @@ def test_terminal_config_mount_is_replaced(
     assert plan.terminal_binds() == []
 
 
+@pytest.mark.parametrize("kind", ["linked", "external", "config"])
+def test_kept_container_tracks_inputs(project: Path, kind: str):
+    _, plan = make_plan(project)
+    target = project.parent / "outside"
+    target.write_text("first")
+    if kind == "external":
+        plan.config["build"]["dockerfile"] = "../../outside"
+    elif kind == "linked":
+        dockerfile = project / "Dockerfile"
+        dockerfile.unlink()
+        dockerfile.symlink_to(target)
+    else:
+        (project / ".devcontainer/script").symlink_to(target)
+    before = plan.fingerprint()
+    (project / "source.py").touch()
+    assert plan.fingerprint() == before
+    target.write_text("second")
+    assert plan.fingerprint() != before
+
+
+def test_repeated_review_flags_config_changes(
+    project: Path, capsys: pytest.CaptureFixture[str]
+):
+    _, plan = make_plan(project)
+    plan.config["initializeCommand"] = "./init.sh"
+    with patch("builtins.input", return_value="y"):
+        plan.approve(False)
+        plan.approve(False)
+        assert "Review devcontainer" in capsys.readouterr().out
+        plan.file.write_text('{"initializeCommand": "./other.sh"}')
+        plan.approve(False)
+        assert "Changed devcontainer" in capsys.readouterr().out
+        with pytest.raises(ValueError, match="every launch"):
+            plan.approve(True)
+
+
 def test_fingerprint_ignores_resolved_host_values(project: Path):
     _, plan = make_plan(project)
-    before = plan.fingerprint(approval=True)
+    before = plan.approval_inputs()
     plan.config["remoteEnv"] = {"DISPLAY": ":99"}
-    assert plan.fingerprint(approval=True) == before
+    assert plan.approval_inputs() == before
     (project / ".devcontainer/devcontainer.json").write_text('{"x": 1}')
-    assert plan.fingerprint(approval=True) != before
+    assert plan.approval_inputs() != before
 
 
 def test_yes_refuses_changed_inputs(project: Path):

@@ -3,6 +3,7 @@
     "name": "Python 3 Developer Container",
     "build": {
         "dockerfile": "../Dockerfile",
+        "context": ".",
         "target": "developer"
     },
     "remoteEnv": {
