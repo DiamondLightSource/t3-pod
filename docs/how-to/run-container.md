@@ -24,9 +24,10 @@ for building the image locally instead.
 
 The root `Dockerfile` has two stages. `developer` is the repository's own
 devcontainer. `runtime` is the workspace image, built from the files in
-`src/t3_pod/image`. The `Containerfile` in that folder is a symbolic link
-to the root `Dockerfile`, so the wheel bundles the same recipe and
-`t3-pod build` builds its `runtime` stage with that folder as the context.
+`src/t3_pod/image`. In the repository the `Containerfile` in that folder
+is a symbolic link to the root `Dockerfile`, and the sdist and wheel
+contain it as a regular file. `t3-pod build` builds its `runtime` stage
+with the installed folder as the context.
 
 The container CI job builds the `runtime` stage on every push and pull
 request and checks `--version`. Only tag pushes publish, after the tests
