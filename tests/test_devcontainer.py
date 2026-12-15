@@ -469,12 +469,18 @@ def test_unsupported_settings(project: Path, setting: dict[str, Any]):
 def test_approval_is_remembered_until_inputs_change(
     project: Path, capsys: pytest.CaptureFixture[str]
 ):
-    _, plan = make_plan(project)
+    (project / ".devcontainer/devcontainer.json").write_text(
+        '{"remoteEnv": {"DISPLAY": "${localEnv:DISPLAY}"}}'
+    )
+    data = configuration(project)
+    data["configuration"]["build"]["options"] = ["--network=host"]
+    _, plan = make_plan(project, data)
     with patch("builtins.input", return_value="n") as ask:
         with pytest.raises(ValueError, match="not approved"):
             plan.approve(False)
         out = capsys.readouterr().out
         assert "ON THIS HOST" in out and "initializeCommand" in out
+        assert "Podman build options" in out and "copies: DISPLAY" in out
         assert str(project / "Dockerfile") in out
         ask.return_value = "y"
         plan.approve(False)

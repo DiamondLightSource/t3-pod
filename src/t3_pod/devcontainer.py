@@ -406,9 +406,15 @@ class Plan:
             print(f"  initializeCommand: {json.dumps(command)}")
         if dockerfile := self.dockerfile():
             print(f"  Podman build of {str(dockerfile)!r} and its build context")
+        build: dict[str, Any] = self.config.get("build") or {}
+        if build.get("options"):
+            print(f"  Podman build options: {json.dumps(build['options'])}")
         features: dict[str, Any] = self.config.get("features") or {}
         for feature in features:
             print(f"  Feature {feature}")
+        names = sorted(set(re.findall(r"\$\{localEnv:(\w+)", self.file.read_text())))
+        if names:
+            print("  Host environment values it copies:", ", ".join(names))
         if not yes and input(
             "Approve this devcontainer's host commands and build? [y/N] "
         ).lower() not in ("y", "yes"):
