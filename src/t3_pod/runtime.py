@@ -96,14 +96,15 @@ def check_project(project: Path) -> None:
 
 
 def profile_path(name: str | None) -> Path:
-    # Sites often link ~/.config to network storage; later checks still
-    # reject symlinks below it.
+    # Sites often link ~/.config or the profile itself to other storage. The
+    # links live in the user's own config, which the agent cannot write.
+    # Later checks still reject symlinks inside the profile.
     config = (Path.home() / ".config").resolve()
     if name is None:
-        return config / "terminal-config"
+        return (config / "terminal-config").resolve()
     if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}", name):
         raise ValueError("Use a short profile name without path separators")
-    return config / "t3-pod/profiles" / name
+    return (config / "t3-pod/profiles" / name).resolve()
 
 
 Mount = tuple[Path, str, bool]

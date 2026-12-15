@@ -247,3 +247,24 @@ def test_profile_path_resolves_linked_config(tmp_path: Path):
     assert profile == tmp_path / "network/.config/terminal-config"
     (profile / ".env").write_text("EXAMPLE=fixture")
     provider_mounts(profile, tmp_path / "project", profile / ".env")
+
+
+def test_profile_path_resolves_linked_profile(tmp_path: Path):
+    (tmp_path / "scratch/terminal-config").mkdir(parents=True)
+    (tmp_path / "home/.config/t3-pod/profiles").mkdir(parents=True)
+    (tmp_path / "home/.config/terminal-config").symlink_to(
+        tmp_path / "scratch/terminal-config"
+    )
+    (tmp_path / "scratch/work").mkdir()
+    (tmp_path / "home/.config/t3-pod/profiles/work").symlink_to(
+        tmp_path / "scratch/work"
+    )
+    with patch.object(Path, "home", return_value=tmp_path / "home"):
+        profile = profile_path(None)
+        assert profile_path("work") == tmp_path / "scratch/work"
+    assert profile == tmp_path / "scratch/terminal-config"
+    provider_mounts(profile, tmp_path / "project")
+    (profile / ".claude").rmdir()
+    (profile / ".claude").symlink_to(tmp_path / "elsewhere")
+    with pytest.raises(ValueError, match="symlink"):
+        provider_mounts(profile, tmp_path / "project")

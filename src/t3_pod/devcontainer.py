@@ -318,16 +318,18 @@ class Plan:
         if not self.replaced:
             return []
         login = profile_path(None)
-        binds: list[Mount] = [
-            (login / name, f"{self.replaced}/{name}", False)
-            for name in SHELL_FILES
-            if (login / name).is_file()
-        ]
         folder = self.state / "history"
         folder.mkdir(mode=0o700, exist_ok=True)
-        for name in HISTORIES:
-            (folder / name).touch()
-            binds.append((folder / name, f"{self.replaced}/{name}", True))
+        files = [(login / name, False) for name in SHELL_FILES]
+        files += [(folder / name, True) for name in HISTORIES]
+        binds: list[Mount] = []
+        for path, writable in files:
+            if path.is_symlink():
+                raise ValueError(f"Refusing symlink in terminal config: {path}")
+            if writable:
+                path.touch()
+            if path.is_file():
+                binds.append((path, f"{self.replaced}/{path.name}", writable))
         return binds
 
     def override(self, run: list[str]) -> dict[str, Any]:

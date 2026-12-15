@@ -539,6 +539,9 @@ def test_terminal_config_mount_is_replaced(
     ]
     assert (history / ".bash_eternal_history").is_file()
     assert login.resolve() in devcontainer.protected()
+    (login / "zshrc").symlink_to(login / "forge_auth")
+    with pytest.raises(ValueError, match="symlink"):
+        plan.terminal_binds()
     plan.replaced = None
     assert plan.terminal_binds() == []
 
