@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Security model and limits &#8212; t3-pod 0.1.0b8.dev18+g4ce91efcc documentation</title>
+    <title>Security model and limits &#8212; t3-pod 0.1.0b8.dev22+g93f3dba6e documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=5736474f"></script>
+    <script src="../_static/documentation_options.js?v=457b3a17"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -621,9 +621,11 @@ imports no SSH agent.</p></li>
 <li><p>Provider files are shared through a profile. See
 <a class="reference internal" href="../how-to/provider-profiles.html"><span class="std std-doc">Share provider profiles</span></a> for what is mounted and who must be
 trusted.</p></li>
-<li><p><a class="reference internal" href="../how-to/mount-extra-paths.html"><span class="std std-doc">Extra mounts</span></a> and
-<a class="reference internal" href="../how-to/github-access.html"><span class="std std-doc">GitHub grants</span></a> are visible to every process
-in the workspace. If you opt into sharing <code class="docutils literal notranslate"><span class="pre">readonly</span></code>, every process
+<li><p><a class="reference internal" href="../how-to/mount-extra-paths.html"><span class="std std-doc">Extra mounts</span></a>,
+<a class="reference internal" href="../how-to/github-access.html"><span class="std std-doc">GitHub grants</span></a> and
+<a class="reference internal" href="../how-to/gitlab-access.html"><span class="std std-doc">GitLab grants</span></a> are visible to every process
+in the workspace. GitLab tokens stay on the host. If you opt into
+sharing GitHub <code class="docutils literal notranslate"><span class="pre">readonly</span></code>, every process
 there can copy the raw PAT and use all its permissions outside the broker,
 including in isolated projects. Revoke it on GitHub to invalidate copies.</p></li>
 </ul>
@@ -674,6 +676,10 @@ labelling is disabled so they can reach the host broker sockets. Launch
 has been checked on a DLS RHEL 8 workstation with enforcing SELinux, but
 full deployment validation there and on production networks is still
 outstanding. See <a class="reference internal" href="../how-to/deployment.html"><span class="std std-doc">Check a prospective deployment</span></a>.</p>
+<p>A separate GitLab broker accepts a session grant for one DNS name and
+profile. An explicit private IPv4 pin allows only GitLab routes on port 443
+at that address, subject to DNS, host route checks, the live HTTPS hostname policy
+and TLS verification. CONNECT and TCP permissions stay unchanged.</p>
 <section id="explicit-loopback-forwarding">
 <h3>Explicit loopback forwarding<a class="headerlink" href="#explicit-loopback-forwarding" title="Link to this heading">#</a></h3>
 <p><a class="reference internal" href="../how-to/tcp-relay.html"><span class="std std-doc">Loopback forwards</span></a> expose one workspace port to
@@ -688,7 +694,7 @@ Both directions share the private TCP relay’s 64-connection limit.</p>
 <h3>TCP grants to private addresses<a class="headerlink" href="#tcp-grants-to-private-addresses" title="Link to this heading">#</a></h3>
 <p><a class="reference internal" href="../how-to/tcp-relay.html"><span class="std std-doc">TCP grants</span></a> (<code class="docutils literal notranslate"><span class="pre">--allow-ip</span></code>, <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">tcp</span></code>) are a
 separate path, approved per session and independent of the HTTPS
-allowlist. The broker still refuses every private, literal or non-global
+allowlist. The CONNECT broker still refuses every private, literal or non-global
 destination; a grant never widens it.</p>
 <p>For each grant the launcher, from outside the container through Podman’s
 user namespace, adds the approved addresses to the container’s loopback
@@ -772,7 +778,7 @@ as the configuration’s own, and host container-engine sockets are refused.</p>
 on x86-64.</p></li>
 <li><p>With <code class="docutils literal notranslate"><span class="pre">--strict</span></code>, the uv-managed Python lives in the tmpfs home and is
 downloaded again by the setup hooks at each launch.</p></li>
-<li><p>The <code class="docutils literal notranslate"><span class="pre">gh</span></code> and <code class="docutils literal notranslate"><span class="pre">gh-auth</span></code> clients and in-container <code class="docutils literal notranslate"><span class="pre">verify-sandbox</span></code> need
+<li><p>The <code class="docutils literal notranslate"><span class="pre">gh</span></code>, <code class="docutils literal notranslate"><span class="pre">gh-auth</span></code> and <code class="docutils literal notranslate"><span class="pre">glab</span></code> clients and in-container <code class="docutils literal notranslate"><span class="pre">verify-sandbox</span></code> need
 <code class="docutils literal notranslate"><span class="pre">/usr/bin/python3</span></code>. Verification also needs <code class="docutils literal notranslate"><span class="pre">/usr/bin/curl</span></code> in the project image.</p></li>
 <li><p>The T3 log in the state directory is rewritten at each launch, but grows
 without limit during a session.</p></li>

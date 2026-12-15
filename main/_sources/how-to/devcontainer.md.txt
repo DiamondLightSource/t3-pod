@@ -87,8 +87,8 @@ exactly as before. To decide without the question:
    `~/.local/share/t3-pod/<key>/t3.log`, and the previous session's to
    `t3.log.1`.
 
-`window`, `stop`, `reset`, `https`, `tcp`, `gh-auth` and `verify` work as they do
-with the dedicated image. See [](verify-workspace.md).
+`window`, `stop`, `reset`, `https`, `tcp`, `gh-auth`, `glab-auth` and `verify` work
+as they do with the dedicated image. See [](verify-workspace.md).
 
 ## What is honoured, replaced or dropped
 
@@ -196,7 +196,7 @@ installed next to the project. Install it with `uv tool install`.
 ## Inside the devcontainer
 
 - The tools come from the workspace image, mounted read-only at `/t3pod`.
-- The `gh` and `gh-auth` clients and in-container `verify-sandbox` need
+- The `gh`, `glab` and `gh-auth` clients and in-container `verify-sandbox` need
   `/usr/bin/python3`. Verification also needs `/usr/bin/curl` in the project image.
 - [TCP grants](tcp-relay.md) work as in the dedicated image, with the
   project image's own `ssh`, `telnet` or IOC.
