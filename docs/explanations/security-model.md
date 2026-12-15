@@ -120,8 +120,12 @@ Risks to accept before using it:
   and `.claude` settings, which run on the host outside t3-pod. The launcher
   then refuses only when the parent contains t3-pod itself, its
   configuration, state or the terminal-config folder.
-- **Dropped `runArgs`.** Host networking and devices are not available, so
-  X11 and EPICS Channel Access workflows do not work.
+- **Merged `runArgs`.** Project `runArgs` are kept, dropped or refused by
+  rule. Host networking and devices are never kept, so X11 and EPICS Channel
+  Access workflows do not work yet
+  ([t3-pod#33](https://github.com/DiamondLightSource/t3-pod/issues/33)).
+  Environment settings and extra mounts from `runArgs` get the same review
+  as the configuration's own, and host container-engine sockets are refused.
 
 Known limitations:
 

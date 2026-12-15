@@ -332,7 +332,7 @@ def make_plan(
 def test_plan_renames_volumes_and_drops_run_args(project: Path):
     workspace, plan = make_plan(project)
     assert plan.workspace == (project.parent, "/workspaces", False)
-    assert plan.dropped == ["--net=host", "--device=/dev/net/tun"]
+    assert plan.dropped == ["--net=host"]
     renamed = f"{workspace.name}-cache-shared"
     assert plan.volumes == [("shared", renamed, "/cache")]
     assert (plan.folder / "podman").stat().st_mode & 0o100
@@ -373,8 +373,8 @@ def test_summary_lists_parent_mount_and_dropped_args(
     out = capsys.readouterr().out
     assert f"Read-only parent workspace {str(project.parent)!r}" in out
     assert ".git/hooks" not in out
-    assert "Dropped runArgs: --net=host --device=/dev/net/tun" in out
-    assert "EPICS CA" in out
+    assert "Dropped runArgs: --net=host" in out
+    assert "EPICS Channel Access" in out and "#33" in out
     assert "postCreateCommand" in out
 
 
@@ -803,3 +803,72 @@ def test_root_mode_plan(project: Path):
     assert "IS_SANDBOX=1" in run and "--tmpfs=/root:rw,mode=700" in run
     assert not any(a.startswith(("--userns", "--user=")) for a in run)
     assert json.loads((plan.folder / "expected.json").read_text())["root"] is True
+
+
+@pytest.mark.parametrize(
+    ("args", "env", "mounts", "dropped"),
+    [
+        (["--security-opt=label=disable"], {}, [], []),
+        (["--security-opt", "label=type:container_runtime_t"], {}, [], []),
+        (["--net=host", "--network", "host"], {}, [], ["--net=host", "--network=host"]),
+        (["--device=/dev/net/tun"], {}, [], []),
+        (["--security-opt=unmask=/proc/*"], {}, [], ["--security-opt=unmask=/proc/*"]),
+        (["-e", "IOC=X", "--env=A=b=c"], {"IOC": "X", "A": "b=c"}, [], []),
+        (
+            ["-v", "/data:/data:ro,z", "--volume=cache:/cache"],
+            {},
+            [
+                {
+                    "type": "bind",
+                    "source": "/data",
+                    "target": "/data",
+                    "readonly": True,
+                },
+                {"type": "volume", "source": "cache", "target": "/cache"},
+            ],
+            [],
+        ),
+        (["--mount", "type=bind,src=/x,dst=/y"], {}, ["type=bind,src=/x,dst=/y"], []),
+    ],
+)
+def test_run_args_rules(
+    args: list[str], env: dict[str, str], mounts: list[Any], dropped: list[str]
+):
+    assert devcontainer.run_args(args) == (env, mounts, dropped)
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (["--privileged"], "--privileged"),
+        (["--cap-add=SYS_ADMIN"], "--cap-add"),
+        (["--network=bridge"], "--network=bridge"),
+        (["--device=/dev/fuse"], "/dev/fuse"),
+        (["--security-opt=seccomp=unconfined"], "seccomp"),
+        (["-e", "HTTPS_PROXY=http://x"], "HTTPS_PROXY"),
+        (["-e", "T3_POD_SHARED=1"], "T3_POD_SHARED"),
+        (["--env=DOCKER_HOST=unix:///run/user/1/podman/podman.sock"], "socket"),
+        (["-v", "/x:/y:shared"], "options"),
+        (["-e"], "Missing"),
+    ],
+)
+def test_run_args_refused(args: list[str], message: str):
+    with pytest.raises(ValueError, match=message):
+        devcontainer.run_args(args)
+
+
+def test_run_args_mounts_are_reviewed(project: Path, monkeypatch: pytest.MonkeyPatch):
+    runtime_dir = project.parent.parent / "run"
+    (runtime_dir / "podman").mkdir(parents=True)
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(runtime_dir))
+    data = configuration(project)
+    data["configuration"]["runArgs"] = ["-v", f"{runtime_dir}:{runtime_dir}"]
+    with pytest.raises(ValueError, match="socket"):
+        make_plan(project, data)
+    data["configuration"]["runArgs"] = ["-v", "shared2:/c2", "-e", "IOC=X"]
+    workspace, plan = make_plan(project, data)
+    assert ("shared2", f"{workspace.name}-cache-shared2", "/c2") in plan.volumes
+    assert plan.override([])["containerEnv"] == {"IOC": "X"}
+    data["configuration"]["containerEnv"] = {"HOME": "/x"}
+    with pytest.raises(ValueError, match="HOME"):
+        make_plan(project, data)

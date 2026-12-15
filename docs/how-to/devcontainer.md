@@ -46,7 +46,7 @@ exactly as before. To decide without the question:
      and the approval then names the risk;
    - the project's other mounts;
    - the renamed cache volumes;
-   - the dropped `runArgs`;
+   - the `runArgs` that were dropped;
    - the lifecycle hooks that will run in the pod.
 2. The usual HTTPS, provider profile and extra mount lines follow. Extra
    mounts are checked against the workspace mount at this point.
@@ -86,15 +86,30 @@ These settings work as in VS Code, through the devcontainer CLI:
 
 These are replaced:
 
-- **`runArgs`** are replaced by the dedicated image's hardening:
+- **`runArgs`** are merged with the dedicated image's hardening:
   - no network: HTTPS goes through the host broker via `HTTPS_PROXY`;
   - all capabilities dropped, with `no-new-privileges` and private IPC;
   - a read-only root filesystem with a tmpfs home (`/home/ubuntu`) that keeps
     the image's dotfiles;
   - user `ubuntu` as uid and gid 1000, mapped to your account.
 
-  The summary lists the project's own `runArgs` as dropped. So `--net=host`
-  (X11 `DISPLAY`, EPICS Channel Access) and `--device` options do not work.
+  The project's own `runArgs` are handled by rule, in either the
+  `--flag=value` or the `--flag value` form:
+
+  | `runArgs` entry | Rule |
+  | --- | --- |
+  | `--security-opt=label=disable` | kept (t3-pod sets it too) |
+  | `--security-opt=label=type:container_runtime_t` | kept, as `label=disable` |
+  | `--net=host`, `--network=host` | dropped and listed in the summary: it would bypass the HTTPS broker |
+  | `--device=/dev/net/tun` | dropped quietly: a claude-sandbox leftover |
+  | `--security-opt=unmask=/proc/*` | dropped and listed: a claude-sandbox leftover |
+  | `-e`/`--env NAME=value` | kept, like `containerEnv` |
+  | `-v`/`--volume`, `--mount` | reviewed like `mounts` |
+  | anything else | refused, naming the option |
+
+  Without host networking, X11 `DISPLAY` and EPICS Channel Access do not work
+  yet. They are tracked in
+  [t3-pod#33](https://github.com/DiamondLightSource/t3-pod/issues/33).
 - **User:** `containerUser` and `remoteUser` are `ubuntu`, and
   `updateRemoteUserUID` is off.
 - **Shell setup:** python-copier-template images wire their prompt,
@@ -134,6 +149,11 @@ These are refused:
 
 - Docker Compose devcontainers;
 - `privileged`, `capAdd` and `securityOpt`;
+- a mount of a host Podman or Docker socket, or of a folder containing one
+  (such as `$XDG_RUNTIME_DIR`), and `DOCKER_HOST` or `CONTAINER_HOST`: they
+  would give the agent full control of your account;
+- `HOME`, `HTTPS_PROXY`, `https_proxy`, `IS_SANDBOX` or `T3_POD_*` in
+  `containerEnv` or a `runArgs` `-e`, because t3-pod sets them;
 - mount types other than bind and named volume;
 - any writable mount that contains:
   - the t3-pod installation (its package, Python environment or interpreter);

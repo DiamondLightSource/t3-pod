@@ -172,6 +172,95 @@ def protected() -> list[Path]:
     return [p.resolve() for p in paths]
 
 
+SOCKETS = "a host Podman or Docker socket, which gives full control of your account"
+VALUED = (
+    *("--security-opt", "--net", "--network", "--device"),
+    *("-e", "--env", "-v", "--volume", "--mount"),
+)
+
+
+def reserved(name: str) -> bool:
+    """Settings t3-pod owns or that point at a container engine."""
+    if name in ("DOCKER_HOST", "CONTAINER_HOST"):
+        raise ValueError(f"{name} refers to {SOCKETS}. Remove it.")
+    return name.startswith("T3_POD_") or name in (
+        "HTTPS_PROXY",
+        "https_proxy",
+        "HOME",
+        "IS_SANDBOX",
+    )
+
+
+def engine_socket(source: Path) -> bool:
+    """Whether a host path is, or contains, a Podman or Docker endpoint."""
+    runtime = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
+    endpoints = [
+        runtime / "podman/podman.sock",
+        runtime / "docker.sock",
+        Path("/run/podman/podman.sock"),
+        Path("/run/docker.sock"),
+        Path("/var/run/docker.sock"),
+        Path.home() / ".docker/run/docker.sock",
+    ]
+    return source.is_socket() or any(e.is_relative_to(source) for e in endpoints)
+
+
+def volume_mount(value: str) -> dict[str, Any]:
+    """Convert -v SOURCE:TARGET[:OPTIONS] to the mounts form."""
+    source, _, rest = value.partition(":")
+    target, _, options = rest.partition(":")
+    flags = set(options.split(",")) - {"", "rw", "z", "Z"}
+    if flags - {"ro"}:
+        raise ValueError(f"Unsupported volume options in runArgs: {value!r}")
+    kind = "bind" if source.startswith("/") else "volume"
+    mount = {"type": kind, "source": source, "target": target}
+    return mount | ({"readonly": True} if "ro" in flags else {})
+
+
+def run_args(args: list[Any]) -> tuple[dict[str, str], list[Any], list[str]]:
+    """Merge a project's runArgs: (environment, mounts, dropped for display)."""
+    env: dict[str, str] = {}
+    mounts: list[Any] = []
+    dropped: list[str] = []
+    items = [str(a) for a in args]
+    while items:
+        item = items.pop(0)
+        flag, equals, value = item.partition("=")
+        if flag not in VALUED:
+            raise ValueError(f"Unsupported runArgs option {item!r}")
+        if not equals:
+            if not items:
+                raise ValueError(f"Missing value for runArgs option {flag!r}")
+            value = items.pop(0)
+        shown = f"{flag}={value}"
+        if flag == "--security-opt":
+            if value == "unmask=/proc/*":
+                dropped.append(shown)
+            elif value not in ("label=disable", "label=type:container_runtime_t"):
+                raise ValueError(f"Unsupported runArgs option {shown!r}")
+            # Both disable labelling, as t3-pod does already.
+        elif flag in ("--net", "--network"):
+            if value != "host":
+                raise ValueError(f"Unsupported runArgs option {shown!r}")
+            dropped.append(shown)
+        elif flag == "--device":
+            # A claude-sandbox jail leftover. t3-pod has no tunnel device.
+            if value != "/dev/net/tun":
+                raise ValueError(f"Unsupported runArgs option {shown!r}")
+        elif flag in ("-e", "--env"):
+            name, equals, setting = value.partition("=")
+            if not equals or not name or "$" in name:
+                raise ValueError(f"Unsupported runArgs environment {value!r}")
+            if reserved(name):
+                raise ValueError(f"runArgs cannot set {name}, which t3-pod sets")
+            env[name] = setting
+        elif flag == "--mount":
+            mounts.append(value)
+        else:
+            mounts.append(volume_mount(value))
+    return env, mounts, dropped
+
+
 @dataclass
 class Plan:
     """A project's resolved devcontainer configuration and its approval."""
@@ -187,6 +276,7 @@ class Plan:
         default_factory=list[tuple[str, str, str]]
     )
     dropped: list[str] = field(default_factory=list[str])
+    env: dict[str, str] = field(default_factory=dict[str, str])
     replaced: str | None = None
     root: bool = False
     folder: Path = Path()
@@ -282,7 +372,8 @@ class Plan:
             print(
                 "Dropped runArgs:",
                 " ".join(self.dropped),
-                "(no host network or devices: X11 and EPICS CA do not work)",
+                "(no host network: X11 and EPICS Channel Access do not work yet,"
+                " see DiamondLightSource/t3-pod#33)",
             )
         hooks = [h for h in HOOKS if h in self.config]
         if hooks:
@@ -354,6 +445,8 @@ class Plan:
             mount_string("bind", str(s), t, w) for s, t, w in self.binds
         ] + [mount_string("volume", n, t, True) for t, n in renamed.items()]
         config["runArgs"] = run
+        if self.env:
+            config["containerEnv"] = {**(config.get("containerEnv") or {}), **self.env}
         config["containerUser"] = config["remoteUser"] = self.user
         config["updateRemoteUserUID"] = False
         return config
@@ -606,10 +699,19 @@ def plan(
         result_plan.workspace = (parent, target, False)
         inner = f"{target.rstrip('/')}/{project.relative_to(parent)}"
         result_plan.binds.append((project, inner, True))
+    containers: dict[str, Any] = config.get("containerEnv") or {}
+    for name in containers:
+        if reserved(name):
+            raise ValueError(f"containerEnv cannot set {name}, which t3-pod sets")
+    args: list[Any] = config.get("runArgs") or []
+    env, extra, result_plan.dropped = run_args(args)
+    result_plan.env = env
     declared: list[Any] = config.get("mounts") or []
     login = profile_path(None)
-    for value in declared:
+    for value in [*declared, *extra]:
         source, target, writable = parse_mount(value)
+        if source.is_absolute() and engine_socket(source):
+            raise ValueError(f"Mount {str(source)!r} exposes {SOCKETS}")
         if source == login:
             # The whole folder would expose host Claude Code settings and
             # defeat --isolated and --config-profile.
@@ -620,8 +722,6 @@ def plan(
             # Shared caches also serve unsandboxed VS Code containers.
             renamed = f"{workspace.name}-cache-{source}"
             result_plan.volumes.append((str(source), renamed, target))
-    dropped: list[Any] = config.get("runArgs") or []
-    result_plan.dropped = [str(a) for a in dropped]
     guarded = protected()
     for source, _, writable in [result_plan.workspace, *result_plan.binds]:
         if writable and any(p.is_relative_to(source) for p in guarded):
