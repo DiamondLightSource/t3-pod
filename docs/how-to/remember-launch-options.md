@@ -57,8 +57,8 @@ host commands are approved separately, as before.
 ## Keep live grants
 
 [GitHub grants](github-access.md) update the project's remembered profile
-names immediately. Each new interactive session asks about those and any
-defaults separately. Replacing launch options preserves the names.
+names immediately. Each new interactive session asks about additional
+profiles after automatic `readonly` access. Replacing launch options preserves the names.
 `t3-pod reset` forgets them.
 
 Live HTTPS and TCP changes in a desktop session last until it stops.

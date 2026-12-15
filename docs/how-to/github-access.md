@@ -10,33 +10,52 @@ t3-pod gh-auth --add readonly
 t3-pod gh-auth --saved
 ```
 
-Choose a short-lived fine-grained PAT with public repository read access
-only. Adding a name again rotates its PAT after validation. `--saved`
-lists saved token names in the host keyring. Use
-`t3-pod gh-auth --delete NAME` to delete a local entry. Revoke the PAT
-separately on GitHub.
+Use a short-lived public read-only PAT. Other profiles require fine-grained
+PATs. For `readonly`, you can also use a classic PAT with **no scopes**.
+After an authenticated `GET /user`, an empty `X-OAuth-Scopes` header
+indicates public read access for a classic PAT. Any
+[scope](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps)
+warrants checking. Even `public_repo` permits writes. If the header is
+missing or the PAT is fine-grained, check permissions in GitHub settings.
+[Endpoint requirements](https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens)
+in `X-Accepted-GitHub-Permissions` cannot establish the PAT's full permissions.
 
-Tokens are global to your host account. Each project remembers only
-profile names. Each new interactive session asks separately about proposed
-grants, even when the launch options are unchanged. For example,
+## Choose whether to share readonly
+
+Press Enter at the sharing prompt to keep the PAT in the host broker.
+Existing profiles stay private by default. To let T3 discover the same PAT
+across projects, answer `y` when running `t3-pod gh-auth --add readonly`.
+This applies to every active `readonly` grant, including in `--isolated`
+projects, when HTTPS allows `api.github.com`.
+
+**Every process in those pods can copy the raw PAT and use all its GitHub
+permissions directly, including private reads or writes.** The broker
+blocks writes through `readonly`, but cannot restrict a copied PAT. Keep
+write access in separate broker profiles.
+
+Adding a profile again replaces its PAT after validation. For `readonly`
+you choose sharing again. To disable sharing, add it again and press Enter
+at the prompt. `--saved` lists names. `t3-pod gh-auth --delete NAME` deletes
+a local entry. Revoke the PAT separately on GitHub to invalidate copies.
+
+## Startup grants
+
+When HTTPS allows GitHub and the host has `readonly`, each new session
+grants it automatically, even without a terminal or Git origin. There is
+no substitute if it is unavailable. Only additional profiles from
+[host defaults](remember-launch-options.md) and the project need confirmation.
 
 ```text
-GitHub access for t3-pod
-  readonly (global default)
+GitHub access: readonly (automatic)
+Additional GitHub access for t3-pod
   edit (project)
-Grant these profiles to this session? [Y/n]
+Grant these additional profiles to this session? [Y/n]
 ```
 
-Press Enter to grant them or answer `n` to skip **all** grants for this
-session and keep the list. Attaching never asks again. `--yes` approves
-the list. Without a terminal, grants require `--yes`. The saved launch
-option `--no-gh-auth` skips all startup grants, even with `--yes`.
-
-The list includes host defaults from [config.toml](remember-launch-options.md)
-and project grants. If HTTPS permits GitHub and a `readonly` profile is
-available, t3-pod also proposes it automatically, even without a Git origin.
-The broker blocks writes via `readonly`. GitHub decides which repositories
-it can read, including private ones if you enabled them.
+Press Enter to grant the extras or answer `n` to keep only automatic
+access and preserve the list for next time. Without a terminal, extras
+require `--yes`. Attaching never asks again. The saved launch option
+`--no-gh-auth` skips all startup grants, even with `--yes`.
 
 ## Grant more profiles
 
@@ -59,7 +78,8 @@ says that granting needs a running session.
 
 Use the following inside the **container**. The image provides a small
 `gh api` client supporting GET, POST, PATCH, merge-only PUT and string
-fields via `-f`. Other GitHub CLI subcommands and arbitrary GraphQL are unavailable.
+fields via `-f`. Apart from the T3 token lookup below, other GitHub CLI
+subcommands and arbitrary GraphQL are unavailable.
 
 ```bash
 gh-auth --list
@@ -91,7 +111,9 @@ gh-auth edit gh api repos/OWNER/REPO/pulls/42/merge -X PUT \
 
 Choose `merge` (the default), `squash` or `rebase`. The broker checks the
 request format. It cannot verify that anyone reviewed or approved the SHA.
-Repository rules still apply. T3's native merge button uses its own credential.
+Repository rules still apply. T3 never automatically selects a write grant.
+If an authorized native write fails, verify the result on GitHub before
+retrying via a suitable grant from `gh-auth --list`.
 
 ## Reviews, CI and releases
 
@@ -154,7 +176,7 @@ a name is a convenience, not an approval prompt. Remove one profile grant with
 `t3-pod gh-auth --remove edit` or all with `t3-pod gh-auth --clear` on
 the host. This also forgets the corresponding project associations. It
 leaves tokens and global defaults intact, so defaults and automatic
-`readonly` can be proposed again. Removal affects new requests. In-flight
+`readonly` can apply again. Removal affects new requests. In-flight
 operations may complete and downloaded data may persist. Grants expire with the workspace.
 
 A separate Unix socket in the existing read-only bridge carries these
@@ -165,25 +187,26 @@ for REST and thread operations. The same live [HTTPS policy](https-policy.md)
 applies to broker requests and ordinary CONNECT tunnels. Codex's inner sandbox may
 block loopback connections, so try the T3 terminal if a request is blocked.
 
+## Use T3's native issues and pull requests
+
+The pinned T3 server checks its saved GitHub token, then `GH_TOKEN`,
+`GITHUB_TOKEN` and finally `gh auth token --hostname github.com`.
+The bundled `gh` returns only an actively granted, explicitly shared
+`readonly` PAT. **Do not run the lookup in a terminal or logs.** It prints
+the secret. T3 makes its own requests to `api.github.com` via the HTTPS proxy.
+
+To use this fallback, clear any saved GitHub token in T3 Settings under
+Source control & issues and remove both environment overrides from the
+pod's environment file. Start a fresh session with the updated image.
+Try opening issues and PRs in an isolated project with the grant active.
+
+On the host, `t3-pod gh-auth --remove readonly` stops future lookups for
+that session. Use `t3-pod gh-auth readonly` to grant it again. T3 may cache
+a result, so restart the session if it still shows the previous state.
+Removal cannot erase downloaded data, cached credentials or separate T3
+overrides. Copies can remain usable until revoked on GitHub.
+
 ## Read pull requests from the T3 terminal
-
-The native PR panel and watches are **not connected** to the broker.
-In the pinned Linux T3 0.1.16 server, a token saved in Settings takes
-precedence over `GH_TOKEN`, then `GITHUB_TOKEN`, then the CLI lookup
-`gh auth token --hostname github.com`. The server builds its own
-authenticated REST and GraphQL requests to `api.github.com`. PR lists,
-review threads and watch updates use GraphQL. The bundled client cannot
-return a token. Git URL rewriting and SSH agent forwarding cannot supply
-this API authentication either.
-
-The launcher enables Node's HTTPS proxy support for T3. For native
-visibility of public repositories, you can save a separate short-lived
-public read-only token in T3 Settings under Source control & issues.
-Treat that token as accessible to other processes running as the workspace
-user. Keep write credentials in the host keyring. To rotate the read token,
-replace it in Settings and revoke the old one on GitHub. To remove access,
-clear it in Settings and revoke it on GitHub. Removing a broker grant
-does not change T3's saved credential.
 
 For a manual snapshot, use the host `readonly` setup above. Limit private
 access to the intended repositories and grant only the read permissions

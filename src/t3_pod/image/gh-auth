@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Small broker client. No PATs or host commands in the workspace."""
+"""Small broker client. Only an explicitly shared readonly PAT can be exported."""
 
 import argparse
 import http.client
@@ -36,6 +36,18 @@ if os.path.basename(sys.argv[0]) == "gh-auth":
         os.execv("/usr/bin/git", ["git", *options, *args])
     if command != "gh":
         sys.exit("Expected git or gh")
+
+elif args == ["auth", "token", "--hostname", "github.com"]:
+    try:
+        conn = http.client.HTTPConnection("127.0.0.1", 8182, timeout=15)
+        conn.request("GET", "/readonly/token")
+        with conn.getresponse() as response:
+            if response.status != 200:
+                sys.exit("No shared readonly GitHub token")
+            print(response.read().decode("ascii"))
+    except (OSError, http.client.HTTPException, ValueError):
+        sys.exit("GitHub broker unavailable")
+    sys.exit(0)
 
 parser = argparse.ArgumentParser(
     prog="gh", description="t3-pod restricted GitHub API client"

@@ -15,7 +15,9 @@ exit. Outbound HTTPS goes through a host broker with a live
 hostname policy, and the host keyring holds GitHub tokens. Each
 project's launch options are remembered. Plain `t3-pod` opens a confined
 Chromium window without a published host port and returns the host prompt.
-You confirm proposed GitHub grants at each new interactive session.
+When GitHub is allowed, a saved `readonly` profile is granted automatically.
+Sharing its raw PAT with workspace processes requires a separate host opt-in.
+Interactive sessions ask about additional grants.
 In a project with a
 python-copier-template devcontainer, t3-pod can launch that devcontainer
 with the same hardening.

@@ -1,6 +1,7 @@
 """Exercise the real Unix listener without credentials or GitHub writes."""
 
 import argparse
+import http.client
 import io
 import json
 import runpy
@@ -284,12 +285,13 @@ def test_launch_grants(
     with (
         patch.object(github, "credential", return_value="fixture-secret"),
         patch("sys.stdin.isatty", return_value=True),
+        patch.object(github, "keyring", return_value="readonly\nshared\n"),
         patch("builtins.input", side_effect=["n", ""]) as ask,
     ):
         manage(one, "edit", "shared")
         manage(two, "edit")
         options = launch(one, strict=True)
-        assert github.proposed(options, True, False) == []
+        assert github.proposed(options, True, False) == ["readonly"]
         assert github.proposed(launch(one), True, False) == [
             "readonly",
             "shared",
@@ -297,7 +299,7 @@ def test_launch_grants(
         ]
         out = capsys.readouterr().out
         assert "fixture-secret" not in out
-        assert out.count("readonly (global default)") == 2
+        assert out.count("readonly (automatic)") == 2
         assert out.count("edit (project)") == 2
         assert out.count("shared (global default, project)") == 2
         assert github.proposed(launch(one, no_gh_auth=True), True, True) == []
@@ -321,9 +323,15 @@ def test_automatic_readonly():
     ):
         assert github.proposed(options, False, True) == []
         keyring.assert_not_called()
-        assert github.proposed(options, True, False) == []
+        assert github.proposed(options, True, False) == ["readonly"]
         assert github.proposed(options, True, True) == ["readonly"]
         keyring.assert_called_with("status")
+        options.gh_auth = ["readonly", "edit"]
+        assert github.proposed(options, True, False) == ["readonly"]
+        keyring.return_value = "edit\n"
+        assert github.proposed(options, True, False) == []
+        options.gh_auth = ["readonly"]
+        assert github.proposed(options, True, True) == []
         keyring.side_effect = ValueError
         assert github.proposed(options, True, True) == []
 
@@ -789,3 +797,111 @@ def test_client_empty_rerun_and_graphql_errors():
         response.read.return_value = b'{"errors":[{"message":"denied"}]}'
         with pytest.raises(SystemExit, match="reported errors"):
             runpy.run_path(str(client))
+
+
+@pytest.mark.parametrize(
+    "token,scopes,message",
+    [
+        ("ghp_fixture", "", "public read access"),
+        ("ghp_fixture", "public_repo", "allows writes"),
+        ("ghp_fixture", "read:org", "additional scopes"),
+        ("ghp_fixture", None, "cannot verify"),
+        ("github_pat_fixture", "", "cannot verify"),
+    ],
+)
+def test_share_prompt(
+    token: str, scopes: str | None, message: str, capsys: pytest.CaptureFixture[str]
+):
+    with (
+        patch.object(github, "keyring") as store,
+        patch("sys.stdin.isatty", return_value=True),
+        patch("getpass.getpass", return_value=token),
+        patch("http.client.HTTPSConnection") as conn,
+        patch("builtins.input", side_effect=["yes", ""]) as ask,
+    ):
+        response = conn.return_value.getresponse.return_value
+        response.status = 200
+        response.getheader.return_value = scopes
+        github.add_profile("readonly")
+        assert conn.return_value.request.call_args.args == ("GET", "/user")
+        response.getheader.assert_called_once_with("X-OAuth-Scopes")
+        store.assert_called_once_with("put", "readonly", github.SHARED + token)
+        github.add_profile("readonly")
+        store.assert_called_with("put", "readonly", token)
+        response.status = 401
+        with pytest.raises(ValueError, match="401"):
+            github.add_profile("readonly")
+        assert ask.call_count == store.call_count == 2
+        out, err = capsys.readouterr()
+        assert message in out and "private reads or writes" in out
+        assert token not in out + err
+
+
+def test_shared_lookup(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    path = tmp_path / "broker"
+    gh = tmp_path / "gh"
+    gh.symlink_to(Path(github.__file__).parent / "image/gh-auth")
+    policy = proxy.Policy({"api.github.com"})
+    token = "github_pat_fixture"
+
+    # Stand in for the pod's loopback-to-Unix relay.
+    def connect(conn: http.client.HTTPConnection):
+        conn.sock = socket.socket(socket.AF_UNIX)
+        conn.sock.connect(str(path))
+
+    def lookup(success: bool = False) -> str:
+        with pytest.raises(SystemExit) as result:
+            runpy.run_path(str(gh))
+        out, err = capsys.readouterr()
+        assert (result.value.code == 0) == success
+        assert token not in err + str(result.value)
+        assert out == (token + "\n" if success else "")
+        return out
+
+    with (
+        grant_directory(tmp_path / "grants") as folder,
+        github.GitHub(path, folder, policy) as server,
+        serving(server),
+        patch.object(github, "keyring", return_value=token) as store,
+        patch("http.client.HTTPConnection.connect", connect),
+        patch.object(sys, "argv", ["gh", "auth", "token", "--hostname", "github.com"]),
+    ):
+        github.grant(folder, ["edit", "readonly"])
+        capsys.readouterr()
+        lookup()  # Legacy broker-only PAT.
+        store.return_value = github.SHARED + token
+        assert server.authorization("readonly", False) == "Bearer " + token
+        cached = lookup(True)
+        store.assert_called_with("get", "readonly")
+        with patch.object(sys, "argv", ["gh", "auth", "token", "--hostname", "other"]):
+            lookup()
+        with patch.object(sys, "argv", ["gh-auth", "edit", "gh", *sys.argv[1:]]):
+            with pytest.raises(SystemExit) as result:
+                runpy.run_path(str(gh.resolve()))
+            assert result.value.code != 0
+            assert not capsys.readouterr().out
+        for target in ("edit/token", "readonly/token?profile=edit"):
+            assert b"403" in request(path, target)
+        assert b"403" in request(path, "readonly/token", "POST")
+        policy.update("remove", ["api.github.com"])
+        lookup()
+        policy.update("reset", [])
+        store.return_value = "ghp_replacement"
+        lookup()
+        store.side_effect = ValueError("deleted")
+        lookup()
+        store.side_effect = None
+        store.return_value = github.SHARED + token
+        lookup(True)
+        grant = folder / "readonly.grant"
+        grant.unlink()
+        lookup()
+        assert cached == token + "\n"  # Withdrawal cannot erase a caller's copy.
+        grant.touch()
+
+        def withdraw(*args: str):
+            grant.unlink()
+            return github.SHARED + token
+
+        store.side_effect = withdraw
+        lookup()
