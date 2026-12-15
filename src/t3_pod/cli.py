@@ -260,8 +260,12 @@ def desktop_session(log: Path, run: Callable[[Callable[[], None]], int]) -> int:
                 print("T3 is ready. Run t3-pod stop to end the session.")
                 return 0
         except BaseException:
-            with contextlib.suppress(ProcessLookupError):
-                os.kill(pid, signal.SIGTERM)
+            try:
+                os.killpg(pid, signal.SIGTERM)
+            except ProcessLookupError:
+                # The child may not have created its own session yet.
+                with contextlib.suppress(ProcessLookupError):
+                    os.kill(pid, signal.SIGTERM)
             os.waitpid(pid, 0)
             raise
         finally:
@@ -289,7 +293,11 @@ def desktop_session(log: Path, run: Callable[[Callable[[], None]], int]) -> int:
     except Exception as error:
         print(f"t3-pod: {error}", file=sys.stderr, flush=True)
     finally:
-        os._exit(status)
+        try:
+            sys.stdout.flush()
+            sys.stderr.flush()
+        finally:
+            os._exit(status)
 
 
 def launch(

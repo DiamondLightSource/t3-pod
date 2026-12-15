@@ -2,6 +2,7 @@
 
 import contextlib
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -133,3 +134,24 @@ def test_attached_terminal_survives_inspect_timeouts():
     ):
         assert cli.supervise(space, prepared, None, lambda: None) == 0
         assert inspect.call_count == 8
+
+
+@pytest.mark.parametrize("before_setsid", [False, True])
+def test_cancel_desktop_startup(tmp_path: Path, before_setsid: bool):
+    with (
+        patch.object(os, "fork", return_value=1234),
+        patch.object(os, "read", side_effect=KeyboardInterrupt),
+        patch.object(
+            os, "killpg", side_effect=ProcessLookupError if before_setsid else None
+        ) as group,
+        patch.object(os, "kill") as child,
+        patch.object(os, "waitpid") as wait,
+        pytest.raises(KeyboardInterrupt),
+    ):
+        cli.desktop_session(tmp_path / "desktop.log", MagicMock())
+    group.assert_called_once_with(1234, signal.SIGTERM)
+    if before_setsid:
+        child.assert_called_once_with(1234, signal.SIGTERM)
+    else:
+        child.assert_not_called()
+    wait.assert_called_once_with(1234, 0)
