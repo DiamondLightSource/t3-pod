@@ -6,7 +6,6 @@ option replaces them all. ``~/.config/t3-pod/config.toml`` adds list options
 to every launch.
 """
 
-import argparse
 import dataclasses
 import json
 import sys
@@ -22,6 +21,8 @@ if TYPE_CHECKING:
 
 # Host-wide defaults are lists, added to each launch's own.
 DEFAULTS = ("allow", "allow_ip", "mount", "mount_rw", "gh_auth")
+# What a session can change.
+GRANTS = {"allow": "HTTPS host", "allow_ip": "TCP grant", "gh_auth": "GitHub grant"}
 RECORD = "options.json"
 
 
@@ -32,7 +33,7 @@ class LaunchOptions:
     mount: list[str] = dataclasses.field(default_factory=list[str])
     mount_rw: list[str] = dataclasses.field(default_factory=list[str])
     gh_auth: list[str] = dataclasses.field(default_factory=list[str])
-    devcontainer: bool | None = None  # None asks
+    devcontainer: bool | None = None  # None asks when there is a config
     strict: bool = False
     writable_parent: bool = False
     isolated: bool = False
@@ -49,7 +50,11 @@ class LaunchOptions:
 NAMES = [f.name for f in dataclasses.fields(LaunchOptions) if f.compare]
 
 
-def from_flags(opts: argparse.Namespace) -> LaunchOptions:
+def config_path() -> Path:
+    return Path.home() / ".config/t3-pod/config.toml"
+
+
+def from_flags(opts: object) -> LaunchOptions:
     values: dict[str, Any] = {}
     for name in NAMES:
         value: Any = getattr(opts, name, None)
@@ -79,34 +84,48 @@ def normalize(options: LaunchOptions) -> LaunchOptions:
     )
 
 
-def defaults() -> dict[str, list[str]]:
-    path = Path.home() / ".config/t3-pod/config.toml"
+def defaults() -> LaunchOptions:
+    """The host-wide defaults, as options to merge into each launch."""
+    path = config_path()
     if not path.exists():
-        return {}
-    values: dict[str, list[str]] = {}
+        return LaunchOptions()
+    values: dict[str, Any] = {}
     for key, value in tomllib.loads(path.read_text()).items():
         name = key.replace("-", "_")
         if (
             name not in DEFAULTS
             or not isinstance(value, list)
-            or not all(isinstance(v, str) for v in value)  # pyright: ignore[reportUnknownVariableType]
+            or not all(isinstance(v, str) for v in cast(list[object], value))
         ):
             keys = ", ".join(k.replace("_", "-") for k in DEFAULTS)
             raise ValueError(f"{path}: expected string lists for {keys}, not {key!r}")
-        values[name] = value
-    return values
+        values[name] = cast(list[str], value)
+    return normalize(LaunchOptions(**values))
 
 
-def merge(own: LaunchOptions, extra: dict[str, list[str]]) -> LaunchOptions:
+def merge(own: LaunchOptions, base: LaunchOptions) -> LaunchOptions:
     merged = dataclasses.replace(own)
-    for name, values in extra.items():
-        setattr(merged, name, [*values, *(getattr(own, name) or [])])
+    for name in DEFAULTS:
+        if extra := getattr(base, name):
+            setattr(merged, name, [*extra, *(getattr(own, name) or [])])
     return normalize(merged)
 
 
 def load(workspace: "Workspace") -> dict[str, Any] | None:
+    """The saved record, or None. A damaged one is ignored with a warning."""
     path = workspace.state / RECORD
-    return json.loads(path.read_text()) if path.exists() else None
+    if not path.exists():
+        return None
+    try:
+        record = json.loads(path.read_text())
+        options = LaunchOptions(**record["options"])
+        normalize(options)
+        if not isinstance(record["approved"], list):
+            raise TypeError
+        return record
+    except (ValueError, TypeError, KeyError, AttributeError):
+        print(f"t3-pod: ignoring unreadable {path}", file=sys.stderr)
+        return None
 
 
 def save(workspace: "Workspace", own: LaunchOptions, approved: list[str]) -> None:
@@ -115,15 +134,25 @@ def save(workspace: "Workspace", own: LaunchOptions, approved: list[str]) -> Non
     (workspace.state / RECORD).write_text(json.dumps(record))
 
 
-def resolve_launch(opts: argparse.Namespace, workspace: "Workspace") -> LaunchOptions:
-    """The launch flags, or without any the project's saved options, plus the
-    host-wide defaults."""
+def resolve_launch(opts: object, workspace: "Workspace") -> LaunchOptions:
+    """The launch options in ``opts``, or without any the project's saved
+    options, plus the host-wide defaults.
+
+    ``opts`` is any object with the launch option attributes, named as the
+    argparse destinations (``allow``, ``allow_ip``, ``mount``, ``dedicated``
+    and so on); missing ones count as not given.
+    """
     given = from_flags(opts)
     record = load(workspace)
     saved = given == LaunchOptions() and record is not None
     if saved and record:
-        stored = record["options"]
-        given = LaunchOptions(**{k: v for k, v in stored.items() if k in NAMES})
+        given = LaunchOptions(**record["options"])
+        print(
+            "Using this project's saved launch options. Any launch option "
+            "replaces them; t3-pod reset forgets them."
+        )
+    elif record:
+        print("Replacing this project's saved launch options")
     own = normalize(given)
     options = merge(own, defaults())
     options.saved = saved
@@ -131,12 +160,23 @@ def resolve_launch(opts: argparse.Namespace, workspace: "Workspace") -> LaunchOp
     return options
 
 
-def access(options: LaunchOptions) -> list[str]:
-    """What widens the agent's access, approved once per change."""
-    hosts = options.allow
-    shown = "public IPv4 hosts" if hosts is None else ", ".join(hosts) or "none"
-    lines = [f"HTTPS destinations: {shown}"]
+def hosts(allow: list[str] | None) -> str:
+    return "public IPv4 hosts" if allow is None else ", ".join(allow) or "none"
+
+
+def access(
+    options: LaunchOptions, profile: Path | None, env_file: Path | None
+) -> list[str]:
+    """What exposes data or widens access, approved once per change."""
+    lines = [
+        f"HTTPS destinations: {hosts(options.allow)}",
+        "Strict" if options.strict else "Root with a kept writable system",
+        f"Provider profile {profile}" if profile else "Temporary provider homes",
+    ]
+    if env_file:
+        lines.append(f"Environment file {env_file}")
     lines += [f"TCP to {value}" for value in options.allow_ip]
+    lines += [f"Read-only mount {value!r}" for value in options.mount]
     lines += [f"Writable mount {value!r}" for value in options.mount_rw]
     lines += [f"GitHub grant {value}" for value in options.gh_auth]
     if options.writable_parent:
@@ -144,9 +184,10 @@ def access(options: LaunchOptions) -> list[str]:
     return lines
 
 
-def confirm(workspace: "Workspace", options: LaunchOptions, yes: bool) -> bool:
+def confirm(
+    workspace: "Workspace", options: LaunchOptions, summary: list[str], yes: bool
+) -> bool:
     """Ask unless approved, or the access is as last approved, then save."""
-    summary = access(options)
     record = load(workspace) or {}
     if yes or record.get("approved") == summary:
         if not yes:
@@ -166,22 +207,33 @@ def confirm(workspace: "Workspace", options: LaunchOptions, yes: bool) -> bool:
 def keep(
     workspace: "Workspace",
     options: LaunchOptions,
-    allow: set[str] | None,
-    allow_ip: list[str],
-    gh_auth: list[str],
+    live: dict[str, list[str] | None],
+    profile: Path | None,
+    env_file: Path | None,
 ) -> None:
-    """Offer to save grants changed during the session for the next launch."""
-    live: dict[str, Any] = {
-        "allow": None if allow is None else sorted(allow),
-        "allow_ip": sorted(allow_ip),
-        "gh_auth": sorted(gh_auth),
-    }
-    before = {name: getattr(options, name) for name in live}
-    before = {k: v if v is None else sorted(v) for k, v in before.items()}
-    if live == before or not sys.stdin.isatty():
+    """Offer to save grants changed during the session for the next launch.
+
+    ``live`` has the session's ``allow``, ``allow_ip`` and ``gh_auth``.
+    """
+    changes: list[str] = []
+    for name, label in GRANTS.items():
+        before, after = getattr(options, name), live[name]
+        if before is None or after is None:
+            if before != after:
+                changes.append(f"HTTPS destinations: {hosts(before)} -> {hosts(after)}")
+            continue
+        changes += [f"Added {label} {v}" for v in sorted(set(after) - set(before))]
+        changes += [f"Removed {label} {v}" for v in sorted(set(before) - set(after))]
+    if not changes or not sys.stdin.isatty():
         return
-    own = dataclasses.replace(options.own or options, **live)
-    summary = access(merge(own, defaults()))
-    print("Grants changed during this session:", *summary, sep="\n  ")
+    base = defaults()
+    own = dataclasses.replace(options.own or options)
+    for name in GRANTS:
+        value = live[name]
+        extra: list[str] = getattr(base, name) or []
+        # The host-wide defaults are added again at each launch.
+        setattr(own, name, value and [v for v in value if v not in extra])
+    own = normalize(own)
+    print("Grants changed during this session:", *changes, sep="\n  ")
     if input("Keep these for next time? [y/N] ").lower() in ("y", "yes"):
-        save(workspace, own, summary)
+        save(workspace, own, access(merge(own, base), profile, env_file))

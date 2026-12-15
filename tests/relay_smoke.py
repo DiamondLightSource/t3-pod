@@ -156,7 +156,7 @@ def main(kind: str = "dedicated", profile: str = "default", base: str = "."):
         disposable(kind, profile == "strict", Path(base).resolve()) as workspace,
     ):
         grant = relay.parse(f"{NAME}:{telnet.port},{ssh.port}")
-        with launch(workspace, (grant,)) as (cid, _):
+        with launch(workspace, (grant,)) as (cid, _, _):
             folder = workspace.state / cid
             check(
                 "launch grant listed",
@@ -284,13 +284,13 @@ EOF""",
                 relay.request(folder, f"revoke {NAME}")
         if profile == "default":
             # The kept container restarts in a new network namespace.
-            with launch(workspace, (grant,)) as (again, _):
+            with launch(workspace, (grant,)) as (again, _, _):
                 check("container reused", again == cid)
                 check(
                     "reused: rules re-applied",
                     reach(again, NAME, telnet.port) == "echo:hello",
                 )
-            with launch(workspace, ()) as (again, _):
+            with launch(workspace, ()) as (again, _, _):
                 hosts = run(again, f"getent hosts {NAME} || echo gone")
                 check("reused without grants: no name", hosts == "gone", hosts)
                 out = reach(again, ip, telnet.port).lower()

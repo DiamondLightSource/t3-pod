@@ -1,6 +1,7 @@
 """Host command for a dedicated local T3 workspace."""
 
 import argparse
+import dataclasses
 import os
 import shlex
 import signal
@@ -31,6 +32,7 @@ from .runtime import (
     workspace_image,
 )
 from .settings import LaunchOptions, confirm, keep, resolve_launch
+from .settings import access as access_summary
 
 
 def open_window(workspace: Workspace) -> int:
@@ -77,23 +79,114 @@ def open_window(workspace: Workspace) -> int:
     return status
 
 
-def launch(
-    workspace: Workspace,
-    allowed: set[str] | None,
-    desktop: bool,
-    auto_auth: bool,
-    profile: Path | None,
-    env_file: Path | None,
-    mounts: tuple[tuple[Path, bool], ...],
-    tcp: tuple[relay.Grant, ...] = (),
-    options: LaunchOptions | None = None,
-) -> int:
-    with workspace.session(allowed, profile, env_file, mounts, tcp) as (cid, broker):
-        if auto_auth:
+@dataclasses.dataclass
+class Prepared:
+    """A launch that the user approved, ready for launch()."""
+
+    options: LaunchOptions
+    allowed: set[str] | None
+    tcp: tuple[relay.Grant, ...]
+    profile: Path | None
+    env_file: Path | None
+    mounts: tuple[tuple[Path, bool], ...]
+    auto_auth: bool
+
+
+def prepare(workspace: Workspace, opts: object, yes: bool) -> Prepared | None:
+    """Resolve the launch options, show the launch summary and plan the
+    container, then ask for approval unless unchanged. None if declined.
+
+    ``opts`` is any object with the launch option attributes (see
+    resolve_launch).
+    """
+    options = resolve_launch(opts, workspace)
+    allowed = parse_allowed(options.allow)
+    tcp = tuple(relay.parse(value) for value in options.allow_ip)
+    workspace_image()  # Pull a missing release image before any prompt.
+    workspace.strict = options.strict
+    if devcontainer.config_file(workspace.project) is None and options.saved:
+        options.devcontainer = None  # A saved choice for a removed config.
+    if choose_devcontainer(workspace.project, options.devcontainer, yes):
+        options.devcontainer = True
+        workspace.devcontainer = devcontainer.plan(workspace, options.writable_parent)
+        workspace.devcontainer.summary()
+    else:
+        if devcontainer.config_file(workspace.project) is not None:
+            options.devcontainer = False  # Otherwise ask once there is one.
+        print(f"Writable project including Git metadata: {str(workspace.project)!r}")
+    if options.strict:
+        print("Strict: uid 1000, read-only system, no capabilities or apt")
+        if workspace.kept():
+            print(
+                "WARNING: --strict removes this project's kept container and "
+                "everything installed in it"
+            )
+    else:
+        print(
+            "Root in the container (your account) with six capabilities and a "
+            "writable system that is kept for the next launch: the agent can "
+            "apt install and change system files. t3-pod reset discards it; "
+            "--strict runs as uid 1000 with a read-only system."
+        )
+    print(
+        "HTTPS destinations:",
+        "public IPv4 hosts" if allowed is None else sorted(allowed),
+    )
+    for grant in tcp:
+        ports = "" if grant.ports else " on all ports"
+        print(f"TCP to {grant}{ports}, connected from this host")
+    profile = None if options.isolated else profile_path(options.config_profile)
+    if profile:
+        print(f"Shared writable provider credentials, settings and history: {profile}")
+    else:
+        print("Temporary provider homes. Project and T3 state still persist.")
+    env_file = None
+    if options.env_file is not None:
+        env_file = Path(options.env_file)
+    elif profile and not options.no_env_file and (profile / ".env").exists():
+        env_file = profile / ".env"
+    if env_file:
+        print(f"All values in {env_file} are readable in the workspace.")
+    requests = tuple(
+        (Path(path), writable)
+        for paths, writable in ((options.mount, False), (options.mount_rw, True))
+        for path in paths
+    )
+    dev = workspace.devcontainer
+    writable = dev.workspace[0] if dev else workspace.project
+    binds = extra_mounts(requests, writable, profile, env_file)
+    for source, target, writable in binds:
+        mode = "read/write" if writable else "read-only"
+        print(f"Mount {str(source)!r} -> {target!r} ({mode})")
+    auto_auth = not options.no_gh_auth and any(
+        destination(host + ":443", allowed) for host in ("github.com", "api.github.com")
+    )
+    if auto_auth:
+        print("GitHub reads will use the readonly profile if available.")
+    for name in options.gh_auth:
+        print(f"GitHub grant {name}, which may write")
+    if dev:
+        dev.approve(yes)
+    summary = access_summary(options, profile, env_file)
+    if not confirm(workspace, options, summary, yes):
+        return None
+    mounts = tuple((src, rw) for src, _, rw in binds)
+    return Prepared(options, allowed, tcp, profile, env_file, mounts, auto_auth)
+
+
+def launch(workspace: Workspace, prepared: Prepared, desktop: bool) -> int:
+    p = prepared
+    with workspace.session(p.allowed, p.profile, p.env_file, p.mounts, p.tcp) as (
+        cid,
+        broker,
+        tcp,
+    ):
+        folder = workspace.state / cid
+        if p.auto_auth:
             grant_readonly(workspace.state, cid)
-        if options and options.gh_auth:
+        if p.options.gh_auth:
             try:
-                grant_profiles(workspace.state / cid, options.gh_auth)
+                grant_profiles(folder, p.options.gh_auth)
             except (OSError, ValueError, subprocess.SubprocessError) as error:
                 print(f"t3-pod: no GitHub grants: {error}", file=sys.stderr)
         proc = None
@@ -118,12 +211,16 @@ def launch(
         try:
             status = subprocess.call(shell)
             # Not after a closed terminal or kill: stop() raises instead.
-            if options and workspace.grants:
-                profiles = set(active_profiles(workspace.state / cid))
-                if auto_auth:
-                    profiles.discard("readonly")
-                tcp_grants = list(workspace.grants.grants)
-                keep(workspace, options, broker.policy.rules, tcp_grants, [*profiles])
+            profiles = set(active_profiles(folder))
+            if p.auto_auth and "readonly" not in p.options.gh_auth:
+                profiles.discard("readonly")
+            rules = broker.policy.rules
+            live: dict[str, list[str] | None] = {
+                "allow": None if rules is None else sorted(rules),
+                "allow_ip": list(tcp.grants),
+                "gh_auth": sorted(profiles),
+            }
+            keep(workspace, p.options, live, p.profile, p.env_file)
             return status
         finally:
             if proc is not None and proc.poll() is None:
@@ -430,100 +527,13 @@ def main(args: Sequence[str] | None = None) -> int:
                     *engine.VERIFY,
                 ]
             )
-        options = resolve_launch(opts, workspace)
-        if options.saved:
-            print(
-                "Using this project's saved launch options. Any launch option "
-                "replaces them; t3-pod reset forgets them."
-            )
-        allowed = parse_allowed(options.allow)
-        tcp = tuple(relay.parse(value) for value in options.allow_ip)
-        workspace_image()  # Pull a missing release image before any prompt.
-        workspace.strict = options.strict
-        options.devcontainer = choose_devcontainer(
-            workspace.project, options.devcontainer, opts.yes
-        )
-        if options.devcontainer:
-            workspace.devcontainer = devcontainer.plan(
-                workspace, options.writable_parent
-            )
-            workspace.devcontainer.summary()
-        else:
-            print(
-                f"Writable project including Git metadata: {str(workspace.project)!r}"
-            )
-        if options.strict:
-            print("Strict: uid 1000, read-only system, no capabilities or apt")
-            if workspace.kept():
-                print(
-                    "WARNING: --strict removes this project's kept container and "
-                    "everything installed in it"
-                )
-        else:
-            print(
-                "Root in the container (your account) with six capabilities and a "
-                "writable system that is kept for the next launch: the agent can "
-                "apt install and change system files. t3-pod reset discards it; "
-                "--strict runs as uid 1000 with a read-only system."
-            )
-        print(
-            "HTTPS destinations:",
-            "public IPv4 hosts" if allowed is None else sorted(allowed),
-        )
-        for grant in tcp:
-            ports = "" if grant.ports else " on all ports"
-            print(f"TCP to {grant}{ports}, connected from this host")
-        profile = None if options.isolated else profile_path(options.config_profile)
-        if profile:
-            print(
-                f"Shared writable provider credentials, settings and history: {profile}"
-            )
-        else:
-            print("Temporary provider homes. Project and T3 state still persist.")
-        env_file = None
-        if options.env_file is not None:
-            env_file = Path(options.env_file)
-        elif profile and not options.no_env_file and (profile / ".env").exists():
-            env_file = profile / ".env"
-        if env_file:
-            print(f"All values in {env_file} are readable in the workspace.")
-        requests = tuple(
-            (Path(path), writable)
-            for paths, writable in ((options.mount, False), (options.mount_rw, True))
-            for path in paths
-        )
-        dev = workspace.devcontainer
-        writable = dev.workspace[0] if dev else workspace.project
-        binds = extra_mounts(requests, writable, profile, env_file)
-        for source, target, writable in binds:
-            access = "read/write" if writable else "read-only"
-            print(f"Mount {str(source)!r} -> {target!r} ({access})")
-        auto_auth = not options.no_gh_auth and any(
-            destination(host + ":443", allowed)
-            for host in ("github.com", "api.github.com")
-        )
-        if auto_auth:
-            print("GitHub reads will use the readonly profile if available.")
-        for name in options.gh_auth:
-            print(f"GitHub grant {name}, which may write")
-        if dev:
-            dev.approve(opts.yes)
-        if not confirm(workspace, options, opts.yes):
+        prepared = prepare(workspace, opts, opts.yes)
+        if prepared is None:
             return 1
         # A closed terminal or kill stops or removes the container as an exit.
         for number in (signal.SIGHUP, signal.SIGTERM):
             signal.signal(number, stop)
-        return launch(
-            workspace,
-            allowed,
-            opts.command == "start",
-            auto_auth,
-            profile,
-            env_file,
-            mounts=tuple((src, rw) for src, _, rw in binds),
-            tcp=tcp,
-            options=options,
-        )
+        return launch(workspace, prepared, opts.command == "start")
     except (
         OSError,
         ValueError,

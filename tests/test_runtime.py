@@ -203,7 +203,8 @@ def test_profile_selection(tmp_path: Path):
                 )
                 == 0
             )
-            return launch.call_args.args[-2:]
+            prepared = launch.call_args.args[1]
+            return prepared.profile, prepared.env_file
 
         default = tmp_path / ".config/terminal-config"
         assert run() == (default, None)

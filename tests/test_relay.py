@@ -601,7 +601,7 @@ def test_launch_summary(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
             )
             == 0
         )
-        assert launch.call_args.kwargs["tcp"] == (
+        assert launch.call_args.args[1].tcp == (
             relay.parse("pmac-01:22,23"),
             relay.parse("10.2.0.0/16"),
         )
@@ -611,7 +611,7 @@ def test_launch_summary(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
         assert cli.main([*args, "--allow-ip", "127.0.0.1"]) == 1
         assert "private addresses" in capsys.readouterr().err
         assert cli.main(args) == 0
-        assert launch.call_args.kwargs["tcp"] == ()
+        assert launch.call_args.args[1].tcp == ()
 
 
 def test_window_outlasts_a_podman_hiccup():

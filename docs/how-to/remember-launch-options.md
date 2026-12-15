@@ -8,12 +8,14 @@ t3-pod remembers each project's launch options, so a plain `t3-pod` or
 The launch options are `--allow`, `--allow-ip`, `--mount`, `--mount-rw`,
 `--devcontainer`/`--dedicated`, `--strict`, `--writable-parent`,
 `--isolated`, `--config-profile`, `--env-file`, `--no-env-file` and
-`--no-gh-auth`. Your answer to the devcontainer question is remembered too.
+`--no-gh-auth`. Your answer to the devcontainer question is remembered too;
+a project without a devcontainer is asked once it has one.
 
 - A launch **without** any launch option uses the saved ones, and says so
   in the launch summary.
 - A launch **with** any launch option uses only the options given, and they
-  replace all the saved ones. To change one option, give the full set again.
+  replace all the saved ones; the summary says so. To change one option,
+  give the full set again.
 - `t3-pod reset` forgets them, along with the kept container.
 
 `--project` and `--yes` are not launch options. The saved options live in
@@ -22,7 +24,8 @@ The launch options are `--allow`, `--allow-ip`, `--mount`, `--mount-rw`,
 ```bash
 t3-pod --mount ~/data --allow pypi.org files.pythonhosted.org
 t3-pod            # the same mounts and hosts, the same container
-t3-pod --strict   # only --strict now: no mount, public HTTPS hosts
+t3-pod --strict   # only --strict now: no mount, and no HTTPS host list
+                  # (public hosts, or only those in config.toml)
 ```
 
 ## Host-wide defaults
@@ -45,18 +48,20 @@ restricts projects that otherwise allow all public hosts. Use absolute or
 ## Confirmation
 
 The launch summary lists everything. The question `Start with agent write
-access? [y/N]` is asked only when what widens the agent's access differs
-from the last launch you approved for this project: the allowed HTTPS
-hosts, TCP grants, writable mounts, GitHub grants from saved options or
-defaults, and `--writable-parent`. Read-only mounts, `--strict` and the
-provider profile do not trigger it. `--yes` approves without asking. A
-devcontainer's host commands are approved separately, as before.
+access? [y/N]` is asked only when what the agent can reach differs from the
+last launch you approved for this project: the allowed HTTPS hosts, TCP
+grants, read-only and writable mounts, GitHub grants from saved options or
+defaults, `--writable-parent`, `--strict`, the provider profile and the
+environment file. So dropping a protective option such as `--isolated` or
+`--strict` asks too. `--yes` approves without asking. A devcontainer's
+host commands are approved separately, as before.
 
 ## Keep live grants
 
 When you exit the shell, if the HTTPS hosts (`t3-pod https`), TCP grants
 (`t3-pod tcp`) or GitHub grants (`t3-pod gh-auth`) changed during the
-session, t3-pod lists the resulting grants and asks `Keep these for next
-time? [y/N]`. Yes saves them as the project's options and approves them,
-so the next launch has them without asking. It asks only on an interactive
+session, t3-pod lists what was added and removed and asks `Keep these for
+next time? [y/N]`. Yes saves them as the project's options (without the
+host-wide defaults) and approves them, so the next launch has them without
+asking. It asks only on an interactive
 terminal, and not when the session ends by a signal or Ctrl-C.

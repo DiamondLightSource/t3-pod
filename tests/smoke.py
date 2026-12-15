@@ -89,7 +89,11 @@ def codex_turn(cid: str) -> None:
 def run(workspace: Workspace, profile: Path) -> None:
     (profile / ".env").write_text("FIXTURE=visible\n")
     (profile / "bashrc").write_text("must not mount")
-    with workspace.session(profile=profile, env_file=profile / ".env") as (cid, broker):
+    with workspace.session(profile=profile, env_file=profile / ".env") as (
+        cid,
+        broker,
+        _,
+    ):
         podman(
             "exec",
             cid,
@@ -125,7 +129,7 @@ def run(workspace: Workspace, profile: Path) -> None:
         )
     with disposable_workspace() as other:
         check_history(other, profile)
-    with workspace.session({"github.com"}) as (cid, _):
+    with workspace.session({"github.com"}) as (cid, _, _):
         podman(
             "exec",
             cid,
@@ -150,7 +154,7 @@ def run(workspace: Workspace, profile: Path) -> None:
 
 
 def check_history(workspace: Workspace, profile: Path):
-    with workspace.session({"github.com"}, profile) as (cid, _):
+    with workspace.session({"github.com"}, profile) as (cid, _, _):
         podman(
             "exec",
             cid,

@@ -284,8 +284,6 @@ class Workspace:
         self.state = STATE / key
         self.state.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.record = self.state / "container"
-        # The running session's TCP grants, read when it ends.
-        self.grants: relay.Control | None = None
 
     def current(self):
         if not self.record.exists():
@@ -407,8 +405,7 @@ class Workspace:
             ):
                 if self.devcontainer:
                     (folder / "devcontainer").touch()
-                self.grants = grants
-                yield cid, broker
+                yield cid, broker, grants
 
     @contextlib.contextmanager
     def container(

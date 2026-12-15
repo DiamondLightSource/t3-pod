@@ -154,7 +154,11 @@ def test_recreate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     log.touch()
     mounts = ((data, False), (src, False), (output, True), (log, True))
     try:
-        with workspace.session(allowed={"example.invalid"}, mounts=mounts) as (cid, _):
+        with workspace.session(allowed={"example.invalid"}, mounts=mounts) as (
+            cid,
+            _,
+            _,
+        ):
             podman(
                 "exec",
                 cid,
@@ -173,7 +177,7 @@ def test_recreate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         assert log.read_text() == "done\n"
         with workspace.session(
             allowed={"example.invalid"}, mounts=((output, False),)
-        ) as (cid, _):
+        ) as (cid, _, _):
             podman(
                 "exec",
                 cid,
