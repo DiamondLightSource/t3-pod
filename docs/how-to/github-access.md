@@ -20,7 +20,9 @@ At startup the launcher automatically grants the profile named
 `readonly` if available. This works without a Git origin. Skip it
 with `--no-gh-auth`. The broker blocks writes via this profile.
 GitHub decides which repositories the token can read, including private
-ones if you enabled them. No other profile is granted automatically.
+ones if you enabled them. Other profiles are granted at launch only when
+kept from an earlier session or listed in `config.toml` (see
+[](remember-launch-options.md)).
 
 ## Grant more profiles
 

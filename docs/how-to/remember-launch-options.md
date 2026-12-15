@@ -32,7 +32,7 @@ t3-pod --strict   # only --strict now: no mount, and no HTTPS host list
 
 `~/.config/t3-pod/config.toml` adds options to every launch of every
 project. It takes lists for `allow`, `allow-ip`, `mount`, `mount-rw` and
-`gh-auth` (GitHub profiles to grant, as `t3-pod gh-auth NAME` would):
+`gh-auth` (GitHub profiles to grant, as `t3-pod gh-auth --grant NAME` would):
 
 ```toml
 allow = ["github.com", "api.github.com", "pypi.org", "files.pythonhosted.org"]
