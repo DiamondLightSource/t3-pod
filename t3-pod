@@ -2,6 +2,13 @@
 """Run from the trusted checkout, never import from the target project."""
 
 import sys
+
+if sys.version_info < (3, 11):  # noqa: UP036  (system python3 may be older)
+    sys.exit(
+        "t3-pod needs Python 3.11 or newer; "
+        "install it with `uv tool install .` from this checkout"
+    )
+
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))

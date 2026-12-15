@@ -1,7 +1,8 @@
 # Installation
 
-On an x86-64 or ARM64 Linux host with rootless Podman, Python 3.11 or later and
-iproute2, install the launcher from a trusted checkout.
+On an x86-64 or ARM64 Linux host with rootless Podman, iproute2 and uv,
+which supplies Python 3.11 or later, install the launcher from a trusted
+checkout.
 
 ```bash
 git clone https://github.com/DiamondLightSource/t3-pod.git

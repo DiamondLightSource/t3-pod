@@ -74,6 +74,7 @@ def check_container(project: Path, root: Path):
                 "--ipc=private",
                 "--cap-drop=all",
                 "--security-opt=no-new-privileges",
+                "--security-opt=label=disable",
                 "--read-only",
                 "--http-proxy=false",
                 "--tmpfs",

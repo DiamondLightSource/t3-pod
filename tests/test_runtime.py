@@ -31,7 +31,7 @@ def config() -> dict[str, Any]:
             "Privileged": False,
             "Devices": [],
             "CapAdd": [],
-            "SecurityOpt": ["no-new-privileges"],
+            "SecurityOpt": ["no-new-privileges", "label=disable"],
         },
         "Mounts": [
             {
@@ -231,3 +231,14 @@ def test_concurrent_profile_creation(tmp_path: Path):
     settings.symlink_to(tmp_path / "external")
     with pytest.raises(ValueError, match="symlink"):
         provider_mounts(profile, tmp_path / "project")
+
+
+def test_profile_path_resolves_linked_config(tmp_path: Path):
+    (tmp_path / "network/.config/terminal-config").mkdir(parents=True)
+    (tmp_path / "home").mkdir()
+    (tmp_path / "home/.config").symlink_to(tmp_path / "network/.config")
+    with patch.object(Path, "home", return_value=tmp_path / "home"):
+        profile = profile_path(None)
+    assert profile == tmp_path / "network/.config/terminal-config"
+    (profile / ".env").write_text("EXAMPLE=fixture")
+    provider_mounts(profile, tmp_path / "project", profile / ".env")

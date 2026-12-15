@@ -66,6 +66,7 @@ def install(workspace: Workspace, name: str):
                     "--user=1000:1000",
                     "--cap-drop=all",
                     "--security-opt=no-new-privileges",
+                    "--security-opt=label=disable",
                     "--read-only",
                     "--http-proxy=false",
                     "--workdir=/tmp",

@@ -70,11 +70,14 @@ def check_project(project: Path) -> None:
 
 
 def profile_path(name: str | None) -> Path:
+    # Sites often link ~/.config to network storage; later checks still
+    # reject symlinks below it.
+    config = (Path.home() / ".config").resolve()
     if name is None:
-        return Path.home() / ".config/terminal-config"
+        return config / "terminal-config"
     if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}", name):
         raise ValueError("Use a short profile name without path separators")
-    return Path.home() / ".config/t3-pod/profiles" / name
+    return config / "t3-pod/profiles" / name
 
 
 Mount = tuple[Path, str, bool]
@@ -217,7 +220,7 @@ def validate(
         and not host["CapAdd"]
         and not info["EffectiveCaps"]
         and not info["BoundingCaps"]
-        and host["SecurityOpt"] == ["no-new-privileges"]
+        and host["SecurityOpt"] == ["no-new-privileges", "label=disable"]
     ):
         raise ValueError("Unsafe container configuration")
     expected = {
@@ -405,6 +408,8 @@ class Workspace:
             "--ipc=private",
             "--cap-drop=all",
             "--security-opt=no-new-privileges",
+            # SELinux denies container_t connecting to the host broker sockets.
+            "--security-opt=label=disable",
             "--read-only",
             "--http-proxy=false",
             "--tmpfs",

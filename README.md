@@ -13,17 +13,19 @@ Do not use this to isolate untrusted code on a sensitive workstation.
 
 ## Try it
 
-Use Linux on x86-64 or ARM64, Python 3.11 or newer, local rootless Podman, iproute2
-and Chrome or Chromium. Tested on x86-64 Ubuntu 26.04 with Podman 5.7.
+Use Linux on x86-64 or ARM64, [uv](https://docs.astral.sh/uv/), local rootless Podman,
+iproute2 and Chrome or Chromium. uv supplies Python 3.11 or newer if the
+system Python is older. Tested on x86-64 Ubuntu 26.04 with Podman 5.7.
 Keep the launcher checkout outside the project you give the agent.
 
 ```bash
 git clone https://github.com/DiamondLightSource/t3-pod.git
 cd t3-pod
-./t3-pod build
+uv tool install .
+t3-pod build
 project=$(mktemp -d)
 git init "$project"
-./t3-pod --project "$project" --isolated --no-gh-auth
+t3-pod --project "$project" --isolated --no-gh-auth
 ```
 
 The build downloads pinned T3, Codex and Claude Code archives and checks
@@ -31,20 +33,20 @@ their SHA-256 hashes. The launcher asks before mounting the project.
 The first window uses T3's one-time pairing URL. Its fragment can appear
 in the browser process arguments. You can close the window without
 stopping the server. Exit the original shell to stop and remove the
-container. Run these commands from the same checkout in another terminal
-with the same project path.
+container. Run these commands in another terminal with the same project
+path.
 
 ```bash
-./t3-pod verify --project "$project"
-./t3-pod window --project "$project"
-./t3-pod stop --project "$project"
+t3-pod verify --project "$project"
+t3-pod window --project "$project"
+t3-pod stop --project "$project"
 ```
 
 The project defaults to the current directory. Use `shell` to skip the
-window. Set `T3_POD_BROWSER` to select a Chromium-based browser. For a
-standalone installation from this checkout, use `uv tool install .` and
-run `t3-pod build` with the installed command before launching. The wheel
-includes the image build files. See [installation and upgrades](https://github.com/DiamondLightSource/t3-pod/blob/main/docs/tutorials/installation.md)
+window. Set `T3_POD_BROWSER` to select a Chromium-based browser. After
+pulling a new version, repeat `uv tool install --force .` and `t3-pod build`.
+Without installing, `./t3-pod` in the checkout runs the same launcher
+with the system `python3`, which must be 3.11 or newer. See [installation and upgrades](https://github.com/DiamondLightSource/t3-pod/blob/main/docs/tutorials/installation.md)
 for version matching and optional prebuilt images.
 
 ## Extra files and directories
@@ -56,7 +58,7 @@ writes with `start` or `shell`. For example, using the project above,
 fixtures=$(mktemp -d)
 mkdir "$fixtures/reference data" "$fixtures/results"
 echo example > "$fixtures/notes.txt"
-./t3-pod shell --project "$project" --isolated --no-gh-auth \
+t3-pod shell --project "$project" --isolated --no-gh-auth \
   --mount "$fixtures/reference data" --mount "$fixtures/notes.txt" \
   --mount-rw "$fixtures/results"
 ```
@@ -88,8 +90,8 @@ serve amd64 packages. Other workspace features still support ARM64.
 Run the second command in another **host** terminal for the same project.
 
 ```bash
-./t3-pod shell --project "$project" --isolated --no-gh-auth --live-tools
-./t3-pod install tree --project "$project"
+t3-pod shell --project "$project" --isolated --no-gh-auth --live-tools
+t3-pod install tree --project "$project"
 ```
 
 Run `tree --version` in the existing workspace. The launcher appends
@@ -309,7 +311,7 @@ can request a tunnel to a public IPv4 destination on port 443. To narrow
 this to specific DNS names at launch, use an allowlist.
 
 ```bash
-./t3-pod shell --project "$project" \
+t3-pod shell --project "$project" \
   --allow github.com pypi.org files.pythonhosted.org
 ```
 
@@ -321,11 +323,11 @@ From another host terminal, inspect or change a running workspace without
 restarting T3. Each command prints the resulting policy.
 
 ```bash
-./t3-pod https --project "$project" --list
-./t3-pod https --project "$project" --set github.com api.github.com '*.example.org'
-./t3-pod https --project "$project" --remove '*.example.org'
-./t3-pod https --project "$project" --deny-all
-./t3-pod https --project "$project" --reset
+t3-pod https --project "$project" --list
+t3-pod https --project "$project" --set github.com api.github.com '*.example.org'
+t3-pod https --project "$project" --remove '*.example.org'
+t3-pod https --project "$project" --deny-all
+t3-pod https --project "$project" --reset
 ```
 
 `--set` replaces the entire list and can widen access. Use ASCII DNS names.
@@ -360,8 +362,11 @@ traffic to an approved endpoint. DNS queries can disclose data. Shared
 hosting, public relays, route changes and globally addressed internal
 services behind a default route need additional site policy. Browser
 network confinement does not protect a desktop against another process
-running as the same user. RHEL, SELinux and production networks have
-not been validated.
+running as the same user. SELinux does not confine the containers:
+labelling is disabled so they can reach the host broker sockets. Launch
+has been checked on a DLS RHEL 8 workstation with enforcing SELinux, but
+full deployment validation there and on production networks is still
+outstanding.
 
 ### Optional TCP device relay (prototype)
 
@@ -370,8 +375,8 @@ the running project and grant one numeric IPv4 address and TCP port. Replace
 the documentation address below with an approved endpoint.
 
 ```bash
-./t3-pod tcp --project "$project"
-./t3-pod tcp --project "$project" --grant 192.0.2.1:5000
+t3-pod tcp --project "$project"
+t3-pod tcp --project "$project" --grant 192.0.2.1:5000
 ```
 
 In the workspace, choose an unused loopback port and leave this running
@@ -386,7 +391,7 @@ Withdraw access on the host to close active streams and remove the socket.
 Stop the local listener with Ctrl-C. Restarting the workspace drops grants.
 
 ```bash
-./t3-pod tcp --project "$project" --revoke 192.0.2.1:5000
+t3-pod tcp --project "$project" --revoke 192.0.2.1:5000
 ```
 
 Any workspace process can exchange arbitrary bytes with the granted service
