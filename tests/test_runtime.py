@@ -169,6 +169,7 @@ def test_installed_image():
     for name in (
         "Containerfile",
         "install-tools",
+        "provider_auth.py",
         "gh-auth",
         "gh-auth.md",
         "verify-sandbox",

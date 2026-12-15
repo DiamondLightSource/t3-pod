@@ -79,7 +79,28 @@ def visit(endpoint: Endpoint, profile: Path, first: bool):
                 if value:
                     _path, found, pair, size = json.loads(value)
                     if found and not pair:
-                        passed.append(True)
+                        # Verify module resolution on first pairing and reopen
+                        # without starting an actual provider login.
+                        auth = call(
+                            "Runtime.evaluate",
+                            {
+                                "awaitPromise": True,
+                                "expression": """(async () => {
+                                    const url =
+                                        '/assets/AddProviderInstanceDialog-BxkObeRg.js';
+                                    const dialog = await import(url);
+                                    return isSecureContext &&
+                                        location.origin === 'http://127.0.0.1:3773' &&
+                                        dialog === await import(url + '?t3-pod-auth=1')
+                                        && dialog.p('fixture') === 'client';
+                                })()""",
+                            },
+                            session,
+                        )
+                        if auth.get("result", {}).get("value") is True:
+                            passed.append(True)
+                        else:
+                            print("provider module or secure context check failed")
                         break
             if not passed:
                 print("fixture missing", pair, size)
