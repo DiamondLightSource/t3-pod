@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Installation &#8212; t3-pod 0.1.0b3 documentation</title>
+    <title>Installation &#8212; t3-pod 0.1.0b4.dev3+gf4bf5c0bb documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=77659907"></script>
+    <script src="../_static/documentation_options.js?v=56112f4b"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -50,7 +50,7 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://DiamondLightSource.github.io/t3-pod/switcher.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.1.0b3';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'main';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             false;
         </script>
@@ -63,7 +63,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.0b3" />
+  <meta name="docsearch:version" content="main" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -487,22 +487,20 @@
   <section id="installation">
 <h1>Installation<a class="headerlink" href="#installation" title="Link to this heading">#</a></h1>
 <p>On an x86-64 or ARM64 Linux host with rootless Podman, iproute2 and uv,
-which supplies Python 3.11 or later, install the launcher from PyPI and
-provide the workspace image for its version.</p>
+which supplies Python 3.11 or later, install the launcher from PyPI.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>tool<span class="w"> </span>install<span class="w"> </span>t3-pod
 t3-pod<span class="w"> </span>--version
-t3-pod<span class="w"> </span>pull
 </pre></div>
 </div>
-<p><code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">pull</span></code> is the normal path for a released launcher. It explicitly
-downloads <code class="docutils literal notranslate"><span class="pre">ghcr.io/diamondlightsource/t3-pod:VERSION</span></code> for the installed
-version, which CI publishes for each release tag. Only use this if you
-trust the publisher. The OCI version label checks compatibility, not
-authenticity. Published images are x86-64 only, so use <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">build</span></code>
-on ARM64. Development and local versions also require <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">build</span></code>.
-If you prefer not to trust a registry image, or no image exists for
-your version, build it locally from the files bundled with the launcher
-instead.</p>
+<p>If no local image exists for a released launcher, the first launch pulls
+<code class="docutils literal notranslate"><span class="pre">ghcr.io/diamondlightsource/t3-pod:VERSION</span></code> for the installed version.
+CI publishes it for each release tag, so installing that version from
+PyPI already trusts the same publisher.
+The OCI version label checks compatibility, not authenticity. Published
+images are x86-64 only, so use <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">build</span></code> on ARM64. Development and
+local versions also require <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">build</span></code>. If you prefer not to trust
+a registry image, or no image exists for your version, build it locally
+from the files bundled with the launcher before the first launch.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>build
 </pre></div>
 </div>
@@ -535,21 +533,23 @@ t3-pod<span class="w"> </span>--version
 t3-pod<span class="w"> </span>build
 </pre></div>
 </div>
-<p>As above, <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">pull</span></code> can replace the build for a released version.
+<p>For a released version, the first launch can pull the image instead.
 No registry image or published wheel is required to build locally.</p>
-<p>Both commands select <code class="docutils literal notranslate"><span class="pre">localhost/t3-pod:VERSION</span></code> (with <code class="docutils literal notranslate"><span class="pre">+</span></code> encoded as <code class="docutils literal notranslate"><span class="pre">_</span></code>).
-Launch checks the version label again and uses the inspected image ID.
-It never pulls or builds automatically. If the image is missing, the
-pull fails or the version differs, run <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">build</span></code> to use the bundled
-files. The build needs network access for uncached dependencies.</p>
+<p>The build, or the pull at launch, tags <code class="docutils literal notranslate"><span class="pre">localhost/t3-pod:VERSION</span></code> (with
+<code class="docutils literal notranslate"><span class="pre">+</span></code> encoded as <code class="docutils literal notranslate"><span class="pre">_</span></code>). Launch checks the version label and uses the
+inspected image ID. It pulls only when that image is missing and the
+version is a release, and never builds automatically. If the pull fails
+or the version differs, run <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">build</span></code> to use the bundled files. The
+build needs network access for uncached dependencies.</p>
 </section>
 <section id="upgrade">
 <h2>Upgrade<a class="headerlink" href="#upgrade" title="Link to this heading">#</a></h2>
 <p>Exit running workspace shells before changing the launcher. Install the
 new wheel with <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">tool</span> <span class="pre">install</span> <span class="pre">--force</span> <span class="pre">/path/to/new.whl</span></code> using the real
-wheel filename, check <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">--version</span></code>, then repeat the build or pull
-step with that launcher. For checkout installs, update the trusted checkout
-and repeat <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">tool</span> <span class="pre">install</span> <span class="pre">--force</span> <span class="pre">.</span></code> and <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">build</span></code>. Rebuild after
+wheel filename, check <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">--version</span></code>, then repeat the build with that
+launcher, or let the next launch pull the new release. For checkout
+installs, update the trusted checkout and repeat
+<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">tool</span> <span class="pre">install</span> <span class="pre">--force</span> <span class="pre">.</span></code> and <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">build</span></code>. Rebuild after
 editing image files even if the checkout version has not changed.
 The previous <code class="docutils literal notranslate"><span class="pre">localhost/t3-pod:dev</span></code> image is ignored. Project state and
 provider profiles are separate from images.</p>
@@ -581,9 +581,9 @@ image. This needs the installed package (not the bare <code class="docutils lite
 script), because it runs the devcontainer CLI on the Node from the
 <code class="docutils literal notranslate"><span class="pre">nodejs-wheel-binaries</span></code> dependency. The CLI, version 0.92.0, is downloaded
 from npm on first use, checked against a pinned SHA-256 and cached in
-<code class="docutils literal notranslate"><span class="pre">~/.cache/t3-pod</span></code>. The workspace image for the installed version (from
-<code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">build</span></code> or <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">pull</span></code>) is still required, because it supplies
-T3, Codex and Claude. See <a class="reference internal" href="../how-to/devcontainer.html"><span class="std std-doc">Launch a project’s devcontainer</span></a>.</p>
+<code class="docutils literal notranslate"><span class="pre">~/.cache/t3-pod</span></code>. The workspace image for the installed version (built
+with <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">build</span></code> or pulled at launch) is still required, because it
+supplies T3, Codex and Claude. See <a class="reference internal" href="../how-to/devcontainer.html"><span class="std std-doc">Launch a project’s devcontainer</span></a>.</p>
 </section>
 </section>
 
@@ -645,7 +645,7 @@ T3, Codex and Claude. See <a class="reference internal" href="../how-to/devconta
 
   
   <div class="tocsection editthispage">
-    <a href="https://github.com/DiamondLightSource/t3-pod/edit/0.1.0b3/docs/tutorials/installation.md">
+    <a href="https://github.com/DiamondLightSource/t3-pod/edit/main/docs/tutorials/installation.md">
       <i class="fa-solid fa-pencil"></i>
       
       
