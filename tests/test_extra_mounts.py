@@ -35,6 +35,7 @@ def test_confirmation(
     with (
         patch.object(cli, "podman", return_value="true"),
         patch("builtins.input", return_value="n"),
+        patch.object(cli, "workspace_image"),
         patch.object(cli, "launch") as launch,
     ):
         assert (

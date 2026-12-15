@@ -6,6 +6,7 @@ import functools
 import hashlib
 import json
 import os
+import platform
 import re
 import shutil
 import stat
@@ -38,22 +39,25 @@ def podman(*args: str) -> str:
 def workspace_image(reference: str | None = None) -> str:
     """Check the label and return the immutable ID from the same inspection.
 
-    A missing image for a released version is pulled from the registry.
+    A missing image for a released version is pulled on x86-64, the only
+    published architecture.
     """
     release = "+" not in __version__ and ".dev" not in __version__
-    if reference is None and release:
+    if reference is None and release and platform.machine() == "x86_64":
         try:
             podman("image", "exists", IMAGE)
-        except subprocess.CalledProcessError:
-            return pull_image()
+        except subprocess.CalledProcessError as error:
+            if error.returncode == 1:  # Missing; other failures inspect below.
+                return pull_image()
     reference = reference or IMAGE
+    build = "Run t3-pod build (always needed on ARM64 and for development versions)."
     try:
         info = json.loads(podman("image", "inspect", reference))[0]
     except subprocess.CalledProcessError as error:
-        raise ValueError(f"Cannot inspect {reference}. Run t3-pod build.") from error
+        raise ValueError(f"Cannot inspect {reference}. {build}") from error
     labels: dict[str, str] = info.get("Labels") or {}
     if labels.get(VERSION_LABEL) != __version__:
-        raise ValueError(f"Expected workspace version {__version__}. Run t3-pod build.")
+        raise ValueError(f"Expected workspace version {__version__}. {build}")
     return info["Id"]
 
 

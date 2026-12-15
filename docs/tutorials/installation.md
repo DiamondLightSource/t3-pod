@@ -8,10 +8,10 @@ uv tool install t3-pod
 t3-pod --version
 ```
 
-For a released launcher, the first launch pulls
-`ghcr.io/diamondlightsource/t3-pod:VERSION` for the installed version,
-which CI publishes for each release tag, if no local image exists.
-Installing that version from PyPI already trusts the same publisher.
+If no local image exists for a released launcher, the first launch pulls
+`ghcr.io/diamondlightsource/t3-pod:VERSION` for the installed version.
+CI publishes it for each release tag, so installing that version from
+PyPI already trusts the same publisher.
 The OCI version label checks compatibility, not authenticity. Published
 images are x86-64 only, so use `t3-pod build` on ARM64. Development and
 local versions also require `t3-pod build`. If you prefer not to trust
@@ -74,8 +74,9 @@ build needs network access for uncached dependencies.
 Exit running workspace shells before changing the launcher. Install the
 new wheel with `uv tool install --force /path/to/new.whl` using the real
 wheel filename, check `t3-pod --version`, then repeat the build with that
-launcher, or let the next launch pull the new release. For checkout installs, update the trusted checkout
-and repeat `uv tool install --force .` and `t3-pod build`. Rebuild after
+launcher, or let the next launch pull the new release. For checkout
+installs, update the trusted checkout and repeat
+`uv tool install --force .` and `t3-pod build`. Rebuild after
 editing image files even if the checkout version has not changed.
 The previous `localhost/t3-pod:dev` image is ignored. Project state and
 provider profiles are separate from images.

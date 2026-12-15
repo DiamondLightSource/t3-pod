@@ -382,6 +382,7 @@ def main(args: Sequence[str] | None = None) -> int:
                 ]
             )
         allowed = parse_allowed(opts.allow)
+        workspace_image()  # Pull a missing release image before any prompt.
         workspace.strict = opts.strict
         if choose_devcontainer(workspace.project, opts):
             workspace.devcontainer = devcontainer.plan(workspace, opts.writable_parent)

@@ -10,11 +10,12 @@ directly. The launcher supplies the mounts, user namespace, network
 isolation and brokers that make up the workspace. For a released
 launcher, the first launch fetches the image that matches it.
 
-The launcher pulls the version tag, checks that its `org.opencontainers.image.version`
-label equals the launcher version and tags it as `localhost/t3-pod:VERSION`,
-the same name `t3-pod build` produces. Only use it if you trust the
-publisher; see [](../tutorials/installation.md) for the trust caveats and
-for building the image locally instead.
+The launcher pulls the version tag, checks that its
+`org.opencontainers.image.version` label equals the launcher version and
+tags it as `localhost/t3-pod:VERSION`, the same name `t3-pod build`
+produces. Installing a released launcher already trusts the same
+publisher; the label checks compatibility, not authenticity. See
+[](../tutorials/installation.md) for building the image locally instead.
 
 ## How the image is built
 

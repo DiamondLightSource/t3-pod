@@ -33,8 +33,8 @@ Documentation   | <https://diamondlightsource.github.io/t3-pod>
 Releases        | <https://github.com/DiamondLightSource/t3-pod/releases>
 
 Install the launcher, then launch in a disposable project. The first
-launch pulls the workspace image for its version (or build it locally
-with `t3-pod build`):
+launch pulls the workspace image for its version; `t3-pod build` builds
+it locally instead:
 
 ```bash
 uv tool install t3-pod

@@ -20,22 +20,29 @@ the agent.
 
 ## Install and launch
 
-Install the launcher and provide the workspace image for its version, as
-described in [](installation.md). For example, from a trusted checkout:
+Install the released launcher from PyPI and launch it on a throwaway
+project. The first launch pulls the published workspace image for the
+installed version (x86-64 only), as described in [](installation.md).
+
+```bash
+uv tool install t3-pod
+project=$(mktemp -d)
+git init "$project"
+t3-pod --project "$project" --isolated --no-gh-auth
+```
+
+For a development version, or on ARM64, install from a trusted checkout
+and build the image locally instead. The build downloads pinned T3, Codex
+and Claude Code archives and checks their SHA-256 hashes.
 
 ```bash
 git clone https://github.com/DiamondLightSource/t3-pod.git
 cd t3-pod
 uv tool install .
 t3-pod build
-project=$(mktemp -d)
-git init "$project"
-t3-pod --project "$project" --isolated --no-gh-auth
 ```
 
-The build downloads pinned T3, Codex and Claude Code archives and checks
-their SHA-256 hashes. With a released launcher, the first launch pulls the
-matching published image instead. The launcher asks before mounting the project.
+The launcher asks before mounting the project.
 The first window uses T3's one-time pairing URL. Its fragment can appear
 in the browser process arguments. You can close the window without
 stopping the server. Exit the original shell to stop the container. The
@@ -53,7 +60,8 @@ t3-pod reset --project "$project"
 
 The project defaults to the current directory. Use `shell` to skip the
 window. Set `T3_POD_BROWSER` to select a Chromium-based browser. After
-pulling a new version of a checkout, repeat `uv tool install --force .` and `t3-pod build`.
+pulling a new version of a checkout, repeat `uv tool install --force .`
+and `t3-pod build`.
 Without installing, `./t3-pod` in the checkout runs the same launcher
 with the system `python3`, which must be 3.11 or newer. See
 [](installation.md) for version matching and upgrades.
