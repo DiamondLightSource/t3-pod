@@ -11,6 +11,7 @@ from pathlib import Path
 from . import __version__, control, relay, window
 from .endpoint import Endpoint
 from .github import grant_options, grant_readonly, manage, manage_profiles
+from .packages import TOOLS, install
 from .pairing import browser_url
 from .proxy import destination, parse_allowed
 from .runtime import (
@@ -57,8 +58,12 @@ def launch(
     profile: Path | None,
     env_file: Path | None,
     mounts: tuple[tuple[Path, bool], ...],
+    *,
+    live_tools: bool = False,
 ) -> int:
-    with workspace.session(allowed, profile, env_file, mounts) as (cid, _):
+    with workspace.session(
+        allowed, profile, env_file, mounts, live_tools=live_tools
+    ) as (cid, _):
         if auto_auth:
             grant_readonly(workspace.state, cid)
         proc = None
@@ -146,6 +151,7 @@ def main(args: Sequence[str] | None = None) -> int:
                 "shell",
                 "build",
                 "pull",
+                "install",
                 "window",
                 "verify",
                 "stop",
@@ -153,6 +159,12 @@ def main(args: Sequence[str] | None = None) -> int:
                 "gh-auth",
                 "tcp",
             ],
+        )
+        parser.add_argument("package", nargs="?", choices=TOOLS)
+        parser.add_argument(
+            "--live-tools",
+            action="store_true",
+            help="allow host installation of selected Ubuntu tools for this session",
         )
         parser.add_argument(
             "--allow",
@@ -216,6 +228,10 @@ def main(args: Sequence[str] | None = None) -> int:
             parser.error(f"put {opts.command} before --project")
         if (opts.mount or opts.mount_rw) and opts.command not in ("shell", "start"):
             parser.error("mount options apply at launch only")
+        if (opts.command == "install") != bool(opts.package):
+            parser.error("install requires one supported package")
+        if opts.live_tools and opts.command not in ("shell", "start"):
+            parser.error("--live-tools applies at launch only")
         if opts.allow and opts.command not in ("shell", "start"):
             parser.error("--allow applies only when starting a workspace")
     os.umask(0o077)
@@ -262,6 +278,9 @@ def main(args: Sequence[str] | None = None) -> int:
             return 0
         if opts.command == "gh-auth":
             manage(workspace.state, workspace.current(), opts)
+            return 0
+        if opts.command == "install":
+            install(workspace, opts.package)
             return 0
         if opts.command == "window":
             return open_window(workspace)
@@ -339,6 +358,7 @@ def main(args: Sequence[str] | None = None) -> int:
             profile,
             env_file,
             mounts=tuple((src, rw) for src, _, rw in binds),
+            live_tools=opts.live_tools,
         )
     except (
         OSError,
