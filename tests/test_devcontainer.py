@@ -477,3 +477,13 @@ def test_pairing_reads_devcontainer_log(tmp_path: Path):
         url = browser_url(endpoint, tmp_path, log)
     logs.assert_not_called()
     assert url == "http://127.0.0.1:3773/pair#token=abc_1"
+
+
+def test_plan_refuses_while_session_runs(project: Path):
+    import fcntl
+
+    workspace = Workspace(project)
+    with (workspace.state / "lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        with pytest.raises(ValueError, match="Session running"):
+            devcontainer.plan(workspace)

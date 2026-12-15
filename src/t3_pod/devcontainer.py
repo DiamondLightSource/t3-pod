@@ -7,6 +7,7 @@ python-copier-template devcontainers, whose images have a uid-1000 ``ubuntu``.
 """
 
 import contextlib
+import fcntl
 import hashlib
 import io
 import json
@@ -444,6 +445,12 @@ class Plan:
 
 def plan(workspace: "Workspace") -> Plan:
     """Resolve the project's configuration through the pinned CLI."""
+    with (workspace.state / "lock").open("w") as lock:
+        # The wrapper folder below belongs to a running session.
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError("Session running. Use window, verify or stop.") from None
     folder = workspace.state / "devcontainer"
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(mode=0o700)
