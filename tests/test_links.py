@@ -21,7 +21,9 @@ class Browser:
         self.shown: list[str] = []
         self.links = links.Links(self.sent.append, self.shown.append)
         self.links.start()
-        self.event("Target.attachedToTarget", sessionId="main", targetInfo={})
+        self.event(
+            "Target.attachedToTarget", sessionId="main", targetInfo={"targetId": "page"}
+        )
 
     def event(self, method: str, session: str = "main", **params: Any):
         self.links.handle({"method": method, "sessionId": session, "params": params})
@@ -74,6 +76,37 @@ def test_no_unsolicited_or_unrelated_navigation():
     b.event("Runtime.executionContextsCleared")
     b.click("open")
     assert not b.shown
+
+
+@pytest.mark.parametrize(
+    "case", ["match", "expired", "wrong-url", "other", "script", "cleared"]
+)
+def test_deferred_blank_window(case: str, monkeypatch: pytest.MonkeyPatch):
+    b = Browser()
+    now = 0
+    monkeypatch.setattr(links.time, "monotonic", lambda: now)
+    b.click("+" + DOCS)
+    b.click("cancel")
+    if case == "cleared":
+        b.event("Runtime.executionContextsCleared")
+    for name in ("popup", "second"):
+        b.event("Page.windowOpen", url="about:blank", userGesture=case != "script")
+        b.event(
+            "Target.attachedToTarget",
+            sessionId=name,
+            targetInfo={
+                "targetId": name,
+                "openerId": "other" if case == "other" else "page",
+            },
+        )
+        now = 2 if case == "expired" else 0
+        b.event(
+            "Page.frameStartedNavigating",
+            name,
+            frameId=name,
+            url=DOCS + "other" if case == "wrong-url" else DOCS,
+        )
+    assert b.shown == ([DOCS] if case == "match" else [])
 
 
 def test_only_close_new_popups_navigating_off_site():

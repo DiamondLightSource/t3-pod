@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 from collections.abc import Callable
 from functools import partial
 from typing import Any
@@ -110,7 +111,10 @@ class Links:
         self.show = show
         self.counter = 0
         self.pending: dict[str, str] = {}
-        self.popups: dict[str, str] = {}
+        self.targets: dict[str, str] = {}
+        self.popups: dict[str, tuple[str, str]] = {}
+        self.deferred: dict[str, tuple[str, float]] = {}
+        self.blank: set[str] = set()
 
     def call(self, method: str, session: str = "", **params: Any) -> None:
         self.counter += 1
@@ -135,8 +139,9 @@ class Links:
             case "Target.attachedToTarget":
                 session = params["sessionId"]
                 target = params["targetInfo"]
-                if target.get("openerId"):
-                    self.popups[session] = target["targetId"]
+                self.targets[session] = target["targetId"]
+                if opener := target.get("openerId"):
+                    self.popups[session] = (target["targetId"], opener)
                 self.call("Page.enable", session)
                 self.call("Runtime.enable", session)
                 self.call(
@@ -154,31 +159,58 @@ class Links:
                 )
                 self.call("Runtime.runIfWaitingForDebugger", session)
             case "Target.detachedFromTarget":
-                self.pending.pop(params["sessionId"], None)
+                self.clear(params["sessionId"])
+                self.targets.pop(params["sessionId"], None)
                 self.popups.pop(params["sessionId"], None)
             case "Page.frameStartedNavigating":
                 # A script can create a real popup before we hear windowOpen.
                 # Only close a new popup headed straight off-site.
-                if self.popups.get(session) == params["frameId"]:
-                    target = self.popups.pop(session)
+                popup = self.popups.get(session)
+                if popup and popup[0] == params["frameId"]:
+                    target, opener = self.popups.pop(session)
+                    # T3 opens a blank window after handling an anchor click
+                    # and then navigates it. Accept only the clicked address.
+                    if opener in self.blank:
+                        self.blank.remove(opener)
+                        link = self.deferred.pop(opener, None)
+                        if (
+                            link
+                            and link[0] == params["url"]
+                            and time.monotonic() < link[1]
+                        ):
+                            self.show(link[0])
                     if external(params["url"]):
                         self.call("Target.closeTarget", targetId=target)
             case "Runtime.executionContextsCleared":
-                self.pending.pop(session, None)
+                self.clear(session)
             case "Runtime.bindingCalled" if params["name"] == "clicked":
                 payload = params["payload"]
-                url = self.pending.pop(session, None)
+                url = self.pending.get(session)
+                self.clear(session)
                 if payload.startswith("+") and external(payload[1:]):
                     self.pending[session] = payload[1:]
                 elif payload == "open" and url:
                     self.show(url)
+                elif payload == "cancel" and url:
+                    self.deferred[self.targets[session]] = (url, time.monotonic() + 1)
             case "Page.windowOpen":
                 # An onclick handler can open the anchor itself. Never give
                 # another page, URL or subsequent navigation a click credit.
                 if params["userGesture"] and self.pending.get(session) == params["url"]:
                     self.show(self.pending.pop(session))
+                elif params["userGesture"] and params["url"] == "about:blank":
+                    if (
+                        target_id := self.targets.get(session)
+                    ) and target_id in self.deferred:
+                        self.blank.add(target_id)
             case _:
                 pass
+
+    def clear(self, session: str) -> None:
+        self.pending.pop(session, None)
+        if target := self.targets.get(session):
+            self.deferred.pop(target, None)
+            self.blank.discard(target)
 
 
 def serve(read: int, write: int, show: Callable[[str], None]) -> None:

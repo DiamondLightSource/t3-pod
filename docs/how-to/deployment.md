@@ -86,7 +86,7 @@ sensitive infrastructure details in site records.
 ## Check desktop links
 
 With a desktop browser and `xdg-open` installed, ask for a Markdown link
-to [issue 56](https://github.com/DiamondLightSource/t3-pod/issues/56)
+to [the Python documentation](https://docs.python.org/3/)
 in a T3 reply. Use an ordinary external link, then test T3's native issue
 and PR controls separately.
 
@@ -94,7 +94,8 @@ and PR controls separately.
    followed by Enter. Each should open one copy in the default browser.
    Watch for a confined popup or focus jump. T3 should stay paired.
 2. Check internal navigation, previews and native issue and PR actions.
-   None should launch the desktop browser. Check context menus separately.
+   Internal actions should stay in T3. Test an external “View on host”
+   link separately. It should open once in the desktop browser.
    Copying the address should leave both windows unchanged.
 3. Close T3 and reopen with `t3-pod window` in the same project.
    Repeat the click and pairing checks. Record the Chromium version,
