@@ -172,7 +172,11 @@ def route(method: str, target: str, write: bool) -> tuple[str, str, str]:
     if (
         method == "GET"
         and re.fullmatch(
-            rf"repos/{REPO}(?:/(?:issues|pulls)(?:/[1-9][0-9]*(?:/comments)?)?)?", path
+            rf"repos/{REPO}(?:/"
+            r"(?:issues(?:/[1-9][0-9]*(?:/comments)?)?"
+            r"|pulls(?:/[1-9][0-9]*(?:/(?:comments|reviews))?)?"
+            r"|commits/[0-9a-f]{40}/(?:check-runs|status)))?",
+            path,
         )
         and re.fullmatch(r"[a-zA-Z0-9_=&%+.,-]*", query)
     ):
