@@ -272,6 +272,10 @@ def main(args: Sequence[str] | None = None) -> int:
                 [
                     "podman",
                     "build",
+                    "--target",
+                    "runtime",
+                    "--build-arg",
+                    "IMAGE_DIR=.",
                     "--label",
                     f"{VERSION_LABEL}={__version__}",
                     "-t",

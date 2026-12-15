@@ -82,5 +82,6 @@ to project scripts and Git configuration before running them on the host.
 
 See the [claude-sandbox architecture](https://diamondlightsource.github.io/claude-sandbox/explanations/architecture.html)
 and [container guide](https://diamondlightsource.github.io/claude-sandbox/how-to/use-the-container-image.html)
-for details of its jail and shared state. The [t3-pod overview](../index.md)
-covers launch options and verification.
+for details of its jail and shared state. The [t3-pod security model](security-model.md)
+and [verification guide](../how-to/verify-workspace.md) cover t3-pod's
+launch options and checks.

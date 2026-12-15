@@ -71,6 +71,10 @@ def test_build_command_labels_and_checks_installed_image():
         [
             "podman",
             "build",
+            "--target",
+            "runtime",
+            "--build-arg",
+            "IMAGE_DIR=.",
             "--label",
             f"{runtime.VERSION_LABEL}={__version__}",
             "-t",

@@ -1,8 +1,30 @@
 # Installation
 
 On an x86-64 or ARM64 Linux host with rootless Podman, iproute2 and uv,
-which supplies Python 3.11 or later, install the launcher from a trusted
-checkout.
+which supplies Python 3.11 or later, install the launcher from PyPI and
+provide the workspace image for its version.
+
+```bash
+uv tool install t3-pod
+t3-pod --version
+t3-pod pull
+```
+
+`t3-pod pull` is the normal path for a released launcher. It explicitly
+downloads `ghcr.io/diamondlightsource/t3-pod:VERSION` for the installed
+version, which CI publishes for each release tag. Only use this if you
+trust the publisher. The OCI version label checks compatibility, not
+authenticity. Published images are x86-64 only, so use `t3-pod build`
+on ARM64. Development and local versions also require `t3-pod build`.
+If you prefer not to trust a registry image, or no image exists for
+your version, build it locally from the files bundled with the launcher
+instead.
+
+```bash
+t3-pod build
+```
+
+To install from a trusted checkout instead of PyPI:
 
 ```bash
 git clone https://github.com/DiamondLightSource/t3-pod.git
@@ -39,12 +61,8 @@ t3-pod --version
 t3-pod build
 ```
 
-When a matching release image is available, you can use `t3-pod pull`
-instead of building. This explicitly downloads
-`ghcr.io/diamondlightsource/t3-pod:VERSION` for the installed version.
-Only use this if you trust the publisher. The OCI version label checks
-compatibility, not authenticity. Development and local versions require
-`t3-pod build`. No registry image or published wheel is required.
+As above, `t3-pod pull` can replace the build for a released version.
+No registry image or published wheel is required to build locally.
 
 Both commands select `localhost/t3-pod:VERSION` (with `+` encoded as `_`).
 Launch checks the version label again and uses the inspected image ID.
@@ -77,8 +95,12 @@ cmp dist/*.whl build/repeat/*.whl
 
 CI compares the wheels, checks the installed commands and image files and
 builds the workspace from the installation. The image is versioned but its
-Ubuntu base and apt packages can change between builds. CI does not push
-the image.
+Ubuntu base and apt packages can change between builds. For release tags,
+CI also builds the `runtime` stage of the root `Dockerfile` and pushes it
+to `ghcr.io/diamondlightsource/t3-pod` (see [](../how-to/run-container.md)).
+In the repository the bundled `Containerfile` is a symbolic link to the
+root `Dockerfile`, and the sdist and wheel contain it as a regular file,
+so both images use the same recipe.
 
 ## Trusted offline developer images
 
