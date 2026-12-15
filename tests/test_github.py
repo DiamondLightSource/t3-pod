@@ -5,6 +5,7 @@ import io
 import json
 import runpy
 import socket
+import ssl
 import sys
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -295,6 +296,30 @@ def test_withdraw_review_download(tmp_path: Path):
             assert response.read() == b""
 
 
+def test_certificate_failure(tmp_path: Path):
+    path = tmp_path / "github"
+    with (
+        grant_directory(tmp_path / "session") as folder,
+        github.GitHub(path, folder, proxy.Policy({"api.github.com"})) as server,
+        serving(server),
+        patch.object(github, "credential", return_value="fixture-secret"),
+        patch.object(github, "resolve", return_value=("1.1.1.1", 443)),
+        patch("socket.create_connection"),
+        patch("ssl.create_default_context") as tls,
+    ):
+        tls.return_value.wrap_socket.side_effect = ssl.SSLCertVerificationError(
+            "unable to get local issuer certificate"
+        )
+        target = "readonly/repos/octocat/Hello-World"
+        assert b"403" in request(path, target)
+        github.grant_readonly(tmp_path, "session")
+        error = request(path, target)
+        assert b"502" in error and b"CA certificates" in error
+        assert b"403" not in error and b"fixture-secret" not in error
+        server.policy.update("set", [])
+        assert b"403" in request(path, target)
+
+
 def test_order_and_help(capsys: pytest.CaptureFixture[str]):
     from t3_pod.cli import main
 
@@ -340,6 +365,9 @@ def test_client(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
         conn.request.assert_called_with(
             "POST", "/edit/" + endpoint, b'{"title": "test"}'
         )
+        conn.getresponse.return_value.status = 502
+        with pytest.raises(SystemExit, match="CA certificates"):
+            runpy.run_path(str(client))
         sys.argv = ["gh-auth", "--list"]
         conn.getresponse.return_value = io.BytesIO(b'["edit"]')
         with pytest.raises(SystemExit) as exit_info:

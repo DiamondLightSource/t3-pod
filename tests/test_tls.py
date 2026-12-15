@@ -19,9 +19,18 @@ def no_ca_env(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.delenv("SSL_CERT_DIR", raising=False)
 
 
-def test_empty_default_loads_first_system_bundle():
+@pytest.mark.parametrize(
+    "present, loaded",
+    [
+        ({tls.BUNDLES[0], tls.BUNDLES[1]}, tls.BUNDLES[0]),  # RHEL
+        ({tls.BUNDLES[1], tls.BUNDLES[2]}, tls.BUNDLES[1]),
+        (set[str](), None),
+    ],
+)
+def test_empty_default_loads_first_present_bundle(
+    present: set[str], loaded: str | None
+):
     context = context_with(0)
-    present = {tls.BUNDLES[1], tls.BUNDLES[2]}
 
     def is_file(path: Path) -> bool:
         return str(path) in present
@@ -31,7 +40,10 @@ def test_empty_default_loads_first_system_bundle():
         patch.object(Path, "is_file", is_file),
     ):
         assert tls.tls_context() is context
-    context.load_verify_locations.assert_called_once_with(cafile=tls.BUNDLES[1])
+    if loaded:
+        context.load_verify_locations.assert_called_once_with(cafile=loaded)
+    else:
+        context.load_verify_locations.assert_not_called()
 
 
 @pytest.mark.parametrize("name", ["SSL_CERT_FILE", "SSL_CERT_DIR"])

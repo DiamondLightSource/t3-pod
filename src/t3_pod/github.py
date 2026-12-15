@@ -9,6 +9,7 @@ import json
 import re
 import socket
 import socketserver
+import ssl
 import subprocess
 import sys
 import threading
@@ -219,6 +220,12 @@ class Request(BaseHTTPRequestHandler):
             return
         try:
             self.forward(server)
+        except ssl.SSLError:
+            # Certificate failures are also ValueErrors. Don't report a refusal.
+            self.diagnostic(
+                502,
+                "Cannot verify GitHub's certificate. Check the host's CA certificates.",
+            )
         except (ValueError, FileNotFoundError, KeyError):
             self.send_error(403)
         except (OSError, http.client.HTTPException, subprocess.SubprocessError):
