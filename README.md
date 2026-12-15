@@ -19,6 +19,8 @@ changes. A confined Chromium window on your desktop connects to the
 container without a published host port. In a project with a
 python-copier-template devcontainer, t3-pod can launch that devcontainer
 with the same hardening.
+`t3-pod claude`, `t3-pod codex`, `t3-pod shell` and `t3-pod exec -- CMD`
+run in the project's pod from any terminal, starting it if needed.
 
 **Experimental.** The mounted folder, Git metadata, terminals, T3 state
 and shared provider files are accessible to the agent, by default

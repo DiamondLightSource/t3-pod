@@ -59,7 +59,8 @@ t3-pod reset --project "$project"
 ```
 
 The project defaults to the current directory. Use `shell` to skip the
-window. Set `T3_POD_BROWSER` to select a Chromium-based browser. The window
+window, or to open more shells in a running session; see
+[](../how-to/terminal.md) for Claude Code, Codex and other commands. Set `T3_POD_BROWSER` to select a Chromium-based browser. The window
 also works over `ssh -X`: a TCP display such as `localhost:10.0` is relayed
 into the browser's network namespace. After pulling a new version of a
 checkout, repeat `uv tool install --force .` and `t3-pod build`.

@@ -1,9 +1,130 @@
+import contextlib
+import fcntl
 import subprocess
 import sys
+from pathlib import Path
+from typing import Any
 
-from t3_pod import __version__
+import pytest
+
+from t3_pod import __version__, cli, devcontainer, runtime
 
 
 def test_cli_version():
     cmd = [sys.executable, "-m", "t3_pod", "--version"]
     assert subprocess.check_output(cmd).decode().strip() == __version__
+
+
+@pytest.fixture
+def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(runtime, "STATE", tmp_path / "state")
+    (tmp_path / "work/project").mkdir(parents=True)
+    return runtime.Workspace(tmp_path / "work/project")
+
+
+def test_terminal_commands_attach_with_arguments_unchanged(
+    workspace: Any, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.delenv("CONTAINER_HOST", raising=False)
+    monkeypatch.delenv("CONTAINER_CONNECTION", raising=False)
+
+    def podman(*_: str) -> str:
+        return "true"
+
+    monkeypatch.setattr(cli, "podman", podman)
+    ran: list[list[str]] = []
+
+    def attach(_: object, command: list[str]) -> int:
+        ran.append(command)
+        return 3
+
+    monkeypatch.setattr(cli, "attach", attach)
+    base = ["--project", str(workspace.project)]
+    with (workspace.state / "lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        assert cli.main([*base, "claude", "--resume", "--project", "x"]) == 3
+        assert cli.main([*base, "codex", "exec", "--help"]) == 3
+        assert cli.main([*base, "exec", "--", "tox", "-p"]) == 3
+        assert cli.main(["shell", *base]) == 3
+        assert ran == [
+            ["claude", "--resume", "--project", "x"],
+            ["codex", "exec", "--help"],
+            ["tox", "-p"],
+            cli.shell("project"),
+        ]
+        # A running session keeps the options it started with.
+        with pytest.raises(SystemExit):
+            cli.main([*base, "--strict", "shell"])
+    with pytest.raises(SystemExit):
+        cli.main([*base, "exec", "--"])
+
+
+def test_terminals_ignore_crashed_ones(workspace: Any):
+    folder = workspace.state / "terminals"
+    assert workspace.terminals() == 0
+    with workspace.attached():
+        # A terminal that crashed left its file but holds no lock.
+        (folder / "12345").touch()
+        assert workspace.terminals() == 1
+        assert not (folder / "12345").exists()
+    assert workspace.terminals() == 0
+    assert not any(folder.iterdir())
+
+
+def test_owner_warns_before_cutting_off_terminals(
+    workspace: Any, monkeypatch: pytest.MonkeyPatch
+):
+    asked: list[str] = []
+
+    def answer(reply: str):
+        def ask(prompt: str) -> str:
+            asked.append(prompt)
+            return reply
+
+        return ask
+
+    monkeypatch.setattr("builtins.input", answer("y"))
+    cli.release(workspace)
+    assert not asked  # None attached: exit without asking.
+    with contextlib.ExitStack() as terminal:
+        terminal.enter_context(workspace.attached())
+        cli.release(workspace)
+        assert "cuts off 1 attached terminal" in asked[-1]
+        # Declining waits until the attached terminal exits.
+        monkeypatch.setattr("builtins.input", answer("n"))
+
+        def detach(_: float) -> None:
+            terminal.close()
+
+        monkeypatch.setattr(cli.time, "sleep", detach)
+        cli.release(workspace)
+        assert workspace.terminals() == 0
+
+
+def test_in_pod_uses_the_validated_container(workspace: Any):
+    cid = "c" * 64
+    assert cli.in_pod(workspace, cid, ["id"]) == ["podman", "exec", "-i", cid, "id"]
+    (workspace.state / cid).mkdir()
+    (workspace.state / cid / "devcontainer").touch()
+    command = cli.in_pod(workspace, cid, ["id"])
+    folder = workspace.state / "devcontainer"
+    assert command[1:3] == [str(folder / "devcontainer.js"), "exec"]
+    assert ["--docker-path", str(folder / "podman")] == command[3:5]
+    assert command[-2:] == ["sh", "id"]
+    assert devcontainer.running(workspace).label == devcontainer.engine.LABEL + (
+        "=" + workspace.name
+    )
+
+
+def test_shell_prompt_tag(tmp_path: Path):
+    command = cli.shell("a $(touch x) b")
+    shell = subprocess.run(
+        command,
+        input='echo "${PS1@P}"\n',
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+        env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin", "PS1": "$ "},
+    )
+    assert "[t3-pod a $(touch x) b]" in shell.stdout
+    assert not (tmp_path / "x").exists()

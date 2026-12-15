@@ -596,6 +596,7 @@ def test_launch_summary(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
     ):
         workspace.return_value.state = tmp_path
         workspace.return_value.devcontainer = None
+        workspace.return_value.running.return_value = False
         args = ["shell", "--project", str(project), "-y", "--dedicated"]
         assert (
             cli.main(

@@ -7,6 +7,7 @@ import shlex
 import signal
 import subprocess
 import sys
+import time
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -77,6 +78,57 @@ def open_window(workspace: Workspace) -> int:
     elif status:
         print(f"t3-pod: the browser exited with status {status}", file=sys.stderr)
     return status
+
+
+# Run in the pod by t3-pod claude, codex and exec. Their arguments follow.
+PASSTHROUGH = ("claude", "codex", "exec")
+
+
+def shell(project: str) -> list[str]:
+    """bash with the user's settings and a [t3-pod <project>] prompt tag."""
+    rc = (
+        f"__t3_pod_tag={shlex.quote(f'[t3-pod {project}]')}\n"
+        "[ -f /etc/bash.bashrc ] && . /etc/bash.bashrc\n"
+        "[ -f ~/.bashrc ] && . ~/.bashrc\n"
+        "PS1='\\[\\e[0;37m\\]${__t3_pod_tag}\\[\\e[0m\\] '\"$PS1\"\n"
+    )
+    return ["bash", "-c", 'exec bash --rcfile <(printf %s "$1") -i', "bash", rc]
+
+
+def in_pod(workspace: Workspace, cid: str, command: list[str]) -> list[str]:
+    """Run a command in the validated container, in the project folder, as
+    the profile's user with the devcontainer's environment."""
+    if (workspace.state / cid / "devcontainer").exists():
+        plan = workspace.devcontainer or devcontainer.running(workspace)
+        return plan.exec(*command)
+    tty = ["-t"] if sys.stdin.isatty() else []
+    return ["podman", "exec", "-i", *tty, cid, *command]
+
+
+def attach(workspace: Workspace, command: list[str]) -> int:
+    """Run a command in the running session from another terminal."""
+    cid = workspace.current()
+    with workspace.attached():
+        return subprocess.call(in_pod(workspace, cid, command))
+
+
+def release(workspace: Workspace) -> None:
+    """Before the owner stops the session, warn about attached terminals."""
+    count = workspace.terminals()
+    if not count:
+        return
+    try:
+        answer = input(
+            f"Stopping the session cuts off {count} attached terminal(s). "
+            "Stop now? [y/N] "
+        )
+    except EOFError:
+        return
+    if answer.lower() in ("y", "yes"):
+        return
+    print("Waiting for the attached terminals to exit. Ctrl-C stops now.")
+    while workspace.terminals():
+        time.sleep(1)
 
 
 @dataclasses.dataclass
@@ -191,8 +243,10 @@ def prepare(workspace: Workspace, opts: object, yes: bool) -> Prepared | None:
     )
 
 
-def launch(workspace: Workspace, prepared: Prepared, desktop: bool) -> int:
-    """Run the session until its shell exits, then offer to keep changed
+def launch(
+    workspace: Workspace, prepared: Prepared, desktop: bool, command: list[str]
+) -> int:
+    """Run the session until its command exits, then offer to keep changed
     grants. Install the SIGHUP and SIGTERM handlers (stop) first."""
     p = prepared
     with workspace.session(p.allowed, p.profile, p.env_file, p.mounts, p.tcp) as (
@@ -228,14 +282,19 @@ def launch(workspace: Workspace, prepared: Prepared, desktop: bool) -> int:
                 ],
                 start_new_session=True,
             )
-        shell = ["podman", "exec", "-it", cid, "bash", "--noprofile", "--norc"]
-        if workspace.devcontainer:
-            shell = workspace.devcontainer.exec("bash")
+        where = " in the devcontainer" if workspace.devcontainer else ""
+        if command != shell(workspace.project.name):
+            print(
+                f"T3 is ready{where}. The session stops when this command exits.",
+                flush=True,
+            )
+        elif workspace.devcontainer:
             print("T3 is ready in the devcontainer. Exit this shell to stop.")
         else:
             print("T3 is ready. Run verify-sandbox here. Exit this shell to stop.")
         try:
-            status = subprocess.call(shell)
+            status = subprocess.call(in_pod(workspace, cid, command))
+            release(workspace)
             # Not after a closed terminal or kill: stop() raises instead.
             profiles = set(active_profiles(folder))
             if p.auto_auth and "readonly" not in p.options.gh_auth:
@@ -288,6 +347,8 @@ def main(args: Sequence[str] | None = None) -> int:
     args = list(sys.argv[1:] if args is None else args)
     auth = args[:1] == ["gh-auth"]
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=auth)
+    rest: list[str] = []
+    defaults: dict[str, object] = {}
     parser.add_argument("-v", "--version", action="version", version=__version__)
     parser.add_argument(
         "--project",
@@ -332,6 +393,11 @@ def main(args: Sequence[str] | None = None) -> int:
         if opts.grant and not (opts.profiles or opts.add):
             parser.error("--grant takes profile names or --add")
     else:
+        # Everything after claude, codex or exec passes through unchanged.
+        for i, arg in enumerate(args):
+            if arg in PASSTHROUGH:
+                args, rest = args[: i + 1], args[i + 1 :]
+                break
         parser.add_argument(
             "command",
             nargs="?",
@@ -339,6 +405,7 @@ def main(args: Sequence[str] | None = None) -> int:
             choices=[
                 "start",
                 "shell",
+                *PASSTHROUGH,
                 "build",
                 "reset",
                 "window",
@@ -425,7 +492,13 @@ def main(args: Sequence[str] | None = None) -> int:
         env.add_argument(
             "--no-env-file", action="store_true", help="skip the optional profile .env"
         )
+        defaults = vars(parser.parse_known_args([])[0])
         opts, extra = parser.parse_known_args(args)
+        launching = ("start", "shell", *PASSTHROUGH)
+        if opts.command == "exec":
+            rest = rest[1:] if rest[:1] == ["--"] else rest
+            if not rest:
+                parser.error("usage: t3-pod exec -- COMMAND [ARGS...]")
         if opts.command in ("gh-auth", "https", "tcp"):
             parser.error(f"put {opts.command} before --project")
         if extra:
@@ -435,23 +508,17 @@ def main(args: Sequence[str] | None = None) -> int:
             or opts.config_profile is not None
             or opts.no_env_file
             or opts.env_file is not None
-        ) and opts.command not in (
-            "start",
-            "shell",
-        ):
+        ) and opts.command not in launching:
             parser.error("provider options apply at launch only")
-        if (opts.mount or opts.mount_rw) and opts.command not in ("shell", "start"):
+        if (opts.mount or opts.mount_rw) and opts.command not in launching:
             parser.error("mount options apply at launch only")
         if opts.writable_parent and opts.dedicated:
             parser.error("--writable-parent applies to devcontainers only")
         if (
             opts.devcontainer or opts.strict or opts.dedicated or opts.writable_parent
-        ) and opts.command not in (
-            "shell",
-            "start",
-        ):
+        ) and opts.command not in launching:
             parser.error("image and profile options apply at launch only")
-        if (opts.allow or opts.allow_ip) and opts.command not in ("shell", "start"):
+        if (opts.allow or opts.allow_ip) and opts.command not in launching:
             parser.error("--allow and --allow-ip apply only when starting a workspace")
     os.umask(0o077)
     try:
@@ -554,13 +621,27 @@ def main(args: Sequence[str] | None = None) -> int:
                     *engine.VERIFY,
                 ]
             )
+        argv = {
+            "claude": ["claude", *rest],
+            "codex": ["codex", *rest],
+            "exec": rest,
+        }.get(opts.command) or shell(workspace.project.name)
+        if opts.command != "start" and workspace.running():
+            changed = [
+                key
+                for key, value in vars(opts).items()
+                if key not in ("command", "project", "yes") and value != defaults[key]
+            ]
+            if changed:
+                parser.error("a session is running: launch options apply when starting")
+            return attach(workspace, argv)
         prepared = prepare(workspace, opts, opts.yes)
         if prepared is None:
             return 1
         # A closed terminal or kill stops or removes the container as an exit.
         for number in (signal.SIGHUP, signal.SIGTERM):
             signal.signal(number, stop)
-        return launch(workspace, prepared, opts.command == "start")
+        return launch(workspace, prepared, opts.command == "start", argv)
     except (
         OSError,
         ValueError,
