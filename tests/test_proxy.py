@@ -97,7 +97,7 @@ class Policy(unittest.TestCase):
                 client.sendall.assert_called_once_with(
                     b"HTTP/1.1 403 Forbidden\r\n\r\n"
                 )
-        resolve.assert_called_once_with("approved.example.org")
+        resolve.assert_called_once_with("approved.example.org", 443)
         upstream = factory.return_value.__enter__.return_value
         upstream.connect.assert_called_once_with(("9.9.9.9", 443))
         tunnel.assert_called_once_with(client, upstream)

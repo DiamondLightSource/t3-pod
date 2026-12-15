@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 # Host-wide defaults are lists, added to each launch's own.
 DEFAULTS = ("allow", "allow_ip", "mount", "mount_rw", "gh_auth")
 # What a session can change.
-GRANTS = {"allow": "HTTPS host", "allow_ip": "TCP grant"}
+GRANTS = {"allow": "HTTPS host", "allow_ip": "TCP grant", "forward": "pod forward"}
 RECORD = "options.json"
 
 
@@ -31,6 +31,7 @@ RECORD = "options.json"
 class LaunchOptions:
     allow: list[str] | None = None
     allow_ip: list[str] = dataclasses.field(default_factory=list[str])
+    forward: list[str] = dataclasses.field(default_factory=list[str])
     mount: list[str] = dataclasses.field(default_factory=list[str])
     mount_rw: list[str] = dataclasses.field(default_factory=list[str])
     gh_auth: list[str] = dataclasses.field(default_factory=list[str])
@@ -81,6 +82,11 @@ def normalize(options: LaunchOptions) -> LaunchOptions:
         options,
         allow=None if allow is None else sorted(allow),
         allow_ip=list(dict.fromkeys(map(relay.key, options.allow_ip))),
+        forward=list(
+            dict.fromkeys(
+                f"{pod}:{host}" for pod, host in map(relay.mapping, options.forward)
+            )
+        ),
         mount=paths(options.mount),
         mount_rw=paths(options.mount_rw),
         gh_auth=list(dict.fromkeys(options.gh_auth)),
@@ -188,6 +194,7 @@ def access(options: LaunchOptions, context: list[str]) -> list[str]:
         *context,
     ]
     lines += [f"TCP to {value}" for value in options.allow_ip]
+    lines += [f"Pod forward {value}" for value in options.forward]
     lines += [f"Read-only mount {value!r}" for value in options.mount]
     lines += [f"Writable mount {value!r}" for value in options.mount_rw]
     return lines

@@ -439,6 +439,7 @@ class Workspace:
         env_file: Path | None = None,
         mounts: tuple[tuple[Path, bool], ...] = (),
         tcp: tuple[relay.Grant, ...] = (),
+        forwards: tuple[str, ...] = (),
     ):
         with (self.state / "lock").open("w") as lock:
             try:
@@ -469,7 +470,7 @@ class Workspace:
                 address(folder) as path,
                 Control(path, policy) as control,
                 serving(control),
-                relay.control(folder, tcp) as grants,
+                relay.control(folder, tcp, forwards) as grants,
                 serving(grants),
             ):
                 if self.devcontainer:

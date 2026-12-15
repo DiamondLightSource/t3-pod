@@ -33,13 +33,9 @@ def permitted(ip: str, excluded: list[ipaddress.IPv4Network]):
     )
 
 
-def destination(authority: str, allowed: set[str] | None):
-    # Accept DNS names only. No search domains, literal IPs or alternate ports.
-    if not authority.endswith(":443"):
-        return None
-    host = authority[:-4].lower()
+def valid_host(host: str) -> bool:
     labels = host.split(".")
-    if (
+    return not (
         len(host) > 253
         or len(labels) < 2
         or not re.fullmatch("[a-z]{2,63}", labels[-1])
@@ -49,7 +45,25 @@ def destination(authority: str, allowed: set[str] | None):
             not re.fullmatch("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
             for label in labels
         )
-    ):
+    )
+
+
+def valid_port(port: str) -> bool:
+    # Keep the sandbox verifier's SSH and Telnet denials unconditional.
+    return (
+        bool(re.fullmatch("[1-9][0-9]{0,4}", port))
+        and int(port) <= 65535
+        and port not in {"22", "23"}
+    )
+
+
+def destination(authority: str, allowed: set[str] | None):
+    host, _, port = authority.lower().partition(":")
+    if not valid_host(host) or not valid_port(port):
+        return None
+    if allowed is not None and f"{host}:{port}" in allowed:
+        return host
+    if port != "443":
         return None
     if allowed is not None and not any(
         host == rule or (rule.startswith("*.") and host.endswith(rule[1:]))
@@ -66,7 +80,10 @@ def parse_allowed(values: list[str] | None) -> set[str] | None:
         raise ValueError("Use ASCII domain names")
     rules = {v.lower() for v in values}
     for rule in rules:
-        if not destination(rule.removeprefix("*.") + ":443", None):
+        host, sep, port = rule.partition(":")
+        if not valid_host(host.removeprefix("*.")) or (
+            sep and (host.startswith("*.") or not valid_port(port))
+        ):
             raise ValueError(f"Invalid domain rule: {rule!r}")
     return rules
 
@@ -93,8 +110,8 @@ class Policy:
                 return self.rules
             else:
                 raise ValueError("Invalid policy command")
-            for sock, host in self.active.items():
-                if not destination(host + ":443", self.rules):
+            for sock, authority in self.active.items():
+                if not destination(authority, self.rules):
                     with contextlib.suppress(OSError):
                         sock.shutdown(socket.SHUT_RDWR)
             return self.rules
@@ -104,13 +121,14 @@ class Policy:
             return destination(authority, self.rules)
 
     @contextlib.contextmanager
-    def track(self, host: str, upstream: socket.socket):
+    def track(self, host: str, upstream: socket.socket, port: int = 443):
+        authority = f"{host}:{port}"
         # Recheck after DNS/connect. Keep a descriptor across TLS wrapping.
         with upstream.dup() as handle:
             with self.lock:
-                if not destination(host + ":443", self.rules):
+                if not destination(authority, self.rules):
                     raise ValueError("Destination withdrawn")
-                self.active[handle] = host
+                self.active[handle] = authority
             try:
                 yield
             finally:
@@ -118,13 +136,13 @@ class Policy:
                     del self.active[handle]
 
 
-def resolve(host: str) -> tuple[str, int] | None:
+def resolve(host: str, port: int = 443) -> tuple[str, int] | None:
     # Recheck all answers and host routes for each tunnel, including redirects.
-    answers = socket.getaddrinfo(host + ".", 443, socket.AF_INET, socket.SOCK_STREAM)
+    answers = socket.getaddrinfo(host + ".", port, socket.AF_INET, socket.SOCK_STREAM)
     excluded = routes()
     ips = [str(a[4][0]) for a in answers]
     if ips and all(permitted(ip, excluded) for ip in ips):
-        return ips[0], 443
+        return ips[0], port
     return None
 
 
@@ -160,16 +178,21 @@ class Connect(socketserver.BaseRequestHandler):
                         break
                 else:
                     return
-                host = policy.check(line[1].decode("ascii"))
-                target = resolve(host) if host else None
-                if not host or not target or not policy.check(host + ":443"):
+                authority = line[1].decode("ascii")
+                host = policy.check(authority)
+                if not host:
+                    sock.sendall(b"HTTP/1.1 403 Forbidden\r\n\r\n")
+                    return
+                port = int(authority.partition(":")[2])
+                target = resolve(host, port)
+                if not target or not policy.check(authority):
                     sock.sendall(b"HTTP/1.1 403 Forbidden\r\n\r\n")
                     return
                 with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as upstream:
                     upstream.settimeout(15)
                     upstream.connect(target)
 
-                    with policy.track(host, upstream):
+                    with policy.track(host, upstream, port):
                         sock.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
                         tunnel(sock, upstream)
         except (OSError, ValueError, subprocess.SubprocessError):

@@ -5,7 +5,7 @@ t3-pod remembers each project's launch options, so a plain `t3-pod` or
 
 ## Per project
 
-The launch options are `--allow`, `--allow-ip`, `--mount`, `--mount-rw`,
+The launch options are `--allow`, `--allow-ip`, `--forward`, `--mount`, `--mount-rw`,
 `--devcontainer`/`--dedicated`, `--strict`, `--writable-parent`,
 `--isolated`, `--config-profile`, `--env-file`, `--no-env-file` and
 `--no-gh-auth`. Your answer to the devcontainer question is remembered too;
@@ -50,7 +50,7 @@ restricts projects that otherwise allow all public hosts. Use absolute or
 The launch summary lists everything. The question `Start with agent write
 access? [y/N]` is asked only when what the agent can reach differs from the
 last launch you approved for this project: the allowed HTTPS hosts, TCP
-grants, mounts, `--strict`, the provider profile, the environment file and
+grants, pod forwards, mounts, `--strict`, the provider profile, the environment file and
 the choice of workspace. `--yes` approves without asking. A devcontainer's
 host commands are approved separately, as before.
 
@@ -62,7 +62,7 @@ defaults separately. Replacing launch options preserves the names.
 `t3-pod reset` forgets them.
 
 Live HTTPS and TCP changes in a desktop session last until it stops.
-Use `--allow` and `--allow-ip` at launch for persistent rules. For an
+Use `--allow`, `--allow-ip` and `--forward` at launch for persistent rules. For an
 interactive foreground launch, t3-pod offers to save changed network rules
 when the owning command exits normally. Accepting saves and approves them
 without copying host-wide defaults.

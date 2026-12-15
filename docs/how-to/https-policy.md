@@ -1,7 +1,7 @@
 # Control outbound HTTPS
 
 The container has loopback only. Applications that support `HTTPS_PROXY`
-can request a tunnel to a public IPv4 destination on port 443. To narrow
+can request a tunnel to a public IPv4 destination on port 443 by default. To narrow
 this to specific DNS names at launch, use an allowlist. Loopback is in
 `NO_PROXY`, so local servers such as T3's own are reached directly.
 
@@ -14,6 +14,14 @@ Quote wildcard entries such as `'*.example.org'`. They cover subdomains
 only. Add any domains required by your provider. The example above
 does not allow agent APIs.
 
+To grant a different port use an exact name, for example
+`--allow example.org example.org:8443`. This permits both 443 and 8443.
+A bare name or wildcard covers only 443. A port-qualified name covers
+only that port. Ports 22 and 23 remain blocked. Each tunnel still requires
+public IPv4 answers and passes the same route checks. CONNECT carries
+arbitrary bytes, so grant only trusted services. Plain HTTP proxy requests
+are refused.
+
 ## Change the policy of a running workspace
 
 From another host terminal, inspect or change a running workspace without
@@ -21,7 +29,7 @@ restarting T3. Each command prints the resulting policy.
 
 ```bash
 t3-pod https --project "$project" --list
-t3-pod https --project "$project" --set github.com api.github.com '*.example.org'
+t3-pod https --project "$project" --set github.com api.github.com '*.example.org' dev.example.org:8443
 t3-pod https --project "$project" --remove '*.example.org'
 t3-pod https --project "$project" --deny-all
 t3-pod https --project "$project" --reset
