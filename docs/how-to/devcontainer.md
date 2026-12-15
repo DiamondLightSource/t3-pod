@@ -214,7 +214,16 @@ why, when any of these change:
 
 `t3-pod reset` removes the kept container. The T3 threads volume, the cache
 volumes and provider profiles stay. A `--strict` launch also removes a kept
-container, and its own container is removed at exit.
+container, with a warning before you approve the launch, and its own
+container is removed at exit. Closing the terminal or stopping the launcher
+with `SIGTERM` stops (or with `--strict` removes) the container, as exiting
+the shell does.
+
+**Switching profiles.** A devcontainer's virtual environments, such as
+`.tox`, built in one profile point at interpreters in that profile's home
+(`/root` or `/home/ubuntu`). After switching between the default and
+`--strict`, remove them, for example `rm -rf .tox`, and let the tools
+rebuild them.
 
 **apt.** At each start t3-pod points apt at the HTTPS broker: it changes
 `http://` to `https://` for `archive.ubuntu.com`, `security.ubuntu.com` and
@@ -227,8 +236,13 @@ apt-get update
 apt-get install -y graphviz
 ```
 
-Packages stay until the container is recreated or reset. With `--allow`,
-include those archive hosts. Repositories that serve only plain HTTP do not
-work: the broker forwards HTTPS only.
+Packages stay until the container is recreated or reset.
+
+apt works only with HTTPS repositories. t3-pod rewrites the Ubuntu archive,
+security and Launchpad PPA sources to HTTPS for you. Any other repository
+must already use `https://`: one that serves only plain HTTP gets
+`403 Forbidden` from the broker. If you launch with `--allow`, include
+`archive.ubuntu.com`, `security.ubuntu.com` and, for PPAs,
+`ppa.launchpadcontent.net`.
 
 See [](../explanations/security-model.md) for what each profile gives up.
