@@ -34,15 +34,18 @@ mounting provider state. It leaves the normal launcher's automatic optional
   loopback and the host address. Headless Chromium must then execute a
   page through the relay using a fresh profile. Separately verify the
   intended graphical desktop and browser sandbox on the test host.
-- For SELinux acceptance add `--require-selinux` to the probe command.
-  This requires Podman SELinux enabled and kernel
-  `enforce=1`. Disabled, unknown or permissive results leave this open
-  even if the probe succeeds. Record `getenforce`, inspect scratch and
-  storage labels with `ls -Zd` and have site administrators review AVCs
-  for the test interval. Verify project writes and Unix socket access
-  under the intended policy. Stop on denials and review the policy with
-  the site. Avoid disabling labels, relaxing enforcement or recursively
-  relabelling shared trees.
+- Containers run with `label=disable`. Enforcing SELinux otherwise
+  denies `container_t` connecting to the host broker sockets, and
+  relabelling the bridge does not help. The container therefore runs as
+  `spc_t`, unconfined by SELinux and without MCS separation from the
+  user's other containers. It relies on the user namespace, dropped
+  capabilities, read-only root and no network, as on hosts without
+  SELinux. The probe still records the SELinux mode; add
+  `--require-selinux` to fail unless Podman SELinux is enabled and the
+  kernel reports `enforce=1`. Record `getenforce` and check that project
+  writes and broker sockets work under enforcing mode. Avoid relaxing
+  enforcement or recursively relabelling shared trees, which would
+  affect other software on the host.
 
 ## Review site egress before rollout
 
@@ -69,7 +72,10 @@ Podman reported SELinux disabled. Synthetic tests indicate policy limits
 only.
 
 **Deployment record — DLS/RHEL unverified.** No site run has been recorded.
-For each deployment keep a separate dated record with the revision, image
+An image build and launch, with the pod reaching the host brokers, was
+checked on a DLS RHEL 8 workstation with rootless Podman 4.9.4 and
+enforcing SELinux while adding `label=disable`; the deployment probe and
+AVC review were not run. For each deployment keep a separate dated record with the revision, image
 digest, OS and kernel, Podman and browser versions, filesystem and mount
 policy, SELinux mode and AVC review, individual probe outcomes, desktop
 result, network owner’s control review and unresolved exceptions. Keep

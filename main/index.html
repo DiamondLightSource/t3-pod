@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>t3-pod &#8212; t3-pod 0.1.dev48+g5a7d6c2f0 documentation</title>
+    <title>t3-pod &#8212; t3-pod 0.1.dev52+g7613b55ba documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="_static/documentation_options.js?v=53d6aaa7"></script>
+    <script src="_static/documentation_options.js?v=9b2df3fb"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -446,15 +446,17 @@ history, settings and any <code class="docutils literal notranslate"><span class
 Do not use this to isolate untrusted code on a sensitive workstation.</p>
 <section id="try-it">
 <h2>Try it<a class="headerlink" href="#try-it" title="Link to this heading">#</a></h2>
-<p>Use Linux on x86-64 or ARM64, Python 3.11 or newer, local rootless Podman, iproute2
-and Chrome or Chromium. Tested on x86-64 Ubuntu 26.04 with Podman 5.7.
+<p>Use Linux on x86-64 or ARM64, <a class="reference external" href="https://docs.astral.sh/uv/">uv</a>, local rootless Podman,
+iproute2 and Chrome or Chromium. uv supplies Python 3.11 or newer if the
+system Python is older. Tested on x86-64 Ubuntu 26.04 with Podman 5.7.
 Keep the launcher checkout outside the project you give the agent.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/DiamondLightSource/t3-pod.git
 <span class="nb">cd</span><span class="w"> </span>t3-pod
-./t3-pod<span class="w"> </span>build
+uv<span class="w"> </span>tool<span class="w"> </span>install<span class="w"> </span>.
+t3-pod<span class="w"> </span>build
 <span class="nv">project</span><span class="o">=</span><span class="k">$(</span>mktemp<span class="w"> </span>-d<span class="k">)</span>
 git<span class="w"> </span>init<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span>
-./t3-pod<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--isolated<span class="w"> </span>--no-gh-auth
+t3-pod<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--isolated<span class="w"> </span>--no-gh-auth
 </pre></div>
 </div>
 <p>The build downloads pinned T3, Codex and Claude Code archives and checks
@@ -462,18 +464,18 @@ their SHA-256 hashes. The launcher asks before mounting the project.
 The first window uses T3’s one-time pairing URL. Its fragment can appear
 in the browser process arguments. You can close the window without
 stopping the server. Exit the original shell to stop and remove the
-container. Run these commands from the same checkout in another terminal
-with the same project path.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./t3-pod<span class="w"> </span>verify<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span>
-./t3-pod<span class="w"> </span>window<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span>
-./t3-pod<span class="w"> </span>stop<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span>
+container. Run these commands in another terminal with the same project
+path.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>verify<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span>
+t3-pod<span class="w"> </span>window<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span>
+t3-pod<span class="w"> </span>stop<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span>
 </pre></div>
 </div>
 <p>The project defaults to the current directory. Use <code class="docutils literal notranslate"><span class="pre">shell</span></code> to skip the
-window. Set <code class="docutils literal notranslate"><span class="pre">T3_POD_BROWSER</span></code> to select a Chromium-based browser. For a
-standalone installation from this checkout, use <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">tool</span> <span class="pre">install</span> <span class="pre">.</span></code> and
-run <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">build</span></code> with the installed command before launching. The wheel
-includes the image build files. See <a class="reference external" href="https://github.com/DiamondLightSource/t3-pod/blob/main/docs/tutorials/installation.md">installation and upgrades</a>
+window. Set <code class="docutils literal notranslate"><span class="pre">T3_POD_BROWSER</span></code> to select a Chromium-based browser. After
+pulling a new version, repeat <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">tool</span> <span class="pre">install</span> <span class="pre">--force</span> <span class="pre">.</span></code> and <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">build</span></code>.
+Without installing, <code class="docutils literal notranslate"><span class="pre">./t3-pod</span></code> in the checkout runs the same launcher
+with the system <code class="docutils literal notranslate"><span class="pre">python3</span></code>, which must be 3.11 or newer. See <a class="reference external" href="https://github.com/DiamondLightSource/t3-pod/blob/main/docs/tutorials/installation.md">installation and upgrades</a>
 for version matching and optional prebuilt images.</p>
 </section>
 <section id="extra-files-and-directories">
@@ -483,7 +485,7 @@ writes with <code class="docutils literal notranslate"><span class="pre">start</
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">fixtures</span><span class="o">=</span><span class="k">$(</span>mktemp<span class="w"> </span>-d<span class="k">)</span>
 mkdir<span class="w"> </span><span class="s2">"</span><span class="nv">$fixtures</span><span class="s2">/reference data"</span><span class="w"> </span><span class="s2">"</span><span class="nv">$fixtures</span><span class="s2">/results"</span>
 <span class="nb">echo</span><span class="w"> </span>example<span class="w"> </span>&gt;<span class="w"> </span><span class="s2">"</span><span class="nv">$fixtures</span><span class="s2">/notes.txt"</span>
-./t3-pod<span class="w"> </span>shell<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--isolated<span class="w"> </span>--no-gh-auth<span class="w"> </span><span class="se">\</span>
+t3-pod<span class="w"> </span>shell<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--isolated<span class="w"> </span>--no-gh-auth<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--mount<span class="w"> </span><span class="s2">"</span><span class="nv">$fixtures</span><span class="s2">/reference data"</span><span class="w"> </span>--mount<span class="w"> </span><span class="s2">"</span><span class="nv">$fixtures</span><span class="s2">/notes.txt"</span><span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--mount-rw<span class="w"> </span><span class="s2">"</span><span class="nv">$fixtures</span><span class="s2">/results"</span>
 </pre></div>
@@ -511,8 +513,8 @@ These flags leave provider sharing and network restrictions unchanged.</p>
 Live tools are unavailable on ARM64 because the configured Ubuntu archives
 serve amd64 packages. Other workspace features still support ARM64.
 Run the second command in another <strong>host</strong> terminal for the same project.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./t3-pod<span class="w"> </span>shell<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--isolated<span class="w"> </span>--no-gh-auth<span class="w"> </span>--live-tools
-./t3-pod<span class="w"> </span>install<span class="w"> </span>tree<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>shell<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--isolated<span class="w"> </span>--no-gh-auth<span class="w"> </span>--live-tools
+t3-pod<span class="w"> </span>install<span class="w"> </span>tree<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span>
 </pre></div>
 </div>
 <p>Run <code class="docutils literal notranslate"><span class="pre">tree</span> <span class="pre">--version</span></code> in the existing workspace. The launcher appends
@@ -729,7 +731,7 @@ thread resolution or subscribe to changes.</p>
 <p>The container has loopback only. Applications that support <code class="docutils literal notranslate"><span class="pre">HTTPS_PROXY</span></code>
 can request a tunnel to a public IPv4 destination on port 443. To narrow
 this to specific DNS names at launch, use an allowlist.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./t3-pod<span class="w"> </span>shell<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>shell<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--allow<span class="w"> </span>github.com<span class="w"> </span>pypi.org<span class="w"> </span>files.pythonhosted.org
 </pre></div>
 </div>
@@ -738,11 +740,11 @@ only. Add any domains required by your provider. The example above
 does not allow agent APIs.</p>
 <p>From another host terminal, inspect or change a running workspace without
 restarting T3. Each command prints the resulting policy.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./t3-pod<span class="w"> </span>https<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--list
-./t3-pod<span class="w"> </span>https<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--set<span class="w"> </span>github.com<span class="w"> </span>api.github.com<span class="w"> </span><span class="s1">'*.example.org'</span>
-./t3-pod<span class="w"> </span>https<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--remove<span class="w"> </span><span class="s1">'*.example.org'</span>
-./t3-pod<span class="w"> </span>https<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--deny-all
-./t3-pod<span class="w"> </span>https<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--reset
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>https<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--list
+t3-pod<span class="w"> </span>https<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--set<span class="w"> </span>github.com<span class="w"> </span>api.github.com<span class="w"> </span><span class="s1">'*.example.org'</span>
+t3-pod<span class="w"> </span>https<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--remove<span class="w"> </span><span class="s1">'*.example.org'</span>
+t3-pod<span class="w"> </span>https<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--deny-all
+t3-pod<span class="w"> </span>https<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--reset
 </pre></div>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">--set</span></code> replaces the entire list and can widen access. Use ASCII DNS names.
@@ -774,15 +776,18 @@ traffic to an approved endpoint. DNS queries can disclose data. Shared
 hosting, public relays, route changes and globally addressed internal
 services behind a default route need additional site policy. Browser
 network confinement does not protect a desktop against another process
-running as the same user. RHEL, SELinux and production networks have
-not been validated.</p>
+running as the same user. SELinux does not confine the containers:
+labelling is disabled so they can reach the host broker sockets. Launch
+has been checked on a DLS RHEL 8 workstation with enforcing SELinux, but
+full deployment validation there and on production networks is still
+outstanding.</p>
 <section id="optional-tcp-device-relay-prototype">
 <h3>Optional TCP device relay (prototype)<a class="headerlink" href="#optional-tcp-device-relay-prototype" title="Link to this heading">#</a></h3>
 <p>By default there are no TCP device grants. From a <strong>host</strong> terminal, inspect
 the running project and grant one numeric IPv4 address and TCP port. Replace
 the documentation address below with an approved endpoint.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./t3-pod<span class="w"> </span>tcp<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span>
-./t3-pod<span class="w"> </span>tcp<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--grant<span class="w"> </span><span class="m">192</span>.0.2.1:5000
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>tcp<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span>
+t3-pod<span class="w"> </span>tcp<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--grant<span class="w"> </span><span class="m">192</span>.0.2.1:5000
 </pre></div>
 </div>
 <p>In the workspace, choose an unused loopback port and leave this running
@@ -793,7 +798,7 @@ between the address and port.</p>
 </div>
 <p>Withdraw access on the host to close active streams and remove the socket.
 Stop the local listener with Ctrl-C. Restarting the workspace drops grants.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./t3-pod<span class="w"> </span>tcp<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--revoke<span class="w"> </span><span class="m">192</span>.0.2.1:5000
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>tcp<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--revoke<span class="w"> </span><span class="m">192</span>.0.2.1:5000
 </pre></div>
 </div>
 <p>Any workspace process can exchange arbitrary bytes with the granted service

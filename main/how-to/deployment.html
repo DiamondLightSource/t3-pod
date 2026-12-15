@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Check a prospective deployment &#8212; t3-pod 0.1.dev48+g5a7d6c2f0 documentation</title>
+    <title>Check a prospective deployment &#8212; t3-pod 0.1.dev52+g7613b55ba documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=53d6aaa7"></script>
+    <script src="../_static/documentation_options.js?v=9b2df3fb"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -520,15 +520,18 @@ relay works while unrelated host TCP and UDP ports are unreachable via
 loopback and the host address. Headless Chromium must then execute a
 page through the relay using a fresh profile. Separately verify the
 intended graphical desktop and browser sandbox on the test host.</p></li>
-<li><p>For SELinux acceptance add <code class="docutils literal notranslate"><span class="pre">--require-selinux</span></code> to the probe command.
-This requires Podman SELinux enabled and kernel
-<code class="docutils literal notranslate"><span class="pre">enforce=1</span></code>. Disabled, unknown or permissive results leave this open
-even if the probe succeeds. Record <code class="docutils literal notranslate"><span class="pre">getenforce</span></code>, inspect scratch and
-storage labels with <code class="docutils literal notranslate"><span class="pre">ls</span> <span class="pre">-Zd</span></code> and have site administrators review AVCs
-for the test interval. Verify project writes and Unix socket access
-under the intended policy. Stop on denials and review the policy with
-the site. Avoid disabling labels, relaxing enforcement or recursively
-relabelling shared trees.</p></li>
+<li><p>Containers run with <code class="docutils literal notranslate"><span class="pre">label=disable</span></code>. Enforcing SELinux otherwise
+denies <code class="docutils literal notranslate"><span class="pre">container_t</span></code> connecting to the host broker sockets, and
+relabelling the bridge does not help. The container therefore runs as
+<code class="docutils literal notranslate"><span class="pre">spc_t</span></code>, unconfined by SELinux and without MCS separation from the
+user’s other containers. It relies on the user namespace, dropped
+capabilities, read-only root and no network, as on hosts without
+SELinux. The probe still records the SELinux mode; add
+<code class="docutils literal notranslate"><span class="pre">--require-selinux</span></code> to fail unless Podman SELinux is enabled and the
+kernel reports <code class="docutils literal notranslate"><span class="pre">enforce=1</span></code>. Record <code class="docutils literal notranslate"><span class="pre">getenforce</span></code> and check that project
+writes and broker sockets work under enforcing mode. Avoid relaxing
+enforcement or recursively relabelling shared trees, which would
+affect other software on the host.</p></li>
 </ul>
 <section id="review-site-egress-before-rollout">
 <h2>Review site egress before rollout<a class="headerlink" href="#review-site-egress-before-rollout" title="Link to this heading">#</a></h2>
@@ -553,7 +556,10 @@ the temporary bind, socket loss, namespace and headless Chrome checks.
 Podman reported SELinux disabled. Synthetic tests indicate policy limits
 only.</p>
 <p><strong>Deployment record — DLS/RHEL unverified.</strong> No site run has been recorded.
-For each deployment keep a separate dated record with the revision, image
+An image build and launch, with the pod reaching the host brokers, was
+checked on a DLS RHEL 8 workstation with rootless Podman 4.9.4 and
+enforcing SELinux while adding <code class="docutils literal notranslate"><span class="pre">label=disable</span></code>; the deployment probe and
+AVC review were not run. For each deployment keep a separate dated record with the revision, image
 digest, OS and kernel, Podman and browser versions, filesystem and mount
 policy, SELinux mode and AVC review, individual probe outcomes, desktop
 result, network owner’s control review and unresolved exceptions. Keep
