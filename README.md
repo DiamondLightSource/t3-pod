@@ -320,3 +320,6 @@ local model. It checks a worktree edit and test, branch naming,
 browser pairing and reopening, broker shutdown, cross-project provider
 history, optional read-only file access, and persistence after recreation. It requires live PyPI access and a supported local browser.
 It needs no provider login. No live model inference is tested.
+
+For the browser-free, two-image test and manual release checks, see
+[Check workspace migration](docs/how-to/migration.md).
