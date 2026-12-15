@@ -281,7 +281,6 @@ class Workspace:
         check_project(self.project)
         key = hashlib.sha256(os.fsencode(self.project)).hexdigest()[:20]
         self.name = "t3-pod-" + key
-        self.development_image = f"localhost/{self.name}-developer:{IMAGE_TAG}"
         self.image = IMAGE
         self.volume = self.name + "-threads"
         self.state = STATE / key
@@ -362,14 +361,7 @@ class Workspace:
         mounts: tuple[tuple[Path, bool], ...],
         tools: str | None = None,
     ):
-        try:
-            image = workspace_image(self.image)
-        except ValueError as error:
-            if self.image != self.development_image:
-                raise
-            raise ValueError(
-                "Rebuild the developer image with t3-pod build --devcontainer."
-            ) from error
+        image = workspace_image(self.image)
         sentinel = self.state / "host-only"
         sentinel.touch()
         control = "allow" if destination("pypi.org:443", allowed) else "deny"
