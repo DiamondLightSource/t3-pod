@@ -6,12 +6,14 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import threading
 from pathlib import Path
 from typing import Any
 
+from .github import GitHub
 from .proxy import Broker, destination
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -39,12 +41,75 @@ def check_project(project: Path) -> None:
         raise ValueError("Unsupported project path")
 
 
+def profile_path(name: str | None) -> Path:
+    if name is None:
+        return Path.home() / ".config/terminal-config"
+    if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}", name):
+        raise ValueError("Use a short profile name without path separators")
+    return Path.home() / ".config/t3-pod/profiles" / name
+
+
+def provider_mounts(
+    profile: Path | None, project: Path, env_file: Path | None = None
+) -> list[tuple[Path, str, bool]]:
+    mounts: list[tuple[Path, str, bool]] = []
+    if env_file is not None:
+        if (
+            env_file.resolve() != env_file
+            or not env_file.is_file()
+            or env_file.stat().st_nlink != 1
+            or any(c in str(env_file) for c in ',\n"')
+        ):
+            raise ValueError("Use a regular environment file without symlinks")
+        mounts.append((env_file, "/user-terminal-config/.env", False))
+    if profile is None:
+        return mounts
+    if (
+        profile.resolve() != profile
+        or any(c in str(profile) for c in ',\n"')
+        or project.is_relative_to(profile)
+        or profile.is_relative_to(project)
+    ):
+        raise ValueError("Use a real profile directory separate from the project")
+    profile.mkdir(mode=0o700, parents=True, exist_ok=True)
+    for name in (".codex", ".claude", ".claude.json"):
+        source = profile / name
+        if source.is_symlink():
+            raise ValueError(f"Refusing symlink in provider profile: {name}")
+        if name in (".codex", ".claude"):
+            source.mkdir(mode=0o700, exist_ok=True)
+        else:
+            # Two projects can initialize the same profile concurrently.
+            fd = os.open(profile, os.O_DIRECTORY)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX)
+                if not source.exists():
+                    with source.open("x") as out:
+                        out.write("{}\n")
+                if (
+                    source.is_symlink()
+                    or not source.is_file()
+                    or source.stat().st_nlink != 1
+                ):
+                    raise ValueError(f"Expected a regular provider file: {name}")
+            finally:
+                os.close(fd)
+        mounts.append((source, "/root/" + name, True))
+    return mounts
+
+
 def validate(
-    info: dict[str, Any], project: Path, bridge: Path, volume: str, image: str
+    info: dict[str, Any],
+    project: Path,
+    bridge: Path,
+    volume: str,
+    image: str,
+    providers: list[tuple[Path, str, bool]] | None = None,
 ):
     host = info["HostConfig"]
     if not (
         info["Image"] == image
+        and info["Config"]["User"] == "1000:1000"
         and host["NetworkMode"] == "none"
         and host["ReadonlyRootfs"]
         and host["PidMode"] == "private"
@@ -62,6 +127,7 @@ def validate(
         ("/egress", "bind", str(bridge), False),
         ("/root/.t3", "volume", volume, True),
     }
+    expected.update((dest, "bind", str(src), rw) for src, dest, rw in providers or [])
     actual = {
         (
             m["Destination"],
@@ -71,8 +137,26 @@ def validate(
         )
         for m in info["Mounts"]
     }
-    if len(info["Mounts"]) != 3 or actual != expected:
+    if len(info["Mounts"]) != len(expected) or actual != expected:
         raise ValueError("Unexpected container mounts")
+
+
+@contextlib.contextmanager
+def serving(server: Broker | GitHub):
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        yield
+    finally:
+        server.shutdown()
+
+
+@contextlib.contextmanager
+def grant_directory(folder: Path):
+    folder.mkdir(mode=0o700)
+    try:
+        yield folder
+    finally:
+        shutil.rmtree(folder)
 
 
 class Workspace:
@@ -98,7 +182,12 @@ class Workspace:
         return cid
 
     @contextlib.contextmanager
-    def session(self, allowed: set[str] | None = None):
+    def session(
+        self,
+        allowed: set[str] | None = None,
+        profile: Path | None = None,
+        env_file: Path | None = None,
+    ):
         with (
             (self.state / "lock").open("w") as lock,
             tempfile.TemporaryDirectory(prefix="t3-pod-", dir="/tmp") as tmp,
@@ -109,33 +198,56 @@ class Workspace:
                 raise ValueError(
                     "Session running. Use window, verify or stop."
                 ) from None
-            with Broker(Path(tmp) / "proxy", allowed) as broker:
-                threading.Thread(target=broker.serve_forever, daemon=True).start()
-                try:
-                    with self.container(Path(tmp), allowed) as cid:
-                        yield cid, broker
-                finally:
-                    broker.shutdown()
+            bridge = Path(tmp)
+            with (
+                Broker(bridge / "proxy", allowed) as broker,
+                serving(broker),
+                self.container(bridge, allowed, profile, env_file) as cid,
+                grant_directory(self.state / cid) as folder,
+                GitHub(bridge / "github", folder, allowed) as gh,
+                serving(gh),
+            ):
+                yield cid, broker
 
     @contextlib.contextmanager
-    def container(self, bridge: Path, allowed: set[str] | None):
+    def container(
+        self,
+        bridge: Path,
+        allowed: set[str] | None,
+        profile: Path | None,
+        env_file: Path | None,
+    ):
         image = podman("image", "inspect", "-f", "{{.Id}}", IMAGE)
         sentinel = self.state / "host-only"
         sentinel.touch()
         control = "allow" if destination("pypi.org:443", allowed) else "deny"
+        providers = provider_mounts(profile, self.project, env_file)
+        extra: list[str] = []
+        for source, dest, rw in providers:
+            mode = "rw" if rw else "ro"
+            extra.extend(
+                [
+                    "--mount",
+                    f"type=bind,src={source},dst={dest},{mode},bind-nonrecursive",
+                ]
+            )
         cid = podman(
             "create",
             "--pull=never",
             "--name",
             self.name,
             "--network=none",
+            "--userns=keep-id:uid=1000,gid=1000",
+            "--user=1000:1000",
+            "-e",
+            "HOME=/root",
             "--ipc=private",
             "--cap-drop=all",
             "--security-opt=no-new-privileges",
             "--read-only",
             "--http-proxy=false",
             "--tmpfs",
-            "/root:rw,mode=700",
+            "/root:rw,mode=700,U,notmpcopyup",
             "--log-driver=k8s-file",
             "--mount",
             f"type=bind,src={self.project},dst=/workspace,bind-nonrecursive",
@@ -151,6 +263,11 @@ class Workspace:
             f"T3_POD_SENTINEL={sentinel}",
             "-e",
             f"T3_POD_PYPI={control}",
+            "-e",
+            f"T3_POD_SHARED={int(profile is not None)}",
+            "-e",
+            f"T3_POD_ENV={int(env_file is not None)}",
+            *extra,
             image,
         )
         try:
@@ -160,6 +277,7 @@ class Workspace:
                 bridge,
                 self.volume,
                 image,
+                providers,
             )
             podman("start", cid)
             self.record.write_text(cid)

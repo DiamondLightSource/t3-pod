@@ -1,0 +1,74 @@
+#!/usr/bin/python3 -I
+"""Small broker client. No PATs or host commands in the workspace."""
+
+import argparse
+import http.client
+import json
+import os
+import re
+import sys
+
+args = sys.argv[1:]
+alias = "readonly"
+if os.path.basename(sys.argv[0]) == "gh-auth":
+    if args == ["--list"]:
+        try:
+            conn = http.client.HTTPConnection("127.0.0.1", 8182, timeout=5)
+            conn.request("GET", "/profiles")
+            print("\n".join(json.load(conn.getresponse())) or "No active profiles.")
+        except (OSError, http.client.HTTPException, ValueError):
+            sys.exit("GitHub broker unavailable")
+        sys.exit(0)
+    if len(args) < 2:
+        sys.exit(
+            "Usage: gh-auth --list | gh-auth NAME git ... | gh-auth NAME gh api repos/OWNER/REPO..."
+        )
+    alias = args.pop(0)
+    if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}", alias):
+        sys.exit("Invalid profile")
+    command = args.pop(0)
+    if command == "git":
+        prefix = f"url.http://127.0.0.1:8182/{alias}/.insteadOf="
+        options = ["-c", "http.postBuffer=33554432"]
+        for url in ("https://github.com/", "git@github.com:", "ssh://git@github.com/"):
+            options.extend(["-c", prefix + url])
+        os.execv("/usr/bin/git", ["git", *options, *args])
+    if command != "gh":
+        sys.exit("Expected git or gh")
+
+parser = argparse.ArgumentParser(
+    prog="gh", description="t3-pod restricted GitHub API client"
+)
+parser.add_argument("command", choices=["api"])
+parser.add_argument("endpoint")
+parser.add_argument("-X", "--method", choices=["GET", "POST"])
+parser.add_argument(
+    "-f", "--raw-field", action="append", default=[], metavar="KEY=VALUE"
+)
+opts = parser.parse_args(args)
+fields = {}
+for pair in opts.raw_field:
+    key, sep, value = pair.partition("=")
+    if not sep:
+        parser.error("Expected KEY=VALUE")
+    fields[key] = value
+method = opts.method or ("POST" if fields else "GET")
+if method == "GET" and fields:
+    parser.error("Use the endpoint query string for GET")
+try:
+    conn = http.client.HTTPConnection("127.0.0.1", 8182, timeout=60)
+    conn.request(
+        method,
+        "/" + alias + "/" + opts.endpoint.lstrip("/"),
+        json.dumps(fields).encode() if method == "POST" else None,
+    )
+    response = conn.getresponse()
+    if not 200 <= response.status < 300:
+        hint = {
+            403: "Check the active grant, allowed destination and GitHub permissions.",
+            503: "Retry or check the host keyring and saved GitHub profile.",
+        }.get(response.status, "")
+        sys.exit(f"GitHub broker returned HTTP {response.status} {hint}".rstrip())
+    print(json.dumps(json.load(response), indent=2))
+except (OSError, http.client.HTTPException, ValueError):
+    sys.exit("GitHub broker unavailable or invalid response")

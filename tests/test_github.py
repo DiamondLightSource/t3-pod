@@ -1,0 +1,284 @@
+"""Exercise the real Unix listener without credentials or GitHub writes."""
+
+import argparse
+import io
+import json
+import runpy
+import socket
+import sys
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from t3_pod import github
+from t3_pod.runtime import grant_directory, serving
+
+
+def request(path: Path, target: str, method: str = "GET", framing: str = "") -> bytes:
+    body = b'{"title":"test"}' if method == "POST" else b""
+    framing = framing or f"Content-Length: {len(body)}"
+    with socket.socket(socket.AF_UNIX) as client:
+        client.settimeout(3)
+        client.connect(str(path))
+        client.sendall(
+            (
+                f"{method} /{target} HTTP/1.1\r\nHost: attacker.invalid\r\n"
+                "Authorization: untrusted\r\n"
+                f"{framing}\r\n\r\n"
+            ).encode()
+            + body
+        )
+        with client.makefile("rb") as stream:
+            return stream.read()
+
+
+def test_grants(tmp_path: Path):
+    parser = argparse.ArgumentParser()
+    github.grant_options(parser)
+
+    def manage(*args: str):
+        github.manage(tmp_path, "session", parser.parse_args(args))
+
+    folder = tmp_path / "session"
+    path = tmp_path / "github"
+    with (
+        grant_directory(folder),
+        github.GitHub(path, folder, {"api.github.com"}) as server,
+        serving(server),
+        patch.object(github, "credential", return_value="fixture-secret") as token,
+        patch.object(github, "resolve", return_value=("1.1.1.1", 443)),
+        patch("socket.create_connection"),
+        patch("ssl.create_default_context") as tls,
+        patch("http.client.HTTPSConnection") as conn,
+    ):
+        target = "readonly/repos/org/repo/issues"
+        assert b"403" in request(path, target)
+        manage("readonly", "edit", "other-org")
+        assert json.loads(request(path, "profiles").split(b"\r\n\r\n")[1]) == [
+            "edit",
+            "other-org",
+            "readonly",
+        ]
+        assert all("fixture-secret" not in p.read_text() for p in folder.iterdir())
+        token.reset_mock()
+        for name, method in [
+            (target, "POST"),
+            ("inactive/repos/org/other/issues", "POST"),
+            ("edit/repos/org/repo/../other", "GET"),
+            ("edit/repos/org/repo%2fissues", "GET"),
+            ("edit/repos/org/repo/actions/secrets", "GET"),
+            ("../repos/org/repo", "GET"),
+            ("edit/org/repo.git/git-receive-pack", "POST"),
+        ]:
+            assert b"403" in request(path, name, method)
+        for framing, status in [
+            ("Transfer-Encoding: chunked", b"411"),
+            (f"Content-Length: {github.LIMIT + 1}", b"413"),
+        ]:
+            error = request(path, "edit/org/repo.git/git-receive-pack", "POST", framing)
+            assert status in error and b"32 MiB" in error
+        token.assert_not_called()
+        token.side_effect = ValueError("sensitive details")
+        error = request(path, target)
+        assert b"503" in error and b"keyring" in error and b"sensitive" not in error
+        token.side_effect = None
+        token.reset_mock()
+        response = MagicMock()
+        response.status = 201
+        response.read.side_effect = [b"{}", b""]
+        response.getheader.return_value = "application/json"
+        conn.return_value.getresponse.return_value.__enter__.return_value = response
+        reply = request(path, "edit/repos/org/second/pulls", "POST")
+        token.assert_called_once_with("edit")
+        assert (
+            tls.return_value.wrap_socket.call_args.kwargs["server_hostname"]
+            == "api.github.com"
+        )
+        method, endpoint, body, headers = conn.return_value.request.call_args.args
+        assert (method, endpoint, body) == (
+            "POST",
+            "/repos/org/second/pulls",
+            b'{"title":"test"}',
+        )
+        assert headers["Authorization"] == "Bearer fixture-secret"
+        assert "Host" not in headers
+        assert b"201" in reply and b"fixture-secret" not in reply
+        response.status = 302
+        assert b"502" in request(path, target)
+        assert conn.return_value.request.call_count == 2
+        response.status = 401
+        with patch.object(server, "allowed", {"github.com", "api.github.com"}):
+            for url in (target, "edit/org/repo.git/info/refs?service=git-receive-pack"):
+                error = request(path, url)
+                assert b"403" in error and b"profile on the host" in error
+                assert b"401" not in error and b"fixture-secret" not in error
+        response.status = 404
+        assert b"404" in request(path, "edit/repos/another-org/third/issues")
+        assert (
+            conn.return_value.request.call_args.args[1]
+            == "/repos/another-org/third/issues"
+        )
+        token.assert_called_with("edit")
+        manage("--remove", "edit")
+        assert b"403" in request(path, "edit/repos/org/repo")
+        manage("--clear")
+        assert b"403" in request(path, target)
+    assert not folder.exists()
+
+
+@pytest.mark.parametrize("service", ["git-upload-pack", "git-receive-pack"])
+def test_git(service: str):
+    for method, suffix in [("GET", "info/refs?service=" + service), ("POST", service)]:
+        path = "org/repo.git/" + suffix
+        assert github.route(method, path, True) == (
+            "github.com",
+            "/" + path,
+            service,
+        )
+        if service == "git-receive-pack":
+            with pytest.raises(ValueError):
+                github.route(method, path, False)
+        else:
+            assert github.route(method, path, False)[2] == service
+
+
+def test_launch_grant(tmp_path: Path):
+    with (
+        grant_directory(tmp_path / "session") as folder,
+        patch.object(github, "credential") as token,
+    ):
+        token.side_effect = ValueError
+        github.grant_readonly(tmp_path, "session")
+        assert not github.active_profiles(folder)
+        token.side_effect = None
+        github.grant_readonly(tmp_path, "session")
+        assert github.active_profiles(folder) == ["readonly"]
+        token.assert_called_with("readonly")
+
+
+def test_keyring_verbs(capsys: pytest.CaptureFixture[str]):
+    from t3_pod.cli import main
+
+    with (
+        patch("t3_pod.cli.podman") as engine,
+        patch.object(github, "keyring", return_value="readonly") as store,
+        patch("sys.stdin.isatty", return_value=True),
+        patch("getpass.getpass", return_value="github_pat_fixture"),
+        patch("http.client.HTTPSConnection") as conn,
+    ):
+        conn.return_value.getresponse.return_value.status = 401
+        assert main(["gh-auth", "--add", "edit"]) == 1
+        store.assert_not_called()
+        conn.return_value.getresponse.return_value.status = 200
+        assert main(["gh-auth", "--add", "edit", "--add", "edit"]) == 0
+        assert store.call_count == 2
+        store.assert_called_with("put", "edit", "github_pat_fixture")
+        assert main(["gh-auth", "--status"]) == 0
+        store.assert_called_with("status")
+        assert main(["gh-auth", "--delete", "edit"]) == 0
+        store.assert_called_with("delete", "edit")
+        engine.assert_not_called()
+        out, err = capsys.readouterr()
+        assert "github_pat_fixture" not in out + err
+
+
+def test_batch_validation(tmp_path: Path):
+    with patch.object(github, "credential", side_effect=["fixture", ValueError]):
+        with pytest.raises(ValueError):
+            github.grant(tmp_path, ["first", "missing"])
+    assert not github.active_profiles(tmp_path)
+
+
+def test_order_and_help(capsys: pytest.CaptureFixture[str]):
+    from t3_pod.cli import main
+
+    with pytest.raises(SystemExit):
+        main(["--project", ".", "gh-auth", "--list"])
+    assert "put gh-auth before --project" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        main(["gh-auth", "--help"])
+    assert "withdraw all grants" in capsys.readouterr().out
+
+
+def test_keyring_transport():
+    with patch("subprocess.run") as run:
+        run.return_value.returncode = 0
+        github.keyring("put", "edit", "fixture")
+        args = run.call_args.args[0]
+        assert args[:2] == ["/usr/bin/python3", "-I"]
+        assert "fixture" not in args and run.call_args.kwargs["input"] == "fixture"
+        run.return_value.returncode = 1
+        run.return_value.stderr = "locked"
+        with pytest.raises(ValueError, match="locked"):
+            github.credential("edit")
+
+
+def test_client(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    client = Path(github.__file__).parent / "image/gh-auth"
+    gh = tmp_path / "gh"
+    gh.symlink_to(client)
+    endpoint = "repos/org/repo/issues"
+    with (
+        patch("http.client.HTTPConnection") as http,
+        patch.object(sys, "argv", ["gh", "api", endpoint]),
+    ):
+        conn = http.return_value
+        conn.getresponse.return_value.status = 200
+        conn.getresponse.return_value.read.return_value = b"{}"
+        runpy.run_path(str(gh))
+        conn.request.assert_called_with("GET", "/readonly/" + endpoint, None)
+        sys.argv = ["gh-auth", "edit", "gh", "api", endpoint, "-f", "title=test"]
+        conn.getresponse.return_value.status = 503
+        with pytest.raises(SystemExit, match="keyring"):
+            runpy.run_path(str(client))
+        conn.request.assert_called_with(
+            "POST", "/edit/" + endpoint, b'{"title": "test"}'
+        )
+        sys.argv = ["gh-auth", "--list"]
+        conn.getresponse.return_value = io.BytesIO(b'["edit"]')
+        with pytest.raises(SystemExit) as exit_info:
+            runpy.run_path(str(client))
+        assert exit_info.value.code == 0
+        assert "edit" in capsys.readouterr().out
+        sys.argv = ["gh-auth", "edit", "git", "push"]
+        with (
+            patch("os.execv", side_effect=SystemExit) as execute,
+            pytest.raises(SystemExit),
+        ):
+            runpy.run_path(str(client))
+        args = execute.call_args.args[1]
+        assert "http.postBuffer=33554432" in args
+        assert "url.http://127.0.0.1:8182/edit/.insteadOf=https://github.com/" in args
+
+
+def test_secret_service(capsys: pytest.CaptureFixture[str]):
+    from t3_pod import _keyring
+
+    secret = MagicMock()
+    secret.password_lookup_sync.return_value = "fixture"
+    item = MagicMock()
+    item.get_attributes.return_value = {"profile": "edit"}
+    secret.password_search_sync.return_value = [item, item]
+    with (
+        patch.object(_keyring, "import_module", return_value=secret),
+        patch.object(sys, "argv", ["bridge", "status", ""]),
+        patch.object(sys, "stdin", io.StringIO("fixture")),
+    ):
+        _keyring.main()
+        assert capsys.readouterr().out == "edit\n"
+        sys.argv = ["bridge", "put", "edit"]
+        _keyring.main()
+        store = secret.password_store_sync.call_args.args
+        assert store[1] == {"host": "github.com", "profile": "edit"}
+        assert store[4] == "fixture"
+        sys.argv = ["bridge", "get", "edit"]
+        _keyring.main()
+        assert capsys.readouterr().out == "fixture"
+        with patch("sys.stdout.isatty", return_value=True), pytest.raises(SystemExit):
+            _keyring.main()
+        secret.password_lookup_sync.assert_called_once()
+        sys.argv = ["bridge", "delete", "edit"]
+        secret.password_clear_sync.return_value = False
+        with pytest.raises(SystemExit, match="unlocked"):
+            _keyring.main()

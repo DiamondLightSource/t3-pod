@@ -4,10 +4,12 @@ Run T3 Code, Codex and Claude Code in a dedicated rootless Podman
 workspace. A confined Chromium window on your desktop connects to the
 container without a published host port.
 
-**Experimental.** Start with a disposable, trusted project. The agent has
-full access to the mounted folder, including Git metadata, terminals, T3
-state and anything you sign into inside the container. Do not use this to
-isolate untrusted code on a sensitive workstation.
+**Experimental.** Start with a disposable, trusted project. Treat the
+mounted folder, Git metadata, terminals, T3 state and shared provider
+files as accessible to the agent. By default this includes credentials,
+history, settings and any `.env` in `~/.config/terminal-config`. Use
+`--isolated --no-gh-auth` for a first test without those integrations.
+Do not use this to isolate untrusted code on a sensitive workstation.
 
 ## Try it
 
@@ -21,7 +23,7 @@ cd t3-pod
 ./t3-pod build
 project=$(mktemp -d)
 git init "$project"
-./t3-pod --project "$project"
+./t3-pod --project "$project" --isolated --no-gh-auth
 ```
 
 The build downloads pinned T3, Codex and Claude Code archives and checks
@@ -43,6 +45,19 @@ window. Set `T3_POD_BROWSER` to select a Chromium-based browser. For a
 standalone installation from this checkout, use `uv tool install .` and
 run `t3-pod`. The wheel includes the image build files.
 
+## Agent permissions
+
+New threads default to **Auto**. Existing threads may retain their original
+mode. T3, Claude and Codex run as UID and GID 1000 mapped to your host
+account. The home path remains `/root` for existing thread and worktree
+paths. The name of the directory does not grant root privileges.
+
+Codex Auto applies its own workspace sandbox to shell commands. It can
+block sockets before they reach the proxy. In that context the verifier
+checks the inner sandbox and reports which outer tests were omitted.
+Use `t3-pod verify` on the host to run the full container checks.
+The read-only runtime does not support interactive system package installs.
+
 ## Access and persistence
 
 - The agent can write the project at `/workspace`. Review scripts, Git
@@ -50,13 +65,126 @@ run `t3-pod`. The wheel includes the image build files.
 - The project path selects the T3 volume and private browser profile.
   Moving a project changes its identity. Reusing a path reuses its state.
   T3 worktrees live in the volume. Avoid pruning them from the host.
-- The launcher imports no host account directories or SSH agent. Sign
-  in separately inside the workspace if needed. The home directory
-  outside `/root/.t3` is temporary. Do not assume session data or secrets
-  copied to project files, logs or threads disappear on exit.
-- The root filesystem is read-only. Tools can write to temporary storage
-  and the project. The current version supports a dedicated image only.
-  It does not execute project devcontainer hooks.
+- The root filesystem is read-only. The launcher uses a dedicated image
+  and does not run project devcontainer hooks. It imports no SSH agent.
+
+### Provider profiles
+
+For trusted projects, launch normally with `t3-pod`. The default profile
+is `~/.config/terminal-config`. The launcher creates missing provider
+directories and a minimal Claude settings file. It mounts only these
+entries from the profile.
+
+| Host entry | In the workspace | Access |
+| --- | --- | --- |
+| `.codex/` | `/root/.codex` | Read/write |
+| `.claude/` | `/root/.claude` | Read/write |
+| `.claude.json` | `/root/.claude.json` | Read/write |
+| `.env` if present | `/user-terminal-config/.env` | Read-only |
+
+Existing provider logins, transcripts, hooks and skills are shared across
+projects using this profile. The home directories on two different
+machines are independent unless your site shares them. T3 threads and
+worktrees remain in a separate volume per project.
+
+The optional file is also available at `~/.env` and
+`~/.config/terminal-config/.env` in the pod. Its contents are neither
+sourced nor exported by the launcher. The host's top-level `~/.env` is
+never selected automatically. A missing profile `.env` is left absent.
+Restart after replacing a mounted file on the host.
+
+```bash
+t3-pod                         # shared provider profile
+t3-pod --no-env-file           # share providers without the profile .env
+t3-pod --env-file ~/.env       # explicitly select another read-only file
+t3-pod --config-profile work   # ~/.config/t3-pod/profiles/work
+t3-pod --isolated --no-gh-auth # temporary provider homes, no automatic PAT
+```
+
+**Trust every project that uses the same profile.** Agents can read
+and copy all mounted secrets, including read-only files. They can edit
+shared settings, hooks, scripts, skills and Git metadata that can run
+code on the host or in another project. Use separate profiles for
+unrelated projects. Profile paths and mounted entries must not be symlinks.
+
+The shared `.claude.json` includes login and MCP settings. Linux prevents
+atomic replacement of an individually mounted file. The bundled Claude
+version falls back to writing in place. Concurrent saves can lose updates
+or corrupt the file. Avoid simultaneous settings changes and restart all
+sharing sessions after a host-side file replacement.
+
+`--isolated` affects provider files only. It does not erase the project,
+T3 volume or browser profile. Data already copied into those locations
+may still be visible. Use a fresh project path for a clean test.
+
+## GitHub access
+
+The launcher includes host keyring management and shares existing
+`gh-auth` profiles. On Ubuntu it uses the system Python, `python3-gi`,
+`gir1.2-secret-1` and an unlocked desktop keyring. Run these commands
+on the host, even without a running workspace.
+
+```bash
+t3-pod gh-auth --add readonly
+t3-pod gh-auth --status
+```
+
+Choose a short-lived fine-grained PAT with public repository read access
+only. Adding a name again rotates its PAT after validation. Use
+`t3-pod gh-auth --delete NAME` to delete a local entry. Revoke the PAT
+separately on GitHub.
+
+At startup the launcher automatically grants the profile named
+`readonly` if available. This works without a Git origin. Skip it
+with `--no-gh-auth`. The broker blocks writes via this profile.
+GitHub decides which repositories the token can read, including private
+ones if you enabled them. No other profile is granted automatically.
+
+Name profiles to help agents choose among them. From another **host**
+terminal grant one or more existing profiles to the current workspace.
+Use `--project PATH` if running outside the project's directory.
+
+```bash
+t3-pod gh-auth edit other-org
+t3-pod gh-auth --list
+```
+
+Use the following inside the **container**. The image provides a small
+`gh api` client supporting GET, POST and string fields via `-f`. Other
+GitHub CLI subcommands and GraphQL are unavailable.
+
+```bash
+gh-auth --list
+gh api repos/OWNER/REPO/issues
+gh-auth readonly git fetch origin
+gh-auth edit git push origin HEAD
+gh-auth edit gh api repos/OWNER/REPO/pulls \
+  -f head=my-branch -f base=main -f title=Example
+```
+
+GitHub enforces repository access and permissions on each PAT. Names
+other than `readonly` are hints and do not restrict token permissions.
+The broker supports Git fetch,
+repository metadata, issues, pull requests and their comments. Writes
+also allow Git pushes (including force pushes and ref deletions where
+GitHub permits them), creating issues and pull requests, and posting
+issue or PR conversation comments. Pushes may trigger workflows.
+Requests are limited to 32 MiB. Split larger pushes into smaller pushes.
+Chunked uploads and Git LFS are unsupported.
+
+**Every process in the workspace can use every active grant.** Selecting
+a name is a convenience, not an approval prompt. Remove one profile grant with
+`t3-pod gh-auth --remove edit` or all with `t3-pod gh-auth --clear` on
+the host. Removal affects new requests. In-flight operations may complete
+and downloaded data may persist. Grants expire with the workspace.
+
+A separate Unix socket in the existing read-only bridge carries these
+requests. The host constructs the upstream request and adds credentials
+after checking the operation and destination. It refuses
+redirects. With `--allow`, include `github.com` for Git and `api.github.com`
+for REST. This policy covers brokered access only. Ordinary HTTPS tunnels
+remain subject to their own destination rules. Codex's inner sandbox may
+block loopback connections, so try the T3 terminal if a request is blocked.
 
 ## Network policy
 
@@ -65,7 +193,8 @@ can request a tunnel to a public IPv4 destination on port 443. To narrow
 this to specific DNS names at launch, use an allowlist.
 
 ```bash
-./t3-pod shell --project "$project" --allow github.com pypi.org files.pythonhosted.org
+./t3-pod shell --project "$project" \
+  --allow github.com pypi.org files.pythonhosted.org
 ```
 
 Quote wildcard entries such as `'*.example.org'`. They cover subdomains
@@ -106,11 +235,17 @@ uv run pytest
 uv run pyright src tests
 uv run pre-commit run --all-files
 ./t3-pod build
+uv run python -m tests.providers
 uv run python -m tests.smoke
 ```
 
+The offline provider test runs two workspaces against a disposable
+profile. It checks Claude skill discovery, concurrent writes, file
+replacement, recreation and isolation with a loopback model fixture.
+
 The opt-in smoke test runs a real T3 server and Codex with a scripted
 local model. It checks a worktree edit and test, branch naming,
-browser pairing and reopening, broker shutdown, and persistence after
-recreation. It requires live PyPI access and a supported local browser.
+browser pairing and reopening, broker shutdown, cross-project provider
+history, optional read-only file access, and persistence after recreation.
+It requires live PyPI access and a supported local browser.
 It needs no provider login. No live model inference is tested.

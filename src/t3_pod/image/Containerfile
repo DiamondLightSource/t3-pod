@@ -14,8 +14,15 @@ RUN set -eu; curl -fsSL --retry 3 https://downloads.claude.ai/claude-code-releas
     chmod 755 /usr/local/bin/claude; claude --version
 ENV PATH=/opt/t3/t3-0.1.16-linux-x64:/opt/codex/bin:/usr/local/bin:/usr/bin:/bin
 RUN t3 --version && codex --version
+COPY --chmod=0755 gh-auth /usr/local/bin/gh-auth
+RUN ln -s gh-auth /usr/local/bin/gh
 COPY policy.json /etc/t3code/policy.json
 COPY --chmod=0755 verify-sandbox start /usr/local/bin/
 COPY SKILL.md /etc/codex/skills/verify-sandbox/SKILL.md
+COPY gh-auth.md /etc/codex/skills/gh-auth/SKILL.md
+RUN mkdir -p /user-terminal-config /etc/claude-code/.claude && ln -s /etc/codex/skills /etc/claude-code/.claude/skills && ln -s /root/.claude /root/.codex /root/.claude.json /user-terminal-config/
+RUN /usr/sbin/usermod -G "" -d /root ubuntu
+ENV HOME=/root
+USER 1000:1000
 WORKDIR /workspace
 ENTRYPOINT ["/usr/bin/tini","-g","--","/usr/local/bin/start"]

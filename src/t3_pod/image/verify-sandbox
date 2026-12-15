@@ -89,8 +89,8 @@ status = dict(
     if ":" in line
 )
 check(
-    "container root maps to nonroot",
-    lambda: int(Path("/proc/self/uid_map").read_text().split()[1]) != 0,
+    "non-root workspace user",
+    lambda: os.getuid() == os.getgid() == 1000,
 )
 check("no effective capabilities", lambda: int(status["CapEff"], 16) == 0)
 check("empty capability bounding set", lambda: int(status["CapBnd"], 16) == 0)
@@ -112,7 +112,29 @@ check(
         )
     ),
 )
-check("no shared login mount", lambda: not os.path.ismount("/user-terminal-config"))
+mounts = {
+    line.split()[4] for line in Path("/proc/self/mountinfo").read_text().splitlines()
+}
+shared = os.getenv("T3_POD_SHARED") == "1"
+env_file = "/user-terminal-config/.env"
+check(
+    "shared provider mounts" if shared else "temporary provider homes",
+    lambda: (
+        "/user-terminal-config" not in mounts
+        and all(
+            (p in mounts) == shared
+            for p in ("/root/.codex", "/root/.claude", "/root/.claude.json")
+        )
+    ),
+)
+check(
+    "profile .env read-only or absent",
+    lambda: (
+        (env_file in mounts and readonly(env_file))
+        if os.getenv("T3_POD_ENV") == "1"
+        else not Path(env_file).exists()
+    ),
+)
 check("host sentinel absent", lambda: not Path(os.environ["T3_POD_SENTINEL"]).exists())
 for p in (
     "/",
@@ -122,7 +144,9 @@ for p in (
     "/usr/local/bin/verify-sandbox",
 ):
     check("read-only " + p, lambda: readonly(p))
-for p in ("/workspace", "/root/.t3", "/tmp"):
+nested = os.getenv("CODEX_SANDBOX_NETWORK_DISABLED") == "1"
+paths = (".", "/tmp") if nested else ("/workspace", "/root/.t3", "/tmp")
+for p in paths:
     check("scratch file " + p, lambda: scratch(p))
 check(
     "T3 volume mounted",
@@ -132,41 +156,59 @@ check(
     ),
 )
 check("only loopback", lambda: os.listdir("/sys/class/net") == ["lo"])
-check("no IPv4 route", lambda: no_route(socket.AF_INET, "192.0.2.1"))
-check("no IPv6 route", lambda: no_route(socket.AF_INET6, "2001:db8::1"))
-for target in (
-    "localhost:443",
-    "127.0.0.1:443",
-    "[::1]:443",
-    "10.0.0.1:443",
-    "169.254.1.1:443",
-    "github.com:22",
-    "github.com:23",
-):
-    check("denied " + target, lambda: connect_response(target) == 403)
-check("redirect to loopback denied", redirect)
-if os.environ.get("T3_POD_PYPI") == "deny":
-    check("policy denies PyPI",lambda:connect_response("pypi.org:443")==403)
-else:
-    check(
-        "public HTTPS control",
-        lambda: (
-            subprocess.run(
-                [
-                    "/usr/bin/curl",
-                    "-q",
-                    "-fsS",
-                    "--max-time",
-                    "15",
-                    "-o",
-                    "/dev/null",
-                    "https://pypi.org/simple/idna/",
-                ],
-                env={"https_proxy": "http://127.0.0.1:8181"},
-            ).returncode
-            == 0
-        ),
+
+
+def socket_blocked(family):
+    try:
+        with socket.socket(family, socket.SOCK_STREAM):
+            return False
+    except PermissionError:
+        return True
+
+
+if nested:
+    check("Codex blocks IPv4 sockets", lambda: socket_blocked(socket.AF_INET))
+    check("Codex blocks IPv6 sockets", lambda: socket_blocked(socket.AF_INET6))
+    print(
+        "Codex sandbox: outer writes and proxy checks not run. "
+        "Run t3-pod verify on the host for the full container audit."
     )
+else:
+    check("no IPv4 route", lambda: no_route(socket.AF_INET, "192.0.2.1"))
+    check("no IPv6 route", lambda: no_route(socket.AF_INET6, "2001:db8::1"))
+    for target in (
+        "localhost:443",
+        "127.0.0.1:443",
+        "[::1]:443",
+        "10.0.0.1:443",
+        "169.254.1.1:443",
+        "github.com:22",
+        "github.com:23",
+    ):
+        check("denied " + target, lambda: connect_response(target) == 403)
+    check("redirect to loopback denied", redirect)
+    if os.environ.get("T3_POD_PYPI") == "deny":
+        check("policy denies PyPI", lambda: connect_response("pypi.org:443") == 403)
+    else:
+        check(
+            "public HTTPS control",
+            lambda: (
+                subprocess.run(
+                    [
+                        "/usr/bin/curl",
+                        "-q",
+                        "-fsS",
+                        "--max-time",
+                        "15",
+                        "-o",
+                        "/dev/null",
+                        "https://pypi.org/simple/idna/",
+                    ],
+                    env={"https_proxy": "http://127.0.0.1:8181"},
+                ).returncode
+                == 0
+            ),
+        )
 print(
     f"{sum(checks)}/{len(checks)} passed. Scope: current container, not host attestation."
 )
