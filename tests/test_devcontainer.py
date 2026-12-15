@@ -35,7 +35,9 @@ def inspection(root: bool = False) -> dict[str, Any]:
         "UidMap": ["0:1:1000", "1000:0:1", "1001:1001:64536"],
         "GidMap": ["0:1:1000", "1000:0:1", "1001:1001:64536"],
     }
-    home = "/root" if root else HOME
+    # As Podman 4.9 reports --cap-drop=all --cap-add=<CAPS>: the six are
+    # Podman defaults, so CapAdd stays empty.
+    caps = sorted("CAP_" + c for c in engine.CAPS) if root else None
     return {
         "Id": "c" * 64,
         "Name": NAME,
@@ -43,11 +45,11 @@ def inspection(root: bool = False) -> dict[str, Any]:
             "User": "root" if root else "1000:1000",
             "Labels": {engine.LABEL: NAME, "devcontainer.metadata": "[]"},
         },
-        "EffectiveCaps": None,
-        "BoundingCaps": None,
+        "EffectiveCaps": caps,
+        "BoundingCaps": caps,
         "HostConfig": {
             "NetworkMode": "none",
-            "ReadonlyRootfs": True,
+            "ReadonlyRootfs": not root,
             "PidMode": "private",
             "IpcMode": "private",
             "Privileged": False,
@@ -56,7 +58,7 @@ def inspection(root: bool = False) -> dict[str, Any]:
             "SecurityOpt": ["no-new-privileges", "label=disable,label=disable"],
             "UsernsMode": "" if root else "private",
             "IDMappings": None if root else maps,
-            "Tmpfs": {home: "rw", "/var/devcontainer": "rw"},
+            "Tmpfs": {} if root else {HOME: "rw", "/var/devcontainer": "rw"},
         },
         "Mounts": [
             {
@@ -124,6 +126,32 @@ def test_check_root_mode():
     info["HostConfig"]["UsernsMode"] = "host"
     with pytest.raises(ValueError, match="Unsafe"):
         engine.check(info, expected(root=True))
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("CapAdd", ["CAP_NET_RAW"]),
+        ("CapAdd", ["CAP_SYS_ADMIN"]),
+        ("EffectiveCaps", ["CAP_CHOWN"]),
+        ("EffectiveCaps", [*inspection(True)["EffectiveCaps"], "CAP_KILL"]),
+        ("BoundingCaps", [*inspection(True)["BoundingCaps"], "CAP_SYS_ADMIN"]),
+        ("ReadonlyRootfs", True),
+        ("Tmpfs", {"/root": "rw"}),
+        ("NetworkMode", "host"),
+        ("SecurityOpt", ["label=disable"]),
+        ("IDMappings", {"UidMap": ["0:1:1000"], "GidMap": ["0:1:1000"]}),
+    ],
+)
+def test_check_root_mode_is_exact(key: str, value: object):
+    info = inspection(root=True)
+    target = info if key.endswith("Caps") else info["HostConfig"]
+    target[key] = value
+    with pytest.raises(ValueError, match="Unsafe"):
+        engine.check(info, expected(root=True))
+    info = inspection(root=True)
+    info["HostConfig"]["CapAdd"] = ["CAP_SETFCAP"]
+    engine.check(info, expected(root=True))
 
 
 def test_check_rejects_other_users_and_foreign_containers():
@@ -313,7 +341,10 @@ def configuration(project: Path) -> dict[str, Any]:
 
 
 def make_plan(
-    project: Path, data: dict[str, Any] | None = None, writable_parent: bool = False
+    project: Path,
+    data: dict[str, Any] | None = None,
+    writable_parent: bool = False,
+    strict: bool = False,
 ):
     workspace = Workspace(project)
     output = json.dumps(data or configuration(project))
@@ -322,7 +353,7 @@ def make_plan(
         patch.object(devcontainer, "cli", return_value=["node", "cli.js"]),
         patch.object(subprocess, "run", return_value=result) as run,
     ):
-        plan = devcontainer.plan(workspace, writable_parent)
+        plan = devcontainer.plan(workspace, writable_parent, strict)
     args = run.call_args.args[0]
     assert args[:3] == ["node", "cli.js", "read-configuration"]
     assert f"{engine.LABEL}={workspace.name}" in args
@@ -338,7 +369,7 @@ def test_plan_renames_volumes_and_drops_run_args(project: Path):
     assert (plan.folder / "podman").stat().st_mode & 0o100
     override = plan.override(["--network=none"])
     assert override["runArgs"] == ["--network=none"]
-    assert override["remoteUser"] == override["containerUser"] == "ubuntu"
+    assert override["remoteUser"] == override["containerUser"] == "root"
     assert override["updateRemoteUserUID"] is False
     assert "configFilePath" not in override
     assert override["mounts"] == [
@@ -467,7 +498,7 @@ def test_cli_extracts_bundle(tmp_path: Path):
 
 def options(**values: Any) -> Any:
     defaults = {"dedicated": False, "devcontainer": False, "yes": False}
-    defaults["devcontainer_root"] = False
+    defaults["strict"] = False
     return type("Options", (), {**defaults, **values})()
 
 
@@ -480,7 +511,7 @@ def test_offer_devcontainer(project: Path):
         assert not cli.choose_devcontainer(project, options())
     with patch("builtins.input") as ask:
         assert cli.choose_devcontainer(project, options(devcontainer=True))
-        assert cli.choose_devcontainer(project, options(devcontainer_root=True))
+        assert cli.choose_devcontainer(project, options(strict=True))
         assert cli.choose_devcontainer(project, options(yes=True))
         assert not cli.choose_devcontainer(project, options(dedicated=True, yes=True))
         assert not cli.choose_devcontainer(project.parent, options())
@@ -494,7 +525,8 @@ def test_devcontainer_flags_apply_at_launch_only():
         ["build", "--devcontainer"],
         ["build", "--writable-parent"],
         ["--dedicated", "--writable-parent"],
-        ["--dedicated", "--devcontainer-root"],
+        ["--dedicated", "--strict"],
+        ["build", "--strict"],
     ):
         with pytest.raises(SystemExit):
             cli.main(args)
@@ -690,7 +722,7 @@ def test_container_removed_on_failure(project: Path, error: BaseException):
 
 
 def test_container_lifecycle(project: Path):
-    workspace, plan = make_plan(project)
+    workspace, plan = make_plan(project, strict=True)
     bridge = project.parent / "bridge"
     bridge.mkdir()
     cid = "c" * 64
@@ -784,9 +816,11 @@ def test_rc_bridge_skips_other_images():
     popen.assert_not_called()
 
 
-def test_root_mode_plan(project: Path):
+def test_root_mode_plan(project: Path, capsys: pytest.CaptureFixture[str]):
     workspace, plan = make_plan(project)
-    plan.root = True
+    assert plan.root
+    plan.summary()
+    assert "Runs as root" in capsys.readouterr().out
     assert plan.override([])["remoteUser"] == "root"
     bridge = project.parent / "bridge"
     bridge.mkdir()
@@ -799,8 +833,10 @@ def test_root_mode_plan(project: Path):
         with plan.container(workspace, bridge, None, None, ()):
             pass
     run = json.loads((plan.folder / "override.json").read_text())["runArgs"]
-    assert "IS_SANDBOX=1" in run and "--tmpfs=/root:rw,mode=700" in run
-    assert not any(a.startswith(("--userns", "--user=")) for a in run)
+    assert "IS_SANDBOX=1" in run and "--read-only" not in run
+    assert "--cap-drop=all" in run
+    assert "--cap-add=CHOWN,DAC_OVERRIDE,FOWNER,SETUID,SETGID,SETFCAP" in run
+    assert not any(a.startswith(("--userns", "--user=", "--tmpfs")) for a in run)
     assert json.loads((plan.folder / "expected.json").read_text())["root"] is True
 
 

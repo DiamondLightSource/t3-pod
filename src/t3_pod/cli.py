@@ -98,10 +98,10 @@ def choose_devcontainer(project: Path, opts: argparse.Namespace) -> bool:
     if opts.dedicated:
         return False
     if devcontainer.config_file(project) is None:
-        if opts.devcontainer or opts.devcontainer_root:
+        if opts.devcontainer or opts.strict:
             raise ValueError(f"Missing {project / devcontainer.CONFIG}")
         return False
-    if opts.devcontainer or opts.devcontainer_root or opts.yes:
+    if opts.devcontainer or opts.strict or opts.yes:
         return True
     return input(
         "\n\nThis project has a devcontainer. Launch it with t3-pod hardening "
@@ -210,10 +210,10 @@ def main(args: Sequence[str] | None = None) -> int:
             action="store_true",
             help="launch the project's .devcontainer/devcontainer.json without asking",
         )
-        image.add_argument(
-            "--devcontainer-root",
+        parser.add_argument(
+            "--strict",
             action="store_true",
-            help="experimental: run the devcontainer as root (no Codex sandbox)",
+            help="run the devcontainer as uid 1000 with a read-only system, no apt",
         )
         parser.add_argument(
             "--writable-parent",
@@ -263,13 +263,10 @@ def main(args: Sequence[str] | None = None) -> int:
             parser.error("provider options apply at launch only")
         if (opts.mount or opts.mount_rw) and opts.command not in ("shell", "start"):
             parser.error("mount options apply at launch only")
-        if opts.writable_parent and opts.dedicated:
-            parser.error("--writable-parent applies to devcontainers only")
+        if (opts.writable_parent or opts.strict) and opts.dedicated:
+            parser.error("--writable-parent and --strict apply to devcontainers only")
         if (
-            opts.devcontainer
-            or opts.devcontainer_root
-            or opts.dedicated
-            or opts.writable_parent
+            opts.devcontainer or opts.strict or opts.dedicated or opts.writable_parent
         ) and opts.command not in (
             "shell",
             "start",
@@ -364,7 +361,7 @@ def main(args: Sequence[str] | None = None) -> int:
         allowed = parse_allowed(opts.allow)
         if choose_devcontainer(workspace.project, opts):
             workspace.devcontainer = devcontainer.plan(
-                workspace, opts.writable_parent, opts.devcontainer_root
+                workspace, opts.writable_parent, opts.strict
             )
             workspace.devcontainer.summary()
         else:

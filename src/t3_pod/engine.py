@@ -25,8 +25,12 @@ LOADER = (
 )
 SOCAT = (*LOADER, "/t3pod/usr/bin/socat")
 RELAYS = ((8181, "/egress/proxy"), (8182, "/egress/github"))
-# With these the CLI skips patching /etc/environment and /etc/profile, which
-# a read-only root filesystem refuses.
+# Root mode, the default. SETFCAP lets root map uid 0 in Codex's bubblewrap
+# namespace (RHEL 8 backported that rule); the other five are the minimum for
+# apt-get install.
+CAPS = ("CHOWN", "DAC_OVERRIDE", "FOWNER", "SETUID", "SETGID", "SETFCAP")
+# --strict: with these the CLI skips patching /etc/environment and
+# /etc/profile, which a read-only root filesystem refuses.
 MARKERS = (
     "/var/devcontainer/.patchEtcEnvironmentMarker",
     "/var/devcontainer/.patchEtcProfileMarker",
@@ -55,19 +59,31 @@ def check(info: dict[str, Any], expected: dict[str, Any]) -> None:
     labels: dict[str, str] = config.get("Labels") or {}
     options = {o for opt in host["SecurityOpt"] or () for o in opt.split(",")}
     maps: dict[str, list[str]] = host.get("IDMappings") or {}
+    caps = {"CAP_" + c for c in CAPS}
     if expected["root"]:
-        # Experimental: root in the default rootless mapping is the host user.
+        # Root in the default rootless mapping is the host user. Podman lists
+        # only capabilities outside its defaults in CapAdd.
         user = (
             config["User"] in ("", "root", "0", "0:0")
             and host["UsernsMode"] == ""
             and not maps
+            and not host["ReadonlyRootfs"]
+            and set(host["CapAdd"] or ()) <= caps
+            and set(info["EffectiveCaps"] or ()) == caps
+            and set(info["BoundingCaps"] or ()) == caps
+            and not host.get("Tmpfs")
         )
     else:
-        # keep-id maps the host user to uid and gid 1000.
+        # --strict: keep-id maps the host user to uid and gid 1000.
         user = (
             config["User"] == "1000:1000"
             and "1000:0:1" in (maps.get("UidMap") or ())
             and "1000:0:1" in (maps.get("GidMap") or ())
+            and host["ReadonlyRootfs"]
+            and not host["CapAdd"]
+            and not info["EffectiveCaps"]
+            and not info["BoundingCaps"]
+            and set(host.get("Tmpfs") or {}) == {expected["home"], "/var/devcontainer"}
         )
     if not (
         user
@@ -75,17 +91,12 @@ def check(info: dict[str, Any], expected: dict[str, Any]) -> None:
         and labels.get(LABEL) == expected["name"]
         and "devcontainer.metadata" in labels
         and host["NetworkMode"] == "none"
-        and host["ReadonlyRootfs"]
         and host["PidMode"] == "private"
         and host["IpcMode"] == "private"
         and not host["Privileged"]
         and not host["Devices"]
-        and not host["CapAdd"]
-        and not info["EffectiveCaps"]
-        and not info["BoundingCaps"]
         # The CLI adds its own label=disable, which Podman joins with ours.
         and options == {"no-new-privileges", "label=disable"}
-        and set(host.get("Tmpfs") or {}) == {expected["home"], "/var/devcontainer"}
     ):
         raise ValueError("Unsafe devcontainer configuration")
     allowed = {tuple(m) for m in expected["mounts"]}
@@ -109,8 +120,8 @@ def bootstrap(cid: str, expected: dict[str, Any]) -> None:
     for port, socket in RELAYS:
         listen = f"TCP-LISTEN:{port},bind=127.0.0.1,reuseaddr,fork"
         podman("exec", "-d", cid, *SOCAT, listen, f"UNIX-CONNECT:{socket}")
-    podman("exec", cid, "touch", *MARKERS)
     if not expected["root"]:
+        podman("exec", cid, "touch", *MARKERS)
         bridge(cid, expected["home"])
 
 

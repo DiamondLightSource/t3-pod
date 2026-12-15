@@ -3,8 +3,9 @@
 The pinned devcontainer CLI runs ``up`` through the Podman wrapper in
 :mod:`t3_pod.engine`, so initializeCommand, the image build, features, mounts
 and lifecycle hooks behave as in VS Code. This version supports
-python-copier-template devcontainers. They run as their uid-1000 user mapped to
-the host user, or experimentally as root in the default rootless mapping.
+python-copier-template devcontainers. They run as root in the default rootless
+mapping, which is the host user, with a writable system and apt; ``--strict``
+runs them as their uid-1000 user with a read-only system instead.
 """
 
 import contextlib
@@ -278,7 +279,7 @@ class Plan:
     dropped: list[str] = field(default_factory=list[str])
     env: dict[str, str] = field(default_factory=dict[str, str])
     replaced: str | None = None
-    root: bool = False
+    root: bool = True
     folder: Path = Path()
     command: list[str] = field(default_factory=list[str])
 
@@ -345,6 +346,14 @@ class Plan:
     def summary(self) -> None:
         source, target, writable = self.workspace
         print(f"Project devcontainer: {str(self.file)!r}")
+        if self.root:
+            print(
+                "Runs as root (your account) with six capabilities and a writable "
+                "system: the agent can change system files and apt install for "
+                "this session (--strict: uid 1000, read-only, no apt)"
+            )
+        else:
+            print("Strict mode: uid 1000, read-only system, no capabilities, no apt")
         if source == self.project:
             print(f"Writable workspace {str(source)!r} -> {target!r}")
         elif writable:
@@ -522,11 +531,11 @@ class Plan:
         home = self.home
         run = [f"--name={self.name}", *HARDENING]
         if self.root:
-            # Experimental. Copy-up keeps the image's shell setup in /root.
-            # Claude Code refuses full access as root outside a sandbox.
+            # A writable system for apt. Claude Code refuses full access as
+            # root outside a sandbox.
+            run = [a for a in run if a != "--read-only"]
             run += [
-                f"--tmpfs={home}:rw,mode=700",
-                "--tmpfs=/var/devcontainer:rw,mode=755",
+                "--cap-add=" + ",".join(engine.CAPS),
                 "-e",
                 "IS_SANDBOX=1",
             ]
@@ -636,7 +645,7 @@ class Plan:
 
 
 def plan(
-    workspace: "Workspace", writable_parent: bool = False, root: bool = False
+    workspace: "Workspace", writable_parent: bool = False, strict: bool = False
 ) -> Plan:
     """Resolve the project's configuration through the pinned CLI."""
     folder = workspace.state / "devcontainer"
@@ -692,7 +701,7 @@ def plan(
         config,
         workspace_mount,
         resolved["workspaceFolder"],
-        root=root,
+        root=not strict,
         folder=folder,
         command=command,
     )
