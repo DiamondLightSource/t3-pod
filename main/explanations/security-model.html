@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Security model and limits &#8212; t3-pod 0.1.0b6.dev3+gd0780a507 documentation</title>
+    <title>Security model and limits &#8212; t3-pod 0.1.0b6.dev7+g37bd45506 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=f79509ed"></script>
+    <script src="../_static/documentation_options.js?v=beaa7b22"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -707,22 +707,16 @@ filesystem, no capabilities and only the expected tmpfs mounts;</p></li>
 container. The CLI’s own Podman calls are limited to a short allowlist,
 and it can exec only into the validated container as its remote user.</p>
 <p>Risks to accept before using it:</p>
-<ul>
+<ul class="simple">
 <li><p><strong>Host-side code.</strong> <code class="docutils literal notranslate"><span class="pre">initializeCommand</span></code> and the image build run on the
 host, unsandboxed and with network access, as in VS Code. Approval covers
-<code class="docutils literal notranslate"><span class="pre">devcontainer.json</span></code>, the rest of <code class="docutils literal notranslate"><span class="pre">.devcontainer/</span></code> and the Dockerfile.
-It does <strong>not</strong> cover:</p>
-<ul class="simple">
-<li><p>a script that <code class="docutils literal notranslate"><span class="pre">initializeCommand</span></code> runs from the workspace, which the
-agent can edit between launches (python-copier-template’s
-<code class="docutils literal notranslate"><span class="pre">initializeCommand</span></code> is only a <code class="docutils literal notranslate"><span class="pre">mkdir</span></code>);</p></li>
-<li><p>other files in the build context.</p></li>
-</ul>
-<p>Review those yourself, and approve only trusted projects. <code class="docutils literal notranslate"><span class="pre">--yes</span></code> never
-gives this approval: a new or changed configuration must be approved
-interactively, so a <code class="docutils literal notranslate"><span class="pre">devcontainer.json</span></code> the agent plants or edits cannot
-run on the host unattended.</p>
-</li>
+<code class="docutils literal notranslate"><span class="pre">.devcontainer/</span></code>, the Dockerfile and the local build context. Commands can
+load other scripts, so t3-pod requires interactive approval on every launch
+for all but a simple <code class="docutils literal notranslate"><span class="pre">mkdir</span> <span class="pre">-p</span> <span class="pre">/path</span></code>. The same applies to extra build
+options, external inputs, symlinks and special files. <code class="docutils literal notranslate"><span class="pre">--yes</span></code> cannot grant
+this approval. Review dependencies yourself and approve only trusted
+projects. The check cannot pin remote content or prevent changes between
+approval and execution.</p></li>
 <li><p><strong>Parent workspace mounts.</strong> A <code class="docutils literal notranslate"><span class="pre">workspaceMount</span></code> of the parent folder, as in
 ibek, is mounted read-only, and only the project is writable. With
 <code class="docutils literal notranslate"><span class="pre">--writable-parent</span></code>, every sibling folder becomes writable by the agent.

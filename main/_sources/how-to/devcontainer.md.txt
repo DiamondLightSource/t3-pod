@@ -31,8 +31,8 @@ exactly as before. To decide without the question:
 - `-y`/`--yes` answers every prompt with yes, so it also picks the
   devcontainer. It never approves host-side code: the first launch of a
   devcontainer, and any launch after its input files change, must be
-  approved interactively, so `-y` refuses them. Launch without `-y` once to
-  review and approve.
+  approved interactively, so `-y` refuses them. Launch without `-y` to
+  review and approve. Some configurations require review on every launch (see below).
 - `--dedicated --strict -y` gives the earlier unattended behaviour: the
   dedicated image, read-only and removed at exit.
 
@@ -57,11 +57,19 @@ exactly as before. To decide without the question:
    environment variables (`${localEnv:...}`) the configuration copies, and
    asks `Approve this devcontainer's host commands and build? [y/N]`.
    `--yes` cannot answer this question.
-   The input files are `devcontainer.json`, every other file under
-   `.devcontainer/` (including `devcontainer-lock.json`) and the Dockerfile.
-   Values resolved from your environment, such as `${localEnv:DISPLAY}`, do
-   not trigger a new approval. The approval record is kept in
-   `~/.local/share/t3-pod/<key>/devcontainer-approval`.
+   Approval covers `.devcontainer/`, the Dockerfile and the entire local
+   build context, including ignored and untracked files. The context defaults
+   to the Dockerfile's directory, so a project-root Dockerfile can mean
+   reapproval even after `git add` changes `.git`. Symlinks in a local
+   `.venv` can also force review every time. The prompt does not identify
+   which files changed. Set `build.context` to a narrower directory relative
+   to `devcontainer.json` where possible.
+   Review is required **on every launch** for `initializeCommand` (except
+   a simple `mkdir -p` with one literal absolute path), extra build options,
+   inputs outside the project, symlinks or special files. In these cases
+   `--yes` refuses to launch. Otherwise t3-pod saves approval in
+   `~/.local/share/t3-pod/<key>/devcontainer-approval`. Changes to forwarded
+   environment values such as `${localEnv:DISPLAY}` do not invalidate it.
 4. The usual `Start with agent write access? [y/N]` prompt, when the access
    differs from the last approved launch (see
    [](remember-launch-options.md)).
@@ -216,11 +224,14 @@ still there and only `postStartCommand` runs. t3-pod recreates it, and says
 why, when any of these change:
 
 - the t3-pod version or workspace image;
-- the devcontainer's approved input files;
+- files under `.devcontainer/` or the Dockerfile;
 - the profile, the image choice (dedicated or devcontainer), or the mounts:
   `--mount`, `--mount-rw`, `--isolated`, `--config-profile`, `--env-file`,
   `--no-env-file` and `--writable-parent`;
 - your Git `user.name` or `user.email`.
+
+Changes only to build context files can require fresh approval without
+rebuilding the kept container. Use `t3-pod reset` to force a rebuild.
 
 `t3-pod reset` removes the kept container. The T3 threads volume, the cache
 volumes and provider profiles stay. A `--strict` launch also removes a kept

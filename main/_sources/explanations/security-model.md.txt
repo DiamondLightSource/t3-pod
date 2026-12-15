@@ -189,17 +189,13 @@ Risks to accept before using it:
 
 - **Host-side code.** `initializeCommand` and the image build run on the
   host, unsandboxed and with network access, as in VS Code. Approval covers
-  `devcontainer.json`, the rest of `.devcontainer/` and the Dockerfile.
-  It does **not** cover:
-  - a script that `initializeCommand` runs from the workspace, which the
-    agent can edit between launches (python-copier-template's
-    `initializeCommand` is only a `mkdir`);
-  - other files in the build context.
-
-  Review those yourself, and approve only trusted projects. `--yes` never
-  gives this approval: a new or changed configuration must be approved
-  interactively, so a `devcontainer.json` the agent plants or edits cannot
-  run on the host unattended.
+  `.devcontainer/`, the Dockerfile and the local build context. Commands can
+  load other scripts, so t3-pod requires interactive approval on every launch
+  for all but a simple `mkdir -p /path`. The same applies to extra build
+  options, external inputs, symlinks and special files. `--yes` cannot grant
+  this approval. Review dependencies yourself and approve only trusted
+  projects. The check cannot pin remote content or prevent changes between
+  approval and execution.
 - **Parent workspace mounts.** A `workspaceMount` of the parent folder, as in
   ibek, is mounted read-only, and only the project is writable. With
   `--writable-parent`, every sibling folder becomes writable by the agent.
