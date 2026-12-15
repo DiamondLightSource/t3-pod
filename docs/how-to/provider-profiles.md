@@ -63,7 +63,7 @@ where available. Buttons without a copy option still depend on
 - **Direct ChatGPT**, where offered — Copy the complete final localhost URL
   from the browser address bar into T3's redirect field and choose
   **Connect**. The localhost page can fail to load. No port forwarding
-  is needed.
+  is needed. Skip **Use T3 desktop for automatic return** in the pod.
 
 Treat links, codes and redirects as secrets. Keep them out of chat,
 terminal commands, screenshots and logs. Check the account in the host
