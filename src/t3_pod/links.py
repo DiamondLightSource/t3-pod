@@ -185,10 +185,11 @@ class Links:
                 self.clear(session)
             case "Runtime.bindingCalled" if params["name"] == "clicked":
                 payload = params["payload"]
-                url = self.pending.get(session)
-                self.clear(session)
-                if payload.startswith("+") and external(payload[1:]):
-                    self.pending[session] = payload[1:]
+                url = self.pending.pop(session, None)
+                if payload.startswith("+"):
+                    self.clear(session)
+                    if external(payload[1:]):
+                        self.pending[session] = payload[1:]
                 elif payload == "open" and url:
                     self.show(url)
                 elif payload == "cancel" and url:
@@ -199,10 +200,14 @@ class Links:
                 if params["userGesture"] and self.pending.get(session) == params["url"]:
                     self.show(self.pending.pop(session))
                 elif params["userGesture"] and params["url"] == "about:blank":
-                    if (
-                        target_id := self.targets.get(session)
-                    ) and target_id in self.deferred:
-                        self.blank.add(target_id)
+                    # A synchronous handler or microtask can run before the
+                    # click bubbles. Claim it once, regardless of event order.
+                    target_id = self.targets.get(session)
+                    if target_id:
+                        if url := self.pending.pop(session, None):
+                            self.deferred[target_id] = (url, time.monotonic() + 1)
+                        if target_id in self.deferred:
+                            self.blank.add(target_id)
             case _:
                 pass
 

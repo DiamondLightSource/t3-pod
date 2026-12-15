@@ -81,12 +81,16 @@ def test_no_unsolicited_or_unrelated_navigation():
 @pytest.mark.parametrize(
     "case", ["match", "expired", "wrong-url", "other", "script", "cleared"]
 )
-def test_deferred_blank_window(case: str, monkeypatch: pytest.MonkeyPatch):
+@pytest.mark.parametrize("cancel_at", ["before", "during", "after"])
+def test_deferred_blank_window(
+    case: str, cancel_at: str, monkeypatch: pytest.MonkeyPatch
+):
     b = Browser()
     now = 0
     monkeypatch.setattr(links.time, "monotonic", lambda: now)
     b.click("+" + DOCS)
-    b.click("cancel")
+    if cancel_at == "before":
+        b.click("cancel")
     if case == "cleared":
         b.event("Runtime.executionContextsCleared")
     for name in ("popup", "second"):
@@ -99,6 +103,8 @@ def test_deferred_blank_window(case: str, monkeypatch: pytest.MonkeyPatch):
                 "openerId": "other" if case == "other" else "page",
             },
         )
+        if cancel_at == "during":
+            b.click("cancel")
         now = 2 if case == "expired" else 0
         b.event(
             "Page.frameStartedNavigating",
@@ -106,6 +112,8 @@ def test_deferred_blank_window(case: str, monkeypatch: pytest.MonkeyPatch):
             frameId=name,
             url=DOCS + "other" if case == "wrong-url" else DOCS,
         )
+        if cancel_at == "after":
+            b.click("cancel")
     assert b.shown == ([DOCS] if case == "match" else [])
 
 
