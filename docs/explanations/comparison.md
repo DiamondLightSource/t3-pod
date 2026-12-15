@@ -1,7 +1,7 @@
 # Choosing between claude-sandbox and t3-pod
 
-Use **claude-sandbox** if your project depends on a devcontainer, extra
-filesystem mounts, Pi or tools that need direct internet access. Use
+Use **claude-sandbox** if your project depends on editor devcontainer hooks,
+Pi or tools that need direct internet access. Use
 **t3-pod** to try T3 Code in a dedicated workspace where the host controls
 outbound HTTPS connections and holds GitHub tokens.
 
@@ -17,8 +17,8 @@ which processes share the network restrictions.
 | Agents | Claude Code, Codex and Pi | Claude Code and Codex |
 | T3 Code | Included in published image, optional in devcontainers | Included, new threads default to Auto |
 | First browser pairing | Enter the terminal code | Automatic via one-time URL |
-| Project devcontainer | Install inside a compatible devcontainer | Dedicated image only |
-| Extra host paths | `--mount` and `--mount-rw` | No general extra mounts yet |
+| Project devcontainer | Install inside a compatible devcontainer | Offline developer stage based on the dedicated image |
+| Extra host paths | `--mount` and `--mount-rw` | Inspected `--mount` and `--mount-rw` paths under `/mnt` |
 | System packages | Install in the outer container shell | Read-only system filesystem |
 | Container lifetime | Reused until recreated | Removed when the launch shell exits |
 | T3 threads and worktrees | Per-project volume | Per-project volume |
@@ -36,7 +36,7 @@ which processes share the network restrictions.
 | Outbound path | Private network namespace with `pasta` and route filtering | Loopback only, with a host HTTPS CONNECT broker |
 | Tunnel device | Requires `/dev/net/tun` | No tunnel device |
 | Public internet | General internet access from the jail | Proxy-aware clients can request public IPv4 destinations on port 443 |
-| Internet controls | Route filtering | Optional hostname allowlist at launch, subject to address and route checks |
+| Internet controls | Route filtering | Live HTTPS hostname policy, subject to address and route checks |
 | Explicit LAN device access | `allow-ip` grants access to an individual IP | Host-granted TCP relay per IPv4 address and port (prototype) |
 
 For example, a tool that opens a direct SSH connection to a public Git

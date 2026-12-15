@@ -21,7 +21,8 @@ from .github import GitHub
 from .proxy import Broker, Policy, destination
 
 ROOT = Path(__file__).resolve().parent.parent
-IMAGE = "localhost/t3-pod:" + __version__.replace("+", "_")
+IMAGE_TAG = __version__.replace("+", "_")
+IMAGE = "localhost/t3-pod:" + IMAGE_TAG
 REGISTRY = "ghcr.io/diamondlightsource/t3-pod"
 VERSION_LABEL = "org.opencontainers.image.version"
 ARCHIVES = frozenset({"archive.ubuntu.com", "security.ubuntu.com"})
@@ -266,6 +267,8 @@ class Workspace:
         check_project(self.project)
         key = hashlib.sha256(os.fsencode(self.project)).hexdigest()[:20]
         self.name = "t3-pod-" + key
+        self.development_image = f"localhost/{self.name}-developer:{IMAGE_TAG}"
+        self.image = IMAGE
         self.volume = self.name + "-threads"
         self.state = STATE / key
         self.state.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -291,6 +294,8 @@ class Workspace:
         mounts: tuple[tuple[Path, bool], ...] = (),
         live_tools: bool = False,
     ):
+        if live_tools and self.image != IMAGE:
+            raise ValueError("--live-tools requires the dedicated image")
         with (
             (self.state / "lock").open("w") as lock,
             tempfile.TemporaryDirectory(prefix="t3-pod-", dir="/tmp") as tmp,
@@ -343,7 +348,14 @@ class Workspace:
         mounts: tuple[tuple[Path, bool], ...],
         tools: str | None = None,
     ):
-        image = workspace_image()
+        try:
+            image = workspace_image(self.image)
+        except ValueError as error:
+            if self.image != self.development_image:
+                raise
+            raise ValueError(
+                "Rebuild the developer image with t3-pod build --devcontainer."
+            ) from error
         sentinel = self.state / "host-only"
         sentinel.touch()
         control = "allow" if destination("pypi.org:443", allowed) else "deny"

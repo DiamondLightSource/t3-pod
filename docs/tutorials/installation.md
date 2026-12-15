@@ -78,3 +78,102 @@ CI compares the wheels, checks the installed commands and image files and
 builds the workspace from the installation. The image is versioned but its
 Ubuntu base and apt packages can change between builds. CI does not push
 the image.
+
+## Trusted offline developer images
+
+First run `t3-pod build` to provision the dedicated image. That separate
+build downloads packages and tools using the launcher's own recipe.
+The project build below inherits T3, Codex, Claude and the sandbox policy
+from that local image. Install Buildah with access to the same rootless image
+store as Podman. The launcher checks the pinned image's Docker configuration
+with `buildah inspect` and rejects inherited ONBUILD triggers and unverifiable
+metadata. It explicitly selects rootless build isolation.
+
+Project builds run offline with no pulls, host proxy forwarding
+or layer cache reuse. The only context file is the generated Containerfile.
+
+In your project, create **.devcontainer/t3-pod.json** with this strict JSON.
+
+```json
+{"build": {"dockerfile": "Dockerfile.t3-pod", "target": "developer"}}
+```
+
+Create **.devcontainer/Dockerfile.t3-pod** alongside it. This example needs
+only tools included in the dedicated image for your architecture. Replace
+`VERSION` with the output of `t3-pod --version`, changing any `+` to `_`.
+The launcher verifies the installed version label on the selected base,
+the built project image and the image selected for launch.
+
+```dockerfile
+FROM localhost/t3-pod:VERSION AS developer
+RUN python3 -m venv /opt/project && \
+    ln -s /opt/project/bin/python /usr/local/bin/project-python
+```
+
+From the project root, run the first command. It stops for review and prints
+the exact generated Containerfile followed by its SHA256 digest. Read the
+printed instructions, including the pinned FROM image ID, before substituting
+the digest in the second command. The source files can change after review.
+Only approve trusted code. RUN steps have
+root access inside the rootless build and can change the tools that later
+see your workspace and provider files.
+
+```bash
+t3-pod build --devcontainer
+t3-pod build --devcontainer --trust-stage SHA256
+t3-pod shell --devcontainer --isolated --no-gh-auth
+project-python --version
+verify-sandbox
+```
+
+The approval covers the generated recipe including the resolved base ID.
+A changed recipe or base requires fresh approval. Build only on a trusted
+host without automatic secret mounts. Never embed secrets in recipes or
+base images.
+
+### Supported subset and ibek
+
+The other accepted dockerfile value is `../Dockerfile`, selecting the
+project root Dockerfile. Use one literal FROM line as shown above and
+simple shell RUN instructions. Use printable ASCII with LF line endings in
+both input files. Tabs, terminal controls and Unicode are rejected so the
+printed recipe remains readable. Comments and backslash continuations are
+supported. COPY, ADD, build arguments, RUN flags, heredocs, linked inputs
+and extra stages are unsupported. The editor devcontainer.json is never
+loaded. Keep hooks, features, host networking, devices and mounts out of
+the build selection. There is no shared cache or parent workspace mount.
+
+ibek's original developer stage uses a different Ubuntu base and downloads
+Graphviz with apt. It cannot run unchanged offline. Keep the editor files
+intact and use the separate files above. If your team has provisioned a
+trusted local extension of the current dedicated image containing Graphviz
+and uv, the alternate recipe can look like this.
+
+```dockerfile
+FROM localhost/t3-pod-base:ibek AS developer
+RUN dot -V && uv --version
+```
+
+Extensions must use `localhost/t3-pod-base:TAG` and retain the dedicated
+image's filesystem layers in order. After updating the dedicated image,
+rebuild any extensions first, then review and rebuild every project image,
+including projects based directly on the dedicated image. Existing project
+images continue using the old tools and policy until rebuilt. Review the
+whole extension including its environment and installed tools. The extension
+must preserve the dedicated version label. Layer ancestry and labels alone
+cannot establish trust. No project build can opt into network access for package installs.
+
+Use `--devcontainer` with shell or start to select the last successful
+developer image for this project path and launcher version. Update the FROM
+tag on launcher upgrades. Rebuild explicitly after changes or
+replacing a checkout. Launch never builds. Omitting the flag uses the
+dedicated image. Both share project state and runtime controls, including
+mapped UID/GID 1000, inspected mounts, read-only system files and brokered
+HTTPS. The default profile shares writable provider homes and any optional
+profile .env is mounted read-only. Keep `--isolated --no-gh-auth` for a
+first check.
+
+Developer launches support the usual `--mount`, `--mount-rw`, HTTPS policy
+and explicit TCP controls. The CLI rejects `--devcontainer --live-tools`
+because package downloads require the dedicated image as a trusted helper.
+Preinstall required tools in the trusted base instead.
