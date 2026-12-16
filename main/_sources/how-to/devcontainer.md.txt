@@ -38,7 +38,8 @@ exactly as before. To decide without the question:
 
 ## What happens at launch
 
-1. The devcontainer CLI reads the configuration and t3-pod prints a summary:
+1. The devcontainer CLI reads the configuration. On first launch, when access
+   changes, during host code review or with `--show-access`, t3-pod lists
    - the workspace mount. When it is the parent folder (as in ibek, whose
      `workspaceMount` is `..`), the parent is mounted **read-only** and only
      the project folder is writable below it, so the agent cannot change
@@ -48,8 +49,7 @@ exactly as before. To decide without the question:
    - the renamed cache volumes;
    - the `runArgs` that were dropped;
    - the lifecycle hooks that will run in the pod.
-2. The usual HTTPS, provider profile and extra mount lines follow. Extra
-   mounts are checked against the workspace mount at this point.
+2. t3-pod checks extra mounts against the workspace mount before approval.
 3. **Approval.** `initializeCommand` and the image build (the Dockerfile, its
    build context and any features) run **on the host with network access**,
    as they do in VS Code. The first time, and whenever an input file changes,
@@ -70,9 +70,8 @@ exactly as before. To decide without the question:
    `--yes` refuses to launch. Otherwise t3-pod saves approval in
    `~/.local/share/t3-pod/<key>/devcontainer-approval`. Changes to forwarded
    environment values such as `${localEnv:DISPLAY}` do not invalidate it.
-4. The usual `Start with agent write access? [y/N]` prompt, when the access
-   differs from the last approved launch (see
-   [](remember-launch-options.md)).
+4. On first launch or when access changes, review and approve the
+   [workspace access settings](remember-launch-options.md).
 5. `devcontainer up` runs. Its progress, the `initializeCommand` output, the
    Podman build and the lifecycle hooks stream to the terminal. On the first
    launch it creates the container and runs every hook. On later launches it

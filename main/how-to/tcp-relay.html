@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Reach devices over TCP &#8212; t3-pod 0.1.0b9.dev3+g5e430e3c6 documentation</title>
+    <title>Reach devices over TCP &#8212; t3-pod 0.1.0b9.dev6+g8a7cf1663 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=b99c26f4"></script>
+    <script src="../_static/documentation_options.js?v=f1a1688e"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -549,9 +549,11 @@ TCP ports. Without ports, every TCP port at that address is granted.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>--allow-ip<span class="w"> </span>pmac-01<span class="w"> </span>--allow-ip<span class="w"> </span><span class="m">172</span>.23.10.0/24:22,23
 </pre></div>
 </div>
-<p>The launch summary lists each grant before you approve the launch, with the
-addresses that a host name resolved to on the host. A plain relaunch
-grants them again. Live changes last for the desktop session. Foreground
+<p>The host resolves names and checks grants on every launch. The summary
+lists grants, resolved addresses and port forwards on first launch, when
+access changes or with <code class="docutils literal notranslate"><span class="pre">--show-access</span></code>. A plain relaunch reuses saved
+grants even if a name resolves to a different allowed address.</p>
+<p>Live changes last for the desktop session. Foreground
 launches can <a class="reference internal" href="remember-launch-options.html"><span class="std std-doc">save changes at exit</span></a>.</p>
 </section>
 <section id="grant-and-revoke-during-a-session">

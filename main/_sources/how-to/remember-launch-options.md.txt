@@ -11,14 +11,12 @@ The launch options are `--allow`, `--allow-ip`, `--forward`, `--mount`, `--mount
 `--no-gh-auth`. Your answer to the devcontainer question is remembered too;
 a project without a devcontainer is asked once it has one.
 
-- A launch **without** any launch option uses the saved ones, and says so
-  in the launch summary.
+- A launch **without** any launch option uses the saved ones.
 - A launch **with** any launch option uses only the options given, and they
-  replace all the saved ones; the summary says so. To change one option,
-  give the full set again.
+  replace all the saved ones. To change one option, give the full set again.
 - `t3-pod reset` forgets them, along with the kept container.
 
-`--project` and `--yes` are not launch options. The saved options live in
+`--project`, `--show-access` and `--yes` are not launch options. The saved options live in
 `~/.local/share/t3-pod/<key>/options.json`, out of the agent's reach.
 
 ```bash
@@ -47,12 +45,15 @@ restricts projects that otherwise allow all public hosts. Use absolute or
 
 ## Confirmation
 
-The launch summary lists everything. The question `Start with agent write
-access? [y/N]` is asked only when what the agent can reach differs from the
-last launch you approved for this project: the allowed HTTPS hosts, TCP
-grants, pod forwards, mounts, `--strict`, the provider profile, the environment file and
-the choice of workspace. `--yes` approves without asking. A devcontainer's
-host commands are approved separately, as before.
+On first launch and when access changes, review the workspace, mounts,
+system privileges, network access, provider credentials and environment
+file. Approval saves these settings for future launches. Declining stops
+the launch. `--yes` accepts the settings without asking. Devcontainer host
+commands and additional GitHub grants have separate approval rules.
+
+Unchanged launches skip the summary. Run `t3-pod --show-access` to see it
+again when starting a session with your saved options. This still launches
+the session. Set `NO_COLOR` for plain prompts and errors.
 
 ## Keep live grants
 

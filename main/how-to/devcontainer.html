@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Launch a project’s devcontainer &#8212; t3-pod 0.1.0b9.dev3+g5e430e3c6 documentation</title>
+    <title>Launch a project’s devcontainer &#8212; t3-pod 0.1.0b9.dev6+g8a7cf1663 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=b99c26f4"></script>
+    <script src="../_static/documentation_options.js?v=f1a1688e"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -536,7 +536,8 @@ dedicated image, read-only and removed at exit.</p></li>
 <section id="what-happens-at-launch">
 <h2>What happens at launch<a class="headerlink" href="#what-happens-at-launch" title="Link to this heading">#</a></h2>
 <ol class="arabic simple">
-<li><p>The devcontainer CLI reads the configuration and t3-pod prints a summary:</p>
+<li><p>The devcontainer CLI reads the configuration. On first launch, when access
+changes, during host code review or with <code class="docutils literal notranslate"><span class="pre">--show-access</span></code>, t3-pod lists</p>
 <ul class="simple">
 <li><p>the workspace mount. When it is the parent folder (as in ibek, whose
 <code class="docutils literal notranslate"><span class="pre">workspaceMount</span></code> is <code class="docutils literal notranslate"><span class="pre">..</span></code>), the parent is mounted <strong>read-only</strong> and only
@@ -549,8 +550,7 @@ and the approval then names the risk;</p></li>
 <li><p>the lifecycle hooks that will run in the pod.</p></li>
 </ul>
 </li>
-<li><p>The usual HTTPS, provider profile and extra mount lines follow. Extra
-mounts are checked against the workspace mount at this point.</p></li>
+<li><p>t3-pod checks extra mounts against the workspace mount before approval.</p></li>
 <li><p><strong>Approval.</strong> <code class="docutils literal notranslate"><span class="pre">initializeCommand</span></code> and the image build (the Dockerfile, its
 build context and any features) run <strong>on the host with network access</strong>,
 as they do in VS Code. The first time, and whenever an input file changes,
@@ -571,9 +571,8 @@ inputs outside the project, symlinks or special files. In these cases
 <code class="docutils literal notranslate"><span class="pre">--yes</span></code> refuses to launch. Otherwise t3-pod saves approval in
 <code class="docutils literal notranslate"><span class="pre">~/.local/share/t3-pod/&lt;key&gt;/devcontainer-approval</span></code>. Changes to forwarded
 environment values such as <code class="docutils literal notranslate"><span class="pre">${localEnv:DISPLAY}</span></code> do not invalidate it.</p></li>
-<li><p>The usual <code class="docutils literal notranslate"><span class="pre">Start</span> <span class="pre">with</span> <span class="pre">agent</span> <span class="pre">write</span> <span class="pre">access?</span> <span class="pre">[y/N]</span></code> prompt, when the access
-differs from the last approved launch (see
-<a class="reference internal" href="remember-launch-options.html"><span class="std std-doc">Remember launch options</span></a>).</p></li>
+<li><p>On first launch or when access changes, review and approve the
+<a class="reference internal" href="remember-launch-options.html"><span class="std std-doc">workspace access settings</span></a>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">devcontainer</span> <span class="pre">up</span></code> runs. Its progress, the <code class="docutils literal notranslate"><span class="pre">initializeCommand</span></code> output, the
 Podman build and the lifecycle hooks stream to the terminal. On the first
 launch it creates the container and runs every hook. On later launches it

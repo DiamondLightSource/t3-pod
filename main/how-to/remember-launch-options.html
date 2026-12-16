@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Remember launch options &#8212; t3-pod 0.1.0b9.dev3+g5e430e3c6 documentation</title>
+    <title>Remember launch options &#8212; t3-pod 0.1.0b9.dev6+g8a7cf1663 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=b99c26f4"></script>
+    <script src="../_static/documentation_options.js?v=f1a1688e"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -510,14 +510,12 @@
 <code class="docutils literal notranslate"><span class="pre">--no-gh-auth</span></code>. Your answer to the devcontainer question is remembered too;
 a project without a devcontainer is asked once it has one.</p>
 <ul class="simple">
-<li><p>A launch <strong>without</strong> any launch option uses the saved ones, and says so
-in the launch summary.</p></li>
+<li><p>A launch <strong>without</strong> any launch option uses the saved ones.</p></li>
 <li><p>A launch <strong>with</strong> any launch option uses only the options given, and they
-replace all the saved ones; the summary says so. To change one option,
-give the full set again.</p></li>
+replace all the saved ones. To change one option, give the full set again.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">reset</span></code> forgets them, along with the kept container.</p></li>
 </ul>
-<p><code class="docutils literal notranslate"><span class="pre">--project</span></code> and <code class="docutils literal notranslate"><span class="pre">--yes</span></code> are not launch options. The saved options live in
+<p><code class="docutils literal notranslate"><span class="pre">--project</span></code>, <code class="docutils literal notranslate"><span class="pre">--show-access</span></code> and <code class="docutils literal notranslate"><span class="pre">--yes</span></code> are not launch options. The saved options live in
 <code class="docutils literal notranslate"><span class="pre">~/.local/share/t3-pod/&lt;key&gt;/options.json</span></code>, out of the agent’s reach.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>--mount<span class="w"> </span>~/data<span class="w"> </span>--allow<span class="w"> </span>pypi.org<span class="w"> </span>files.pythonhosted.org
 t3-pod<span class="w">            </span><span class="c1"># the same mounts and hosts, the same container</span>
@@ -543,11 +541,14 @@ restricts projects that otherwise allow all public hosts. Use absolute or
 </section>
 <section id="confirmation">
 <h2>Confirmation<a class="headerlink" href="#confirmation" title="Link to this heading">#</a></h2>
-<p>The launch summary lists everything. The question <code class="docutils literal notranslate"><span class="pre">Start</span> <span class="pre">with</span> <span class="pre">agent</span> <span class="pre">write</span> <span class="pre">access?</span> <span class="pre">[y/N]</span></code> is asked only when what the agent can reach differs from the
-last launch you approved for this project: the allowed HTTPS hosts, TCP
-grants, pod forwards, mounts, <code class="docutils literal notranslate"><span class="pre">--strict</span></code>, the provider profile, the environment file and
-the choice of workspace. <code class="docutils literal notranslate"><span class="pre">--yes</span></code> approves without asking. A devcontainer’s
-host commands are approved separately, as before.</p>
+<p>On first launch and when access changes, review the workspace, mounts,
+system privileges, network access, provider credentials and environment
+file. Approval saves these settings for future launches. Declining stops
+the launch. <code class="docutils literal notranslate"><span class="pre">--yes</span></code> accepts the settings without asking. Devcontainer host
+commands and additional GitHub grants have separate approval rules.</p>
+<p>Unchanged launches skip the summary. Run <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">--show-access</span></code> to see it
+again when starting a session with your saved options. This still launches
+the session. Set <code class="docutils literal notranslate"><span class="pre">NO_COLOR</span></code> for plain prompts and errors.</p>
 </section>
 <section id="keep-live-grants">
 <h2>Keep live grants<a class="headerlink" href="#keep-live-grants" title="Link to this heading">#</a></h2>
