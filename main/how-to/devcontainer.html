@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Launch a project’s devcontainer &#8212; t3-pod 0.1.0b9.dev22+gf41d5edab documentation</title>
+    <title>Launch a project’s devcontainer &#8212; t3-pod 0.1.0b9.dev17+g4618d0bbd documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=8525dabb"></script>
+    <script src="../_static/documentation_options.js?v=c590f334"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -654,8 +654,9 @@ dotfiles.</p></li>
 </tbody>
 </table>
 </div>
-<p>X11 and EPICS UDP discovery are unavailable. For Channel Access,
-use <a class="reference internal" href="tcp-relay.html#epics-ca-tcp"><span class="std std-ref">TCP name servers</span></a>.</p>
+<p>Without host networking, X11 <code class="docutils literal notranslate"><span class="pre">DISPLAY</span></code> and EPICS Channel Access do not work
+yet. They are tracked in
+<a class="reference external" href="https://github.com/DiamondLightSource/t3-pod/issues/33">t3-pod#33</a>.</p>
 </li>
 <li><p><strong>User:</strong> <code class="docutils literal notranslate"><span class="pre">containerUser</span></code> and <code class="docutils literal notranslate"><span class="pre">remoteUser</span></code> are <code class="docutils literal notranslate"><span class="pre">root</span></code> (<code class="docutils literal notranslate"><span class="pre">ubuntu</span></code> with
 <code class="docutils literal notranslate"><span class="pre">--strict</span></code>), and <code class="docutils literal notranslate"><span class="pre">updateRemoteUserUID</span></code> is off.</p></li>

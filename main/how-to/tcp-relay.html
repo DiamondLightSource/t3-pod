@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Reach devices over TCP &#8212; t3-pod 0.1.0b9.dev22+gf41d5edab documentation</title>
+    <title>Reach devices over TCP &#8212; t3-pod 0.1.0b9.dev17+g4618d0bbd documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=8525dabb"></script>
+    <script src="../_static/documentation_options.js?v=c590f334"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -594,60 +594,9 @@ Bypass it for a granted device, for example
 <li><p>Up to 64 connections are relayed at once; more are closed at once. After
 a client closes or half-closes its side, the device has 30 seconds to
 finish its reply.</p></li>
-<li><p>Only TCP over IPv4. UDP searches and beacons do not cross the relay.</p></li>
+<li><p>Only TCP over IPv4. UDP, including EPICS Channel Access name searches, is
+not covered (<a class="reference external" href="https://github.com/DiamondLightSource/t3-pod/issues/33">t3-pod#33</a>).</p></li>
 </ul>
-</section>
-<section id="epics-ca-tcp">
-<span id="read-an-epics-channel-access-pv-over-tcp"></span><h2>Read an EPICS Channel Access PV over TCP<a class="headerlink" href="#epics-ca-tcp" title="Link to this heading">#</a></h2>
-<p>Use a disposable IOC with a known PV (here <code class="docutils literal notranslate"><span class="pre">T3:TEST</span></code>) and a free, fixed
-TCP port. The IOC must accept CA searches over TCP and serve the PV on
-the same endpoint. <strong>The relay allows writes</strong> if the server does. Enforce
-read-only access and PV restrictions at the IOC or CA gateway before
-sharing it. Any local host process can use a forward and any workspace
-process can use a grant.</p>
-<p>For either direction, start the test IOC in a separate shell with these
-settings so it listens on loopback and sends no beacons to site addresses.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">export</span><span class="w"> </span><span class="nv">EPICS_CAS_INTF_ADDR_LIST</span><span class="o">=</span><span class="m">127</span>.0.0.1<span class="w"> </span><span class="nv">EPICS_CAS_SERVER_PORT</span><span class="o">=</span><span class="m">15064</span>
-<span class="nb">export</span><span class="w"> </span><span class="nv">EPICS_CAS_AUTO_BEACON_ADDR_LIST</span><span class="o">=</span>NO<span class="w"> </span><span class="nv">EPICS_CAS_BEACON_ADDR_LIST</span><span class="o">=</span><span class="s1">''</span>
-<span class="nb">export</span><span class="w"> </span><span class="nv">EPICS_CA_AUTO_ADDR_LIST</span><span class="o">=</span>NO<span class="w"> </span><span class="nv">EPICS_CA_ADDR_LIST</span><span class="o">=</span><span class="s1">''</span>
-</pre></div>
-</div>
-<p>For a host client, run the IOC inside the workspace. Run these commands
-on the host in the project directory.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>forward<span class="w"> </span><span class="m">15064</span>
-<span class="nv">EPICS_CA_AUTO_ADDR_LIST</span><span class="o">=</span>NO<span class="w"> </span><span class="nv">EPICS_CA_ADDR_LIST</span><span class="o">=</span><span class="s1">''</span><span class="w"> </span><span class="se">\</span>
-<span class="w">  </span><span class="nv">EPICS_CA_NAME_SERVERS</span><span class="o">=</span><span class="m">127</span>.0.0.1:15064<span class="w"> </span>caget<span class="w"> </span>-w<span class="w"> </span><span class="m">10</span><span class="w"> </span>T3:TEST
-t3-pod<span class="w"> </span>forward<span class="w"> </span>--revoke<span class="w"> </span><span class="m">15064</span>
-</pre></div>
-</div>
-<p>For the opposite direction, run the IOC on host loopback instead. On the
-host run <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">tcp</span> <span class="pre">--grant</span> <span class="pre">127.0.0.1:15064</span></code>, run the same <code class="docutils literal notranslate"><span class="pre">caget</span></code> command
-with all three variables <strong>inside the workspace</strong>, then run
-<code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">tcp</span> <span class="pre">--revoke</span> <span class="pre">127.0.0.1:15064</span></code> on the host.</p>
-<p>The <a class="reference external" href="https://docs.epics-controls.org/en/latest/ca-ref/configuration.html">EPICS client settings</a>
-disable automatic and explicit UDP search destinations and select TCP
-name servers. Clients that rely on broadcast will not work.
-<a class="reference external" href="https://docs.epics-controls.org/en/latest/internal/ca_protocol.html">CA search</a>
-returns a server address and port. The client opens or reuses a TCP circuit
-to that endpoint. The relay does not rewrite search replies.</p>
-<ul class="simple">
-<li><p>Keep the same port on both sides. Check the actual IOC port, since a
-second IOC may get a dynamic one. A host forward cannot make an advertised
-private workspace address reachable. For multiple IOCs consider a CA
-gateway that serves the PVs itself on one forwarded loopback endpoint.</p></li>
-<li><p>For a workspace client using an approved private name server, grant its
-TCP port <strong>and</strong> each distinct returned IOC address and TCP port with
-<code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">tcp</span> <span class="pre">--grant</span></code>. A name server alone grants no additional access.</p></li>
-</ul>
-<p>To repeat the local check from the source tree:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">T3_TEST_EPICS</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>--with<span class="w"> </span>aioca<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>tests/test_epics.py
-</pre></div>
-</div>
-<p>This reads a synthetic PV through both relay directions using an EPICS
-Base soft IOC and aioca (libca). Two loopback addresses stand in for
-Podman namespaces. It does not test <code class="docutils literal notranslate"><span class="pre">caget</span></code>, the launcher CLI, a gateway, private
-networks or Phoebus. PV Access and X11 remain outside this example
-(<a class="reference external" href="https://github.com/DiamondLightSource/t3-pod/issues/33">t3-pod#33</a>).</p>
 </section>
 <section id="how-it-works">
 <h2>How it works<a class="headerlink" href="#how-it-works" title="Link to this heading">#</a></h2>
@@ -738,7 +687,6 @@ grants. See
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#grant-a-private-address-at-launch">Grant a private address at launch</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#grant-and-revoke-during-a-session">Grant and revoke during a session</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#in-the-workspace">In the workspace</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#epics-ca-tcp">Read an EPICS Channel Access PV over TCP</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#how-it-works">How it works</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#risks">Risks</a></li>
 </ul>
