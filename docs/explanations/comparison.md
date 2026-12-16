@@ -1,6 +1,6 @@
 # Choosing between claude-sandbox and t3-pod
 
-Compare agent support, devcontainers, network access and credentials.
+Compare claude-sandbox 5.5.0-beta.1 with t3-pod 0.1.0b8.
 For details on t3-pod, see the [security model](security-model.md)
 and [verification guide](../how-to/verify-workspace.md).
 

@@ -2,319 +2,86 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>t3-pod Parity Audit</title>
-<base target="_top">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Choosing between claude-sandbox and t3-pod</title>
 <style>
-:root{color-scheme:light;box-sizing:border-box}
-body{margin:0}
-:root{
-  --bg:#f5f7f9; --surface:#ffffff; --ink:#18212b; --muted:#56636f; --line:#d9e0e6; --soft:#eaf0f4;
-  --accent:#1f5f8b; --accent-ink:#ffffff;
-  --good:#1d7a4f; --good-bg:#e3f3ea; --warn:#9a6400; --warn-bg:#fbf0d9; --bad:#b03a2e; --bad-bg:#f8e3e0; --info:#3f5a73; --info-bg:#e6edf3;
-  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
-  --cond:"IBM Plex Sans Condensed","IBM Plex Sans",system-ui,sans-serif;
-  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
-}
-@media (prefers-color-scheme: dark){
-  :root:not([data-theme="light"]){
-    color-scheme:dark;
-    --bg:#0f151b; --surface:#151e26; --ink:#e3e9ee; --muted:#9aa8b4; --line:#2a3743; --soft:#1b2630;
-    --accent:#6fb0de; --accent-ink:#0f151b;
-    --good:#6fd3a0; --good-bg:#16352a; --warn:#f0bd5c; --warn-bg:#3a2d12; --bad:#f08a7f; --bad-bg:#3f1e1a; --info:#a9c2d8; --info-bg:#1e2c39;
+  :root { color-scheme: light dark; font: 100%/1.5 system-ui, sans-serif; }
+  body { max-width: 68rem; margin: auto; padding: 1rem; }
+  h1, h2 { line-height: 1.2; font-size: 1.35rem; }
+  h1 { margin-top: 0; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; vertical-align: top; padding: .65rem; }
+  tr { border-bottom: 1px solid #8888; }
+  thead, tbody tr:nth-child(even) { background: #6989aa18; }
+  code, th, td { overflow-wrap: anywhere; }
+  @media (max-width: 38rem) {
+    th, td { padding: .4rem; }
+    body { padding: .25rem; font-size: .9rem; }
   }
-}
-:root[data-theme="dark"]{
-  color-scheme:dark;
-  --bg:#0f151b; --surface:#151e26; --ink:#e3e9ee; --muted:#9aa8b4; --line:#2a3743; --soft:#1b2630;
-  --accent:#6fb0de; --accent-ink:#0f151b;
-  --good:#6fd3a0; --good-bg:#16352a; --warn:#f0bd5c; --warn-bg:#3a2d12; --bad:#f08a7f; --bad-bg:#3f1e1a; --info:#a9c2d8; --info-bg:#1e2c39;
-}
-*{box-sizing:border-box}
-body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.55;padding-inline:20px;padding-block:0 64px}
-.wrap{max-width:1080px;margin:0 auto;display:flex;flex-direction:column;gap:44px}
-header{padding-block:40px 8px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:14px}
-.eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
-h1{font-family:var(--cond);font-weight:700;font-size:clamp(30px,5vw,46px);line-height:1.08;margin:0;text-wrap:balance}
-h2{font-family:var(--cond);font-weight:600;font-size:26px;margin:0;text-wrap:balance}
-h3{font-family:var(--cond);font-weight:600;font-size:19px;margin:0}
-p{margin:0;max-width:72ch}
-.lede{font-size:17px;color:var(--muted);max-width:68ch}
-.meta{display:flex;flex-wrap:wrap;gap:8px 18px;font-family:var(--mono);font-size:12.5px;color:var(--muted);padding-bottom:20px}
-.meta b{color:var(--ink);font-weight:500}
-code,.mono{font-family:var(--mono);font-size:.88em}
-code{background:var(--soft);padding:1px 5px;border-radius:4px}
-section{display:flex;flex-direction:column;gap:16px}
-.sec-head{display:flex;flex-direction:column;gap:6px}
-.sec-head p{color:var(--muted)}
-/* verdict grid */
-.verdicts{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
-.goal{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px 16px 18px;display:flex;flex-direction:column;gap:10px}
-.goal .n{font-family:var(--mono);font-size:12px;color:var(--muted)}
-.goal h3{font-size:17px;line-height:1.25}
-.goal p{font-size:14px;color:var(--muted)}
-.chip{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:11.5px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;padding:3px 8px;border-radius:999px;white-space:nowrap;width:max-content}
-.chip::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
-.c-good{color:var(--good);background:var(--good-bg)}
-.c-warn{color:var(--warn);background:var(--warn-bg)}
-.c-bad{color:var(--bad);background:var(--bad-bg)}
-.c-info{color:var(--info);background:var(--info-bg)}
-/* tables */
-.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
-table{border-collapse:collapse;width:100%;min-width:680px;font-size:14px}
-th,td{text-align:left;vertical-align:top;padding:10px 14px;border-bottom:1px solid var(--line)}
-th{font-family:var(--mono);font-size:11.5px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);background:var(--soft)}
-tr:last-child td{border-bottom:0}
-td:first-child{font-weight:600;width:20%}
-td.v{width:1%;white-space:nowrap}
-.rank td:first-child{font-family:var(--mono);font-weight:500;width:3%;color:var(--muted);font-variant-numeric:tabular-nums}
-.mode{font-family:var(--mono);font-size:11px;padding:2px 6px;border-radius:4px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
-.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}
-.note{background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:6px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
-.note p,.note li{font-size:14px}
-ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px}
-footer{color:var(--muted);font-size:13px;border-top:1px solid var(--line);padding-top:16px}
-a{color:var(--accent)}
-:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-@media (max-width:520px){body{padding-inline:16px}}
-.trk{display:inline-block;font-family:var(--mono);font-size:11.5px;white-space:nowrap}
-.legend{display:flex;flex-wrap:wrap;gap:8px 14px;font-size:13px;color:var(--muted)}
-.legend span{display:inline-flex;gap:6px;align-items:center}
 </style>
 </head>
 <body>
-<div class="wrap">
-<header>
-  <div class="eyebrow">DiamondLightSource / t3-pod · audit · reconciled with release 0.1.0b7</div>
-  <h1>t3-pod Parity Audit</h1>
-  <p class="lede">How far t3-pod has come towards replacing claude-sandbox: matching what it does inside project devcontainers and in a standalone container, matching or beating its security, isolating with Podman alone (no in-container jail), and making T3 Code the main way to work with agents. Each item names the release that shipped it, the issue that tracks it, or why it cannot be closed without weakening the sandbox.</p>
-  <div class="meta">
-    <span>Date <b>2026-12-15</b></span>
-    <span>claude-sandbox <b>5.5.0-beta.1</b></span>
-    <span>t3-pod <b>0.1.0b7</b> (main 5f9f479; b2 to b7 below are 0.1.0b2 to 0.1.0b7)</span>
-    <span>End-to-end test on <b>RHEL 8, rootless Podman 4.9.4, SELinux enforcing</b>; b7 checks in an <b>Ubuntu 26.04 devcontainer</b></span>
-    <span>Second, user-side audit against claude-sandbox <b>main 462ce73</b></span>
-    <span>Design: <a href="https://github.com/DiamondLightSource/t3-pod/issues/30">t3-pod #30</a></span>
-  </div>
-</header>
-
-<section>
-  <div class="note"><h3>Agents can install system packages live, with no rebuild</h3>
-    <p><span class="chip c-good">Shipped b2</span></p>
-    <p>In the default profile, agents can run <code>apt-get update</code> and <code>apt-get install</code> themselves, in both the dedicated and devcontainer workspaces. Downloads go through the host HTTPS broker, so the pod still has no direct network.</p>
-    <ul>
-      <li><b>Seen working on b7:</b> in a running devcontainer, an agent installed the Chrome libraries and fonts that were missing (<code>libnss3</code>, <code>libgbm1</code>, <code>fonts-liberation</code> and others). They were still installed after the container restarted. The dedicated image uses the same apt setup; this particular install was not repeated there.</li>
-      <li><b>How long it lasts:</b> until the container is recreated (a new t3-pod version, changed devcontainer files or launch options) or <code>t3-pod reset</code>. Put lasting dependencies in the Dockerfile.</li>
-      <li><b>Limits:</b> HTTPS repositories only. With <code>--allow</code>, include <code>archive.ubuntu.com</code> and <code>security.ubuntu.com</code>. <code>--strict</code> has a read-only system, so apt does not work there.</li>
-    </ul>
-  </div>
-</section>
-
-<section>
-  <div class="sec-head"><h2>Verdict by goal</h2></div>
-  <div class="verdicts">
-    <div class="goal"><span class="n">Goal 1</span><h3>Function parity inside a devcontainer, without VS Code</h3><span class="chip c-warn">Partial</span><p>Tested on ibek: hooks, features, mounts, environment, logins, the PCT shell prompt and history, <code>tox -p</code>, and both agents work. Since shipped: live apt installs (b2), private hosts by IP (b4), terminal commands (b5) and <code>verify</code> (b6). Still missing: USB and serial devices (<a href="https://github.com/DiamondLightSource/t3-pod/issues/38">#38</a>), X11 and EPICS Channel Access (<a href="https://github.com/DiamondLightSource/t3-pod/issues/33">#33</a>), GitLab (<a href="https://github.com/DiamondLightSource/t3-pod/issues/36">#36</a>), and images other than python-copier-template (PCT) ones (<a href="https://github.com/DiamondLightSource/t3-pod/issues/31">#31</a>).</p></div>
-    <div class="goal"><span class="n">Goal 1b</span><h3>Function parity in the standalone pre-built container</h3><span class="chip c-warn">Partial</span><p>Live apt installs and a reused container shipped in b2, and the image is pulled at first launch since b4. It still has no uv or node built in (<a href="https://github.com/DiamondLightSource/t3-pod/issues/37">#37</a>), and no devices or host display.</p></div>
-    <div class="goal"><span class="n">Goal 2</span><h3>Security at least as good as claude-sandbox</h3><span class="chip c-warn">Nearly</span><p>Better almost everywhere. The writable parent mount is fixed: siblings are now read-only by default. One place is still worse: both agents share one set of credentials (<a href="https://github.com/DiamondLightSource/t3-pod/issues/35">#35</a>). Approval has covered the local build context and host scripts since b6. Only <code>--strict</code> verification can be trusted against a malicious agent.</p></div>
-    <div class="goal"><span class="n">Goal 3</span><h3>No jail: Podman alone isolates</h3><span class="chip c-good">Achieved</span><p>No bubblewrap, passt or tun from t3-pod. Codex's own command sandbox runs inside the pod and is required: it lets Claude Auto threads work with Codex threads. It works in the default root profile (b2 added <code>CAP_SETFCAP</code>) and with <code>--strict</code>.</p></div>
-    <div class="goal"><span class="n">Goal 4</span><h3>T3 as the primary interface to agents</h3><span class="chip c-good">Achieved</span><p>T3 is the entry point in both modes, with automatic pairing, tested in devcontainer mode. Since b6 the window runs on its own and returns the host prompt. T3's pull request views need a separate read-only token saved in T3 (<a href="https://github.com/DiamondLightSource/t3-pod/issues/1">#1</a>, <a href="https://github.com/DiamondLightSource/t3-pod/issues/15">#15</a>). Some external links (<a href="https://github.com/DiamondLightSource/t3-pod/issues/65">#65</a>) and the integrated browser preview (<a href="https://github.com/DiamondLightSource/t3-pod/issues/66">#66</a>) do not work yet.</p></div>
-  </div>
-</section>
-
-<section>
-  <div class="sec-head"><h2>Function: project devcontainer</h2><p>claude-sandbox is installed into the project devcontainer and driven from VS Code. t3-pod starts the devcontainer itself with the devcontainer CLI and serves T3. It runs as container root by default, which is your own unprivileged host account; <code>--strict</code> runs as uid 1000.</p></div>
-  <div class="tbl"><table>
-    <thead><tr><th>Capability</th><th>claude-sandbox</th><th>t3-pod</th><th>Status</th></tr></thead>
-    <tbody>
-      <tr><td>Agents</td><td>Claude Code, Codex, Pi</td><td>Claude Code, Codex; Codex's command sandbox works in both profiles. Pi is on #37</td><td class="v"><span class="chip c-warn">No Pi</span></td></tr>
-      <tr><td>Launch</td><td><code>claude</code> in a VS Code terminal</td><td>Plain <code>t3-pod</code> offers the devcontainer ([Y/n]); <code>devcontainer up</code> plus the T3 window; build output streams live. Since b5, also <code>t3-pod claude</code>, <code>codex</code>, <code>shell</code> and <code>exec</code></td><td class="v"><span class="chip c-good">Tested</span></td></tr>
-      <tr><td>Lifecycle hooks, features, env</td><td>Run by VS Code</td><td>Honoured; <code>postCreateCommand</code> (uv sync, pre-commit) passes through the broker. <code>postAttachCommand</code> is not run</td><td class="v"><span class="chip c-good">Tested</span></td></tr>
-      <tr><td>Project <code>runArgs</code></td><td>Applied as written</td><td>Merged by rule: SELinux label kept, <code>--net=host</code> and claude-sandbox leftovers dropped, host Podman/Docker sockets and unknown flags refused</td><td class="v"><span class="chip c-good">Tested</span></td></tr>
-      <tr><td>Logins and history</td><td>Whole terminal-config folder mounted read-write</td><td>Provider files only; <code>--isolated</code> and <code>--config-profile</code> work; credentials such as <code>forge_auth</code> stay out</td><td class="v"><span class="chip c-good">Tested</span></td></tr>
-      <tr><td>Shell prompt and history</td><td>Root's rc files load the user's terminal-config</td><td>The PCT prompt, completion and inputrc load as they are for root, and through an rc bridge with <code>--strict</code>; per-project history</td><td class="v"><span class="chip c-good">Tested</span></td></tr>
-      <tr><td>GitHub / GitLab</td><td><code>gh-auth</code>, full <code>gh</code> and <code>glab</code> in the container</td><td>Host keyring broker with named grants, confirmed at each new session (b6). b7 adds issue and PR edits, merging a reviewed commit, reviews, thread resolution, CI reruns and releases through <code>gh api</code>. No other <code>gh</code> subcommands or general GraphQL. b7 lets T3 reach GitHub through the proxy, but its PR views need their own token (#1). No GitLab (#36)</td><td class="v"><span class="chip c-warn">Partial</span></td></tr>
-      <tr><td>Private hosts by IP</td><td><code>allow-ip</code> in the config file</td><td><code>--allow-ip</code> and <code>t3-pod tcp --grant</code>: transparent TCP to approved private addresses, ranges or host names, optionally by port, and revocable live. No UDP or discovery</td><td class="v"><span class="chip c-good">Shipped b4</span></td></tr>
-      <tr><td>USB, serial, GPU devices</td><td><code>allow-device</code>, <code>gpu</code></td><td>None; validation forbids devices. Design for approved devices is on #38</td><td class="v"><span class="chip c-bad">Showstopper</span></td></tr>
-      <tr><td>X11, EPICS CA</td><td><code>--net=host</code></td><td>Not available; a CA gateway design is on #33 (parked)</td><td class="v"><span class="chip c-warn">Gap</span></td></tr>
-      <tr><td>Extra mounts</td><td><code>allow-write</code>, project mounts</td><td>Project mounts honoured; <code>--mount</code> and <code>--mount-rw</code>; parent workspace read-only unless <code>--writable-parent</code></td><td class="v"><span class="chip c-good">Tested</span></td></tr>
-      <tr><td>Install packages at runtime</td><td>Root <code>apt</code> in a terminal</td><td><b>Agents can run <code>apt-get update</code> and <code>apt-get install</code> live, with no rebuild.</b> The default profile is root with a writable system and six capabilities; apt goes through the HTTPS broker and packages survive a restart. <code>--strict</code> is read-only, so no apt</td><td class="v"><span class="chip c-good">Shipped b2</span></td></tr>
-      <tr><td>Container lifetime</td><td>One container per project, stopped and reused</td><td>Default profile: one container per project, stopped and reused; recreated automatically when the version, devcontainer config or launch options change; <code>t3-pod reset</code>. <code>--strict</code> stays throwaway</td><td class="v"><span class="chip c-good">Shipped b2</span></td></tr>
-      <tr><td>Shared caches</td><td><code>devcontainer-shared-cache</code> volume</td><td>Renamed to a t3-pod volume for each project</td><td class="v"><span class="chip c-info">By design</span></td></tr>
-      <tr><td>Verify</td><td><code>claude-sandbox verify</code></td><td><code>t3-pod verify</code> on the host and <code>verify-sandbox</code> in the pod, in both modes. 30/30 checks passed inside a live b7 devcontainer</td><td class="v"><span class="chip c-good">Shipped b6</span></td></tr>
-      <tr><td>External links</td><td>Opened by VS Code</td><td>Ordinary links clicked in T3 open in the host browser (b6). Links in the PR panel, sign-in dialog, integrated terminal and the "Open in Chrome" menu do not (#65)</td><td class="v"><span class="chip c-warn">Partial</span></td></tr>
-      <tr><td>T3 integrated browser preview</td><td>Not included</td><td>Fails in the default root devcontainer: with the Chrome libraries installed, Chrome still refuses to run as root with its sandbox on (#66, low priority)</td><td class="v"><span class="chip c-warn">Gap</span></td></tr>
-      <tr><td>Concurrent sessions</td><td>Any number of terminals</td><td>One session per project; any number of terminals attach with <code>t3-pod shell</code>, <code>claude</code>, <code>codex</code> or <code>exec</code>, alongside T3 threads</td><td class="v"><span class="chip c-good">Shipped b5</span></td></tr>
-      <tr><td>Supported images</td><td>Any Debian 13 or Ubuntu 24.04 container running as root</td><td>PCT images on x86-64 only (#31)</td><td class="v"><span class="chip c-warn">Partial</span></td></tr>
-    </tbody>
-  </table></div>
-</section>
-
-<section>
-  <div class="sec-head"><h2>Function: standalone pre-built container</h2><p>claude-sandbox's published image compared with t3-pod's dedicated image, pulled automatically at first launch (b4) or built with <code>t3-pod build</code>.</p></div>
-  <div class="tbl"><table>
-    <thead><tr><th>Capability</th><th>claude-sandbox image</th><th>t3-pod dedicated image</th><th>Status</th></tr></thead>
-    <tbody>
-      <tr><td>Toolchain</td><td>ubuntu-devcontainer base: uv, node, a venv in <code>/cache</code></td><td>Ubuntu 26.04 with curl, git, python3, ripgrep and socat; agents can add Ubuntu packages live with apt (#37 for built-in tools)</td><td class="v"><span class="chip c-bad">No uv or node</span></td></tr>
-      <tr><td>Packages</td><td>Root shell; changes last until the container is recreated</td><td>Same as devcontainers: agents run <code>apt-get install</code> live through the HTTPS broker; packages last until the container is recreated. Not with <code>--strict</code></td><td class="v"><span class="chip c-good">Shipped b2</span></td></tr>
-      <tr><td>Lifetime</td><td>Container reused; many sessions</td><td>Reused per project (b2); any number of terminals attach (b5). Removed at exit with <code>--strict</code></td><td class="v"><span class="chip c-good">Shipped b2</span></td></tr>
-      <tr><td>Shell config</td><td>Shared terminal-config, X11</td><td>The image's own <code>.bashrc</code> with a <code>[t3-pod name]</code> tag (b5); no terminal-config or shared history</td><td class="v"><span class="chip c-warn">Gap</span></td></tr>
-      <tr><td>Host network and devices</td><td>Host network by default; <code>--device</code>, <code>--gpu</code>, X11</td><td>No host network, by design; TCP to approved private addresses (b4). Devices on #38, X11 on #33</td><td class="v"><span class="chip c-warn">Planned</span></td></tr>
-      <tr><td>T3 interface</td><td>Not included in 5.5.0-beta.1</td><td>Confined Chromium window, automatic pairing</td><td class="v"><span class="chip c-good">Better</span></td></tr>
-    </tbody>
-  </table></div>
-</section>
-
-<section>
-  <div class="sec-head"><h2>Security: project devcontainer</h2></div>
-  <div class="tbl"><table>
-    <thead><tr><th>Threat</th><th>claude-sandbox</th><th>t3-pod</th><th>Verdict</th></tr></thead>
-    <tbody>
-      <tr><td>Agent egress</td><td>bubblewrap network namespace plus pasta; private ranges blocked; rest of the internet open</td><td>No network. A host CONNECT broker allows only public IPv4 on port 443, with a hostname list that can be changed during a session. Private TCP needs a named grant (b4)</td><td class="v"><span class="chip c-good">Better</span></td></tr>
-      <tr><td>Hooks and root shells bypassing egress</td><td>VS Code terminals and <code>postCreate</code> run on the host network, unfiltered</td><td>Every process, hooks included, goes through the broker</td><td class="v"><span class="chip c-good">Better</span></td></tr>
-      <tr><td>DNS and IPv6</td><td>DNS open; IPv6 fails closed</td><td>No DNS in the container; no IPv6</td><td class="v"><span class="chip c-good">Better</span></td></tr>
-      <tr><td>Host code: <code>initializeCommand</code> and the image build</td><td>VS Code runs them without review</td><td>Fingerprinted approval; <code>-y</code> refuses a changed config. Since b6 it covers the local build context, and <code>initializeCommand</code> (except a simple <code>mkdir -p</code>) needs review at every launch. Remote content is not pinned</td><td class="v"><span class="chip c-good">Better</span></td></tr>
-      <tr><td>Writable scope</td><td>The agent writes only the project folder</td><td>Project writable; the parent workspace (sibling repos) read-only unless <code>--writable-parent</code>, which names the risk on every launch</td><td class="v"><span class="chip c-info">Equal</span></td></tr>
-      <tr><td>Shared cache poisoning</td><td>Cache shared with other containers</td><td>Separate volume for each project</td><td class="v"><span class="chip c-good">Better</span></td></tr>
-      <tr><td>GitHub token</td><td>Stored in the container, readable by the agent</td><td>Kept in the host keyring and added by the broker. Read-only grant by default. A token saved in T3's own settings for PR views is readable in the pod, so keep that one read-only</td><td class="v"><span class="chip c-good">Better</span></td></tr>
-      <tr><td>Provider tokens</td><td>Hidden per agent: Codex cannot see <code>~/.claude</code></td><td>Both agents and <code>.env</code> share one container (#35)</td><td class="v"><span class="chip c-bad">Worse</span></td></tr>
-      <tr><td>Container privileges</td><td>Outer container: root, default capabilities, <code>/dev/net/tun</code>, writable root. The jail drops capabilities and adds a seccomp filter</td><td>Whole pod: <code>no-new-privileges</code>, seccomp, no devices, strict inspection before start. Default: container root (your own host account), six capabilities, writable system. <code>--strict</code>: uid 1000, no capabilities, read-only system</td><td class="v"><span class="chip c-good">Better</span></td></tr>
-      <tr><td>Agent binaries</td><td><code>curl … install.sh</code>, no hash check</td><td>Pinned versions with SHA-256 checks, mounted read-only from the t3-pod image; devcontainer CLI pinned and checked too</td><td class="v"><span class="chip c-good">Better</span></td></tr>
-      <tr><td>SELinux</td><td><code>label=disable</code></td><td><code>label=disable</code></td><td class="v"><span class="chip c-info">Equal</span></td></tr>
-    </tbody>
-  </table></div>
-</section>
-
-<section>
-  <div class="sec-head"><h2>Security: standalone pre-built container</h2></div>
-  <div class="tbl"><table>
-    <thead><tr><th>Threat</th><th>claude-sandbox image</th><th>t3-pod dedicated image</th><th>Verdict</th></tr></thead>
-    <tbody>
-      <tr><td>Egress</td><td>Outer container on the host network; only the jail is filtered</td><td>Whole container has no network; broker only</td><td class="v"><span class="chip c-good">Better</span></td></tr>
-      <tr><td>Cross-project leakage</td><td><code>/cache</code> volume shared read-write by every project</td><td>No shared cache</td><td class="v"><span class="chip c-good">Better</span></td></tr>
-      <tr><td>Secrets in the container</td><td>X11 cookie and the whole terminal-config folder, read-write</td><td>Neither present</td><td class="v"><span class="chip c-good">Better</span></td></tr>
-      <tr><td>Image trust</td><td>Pulled by version tag</td><td>Pulled by version tag, then the version label is checked. No digest pin (#37)</td><td class="v"><span class="chip c-info">Equal</span></td></tr>
-    </tbody>
-  </table></div>
-</section>
-
-<section>
-  <div class="sec-head"><h2>Isolation and interface</h2></div>
-  <div class="two">
-    <div class="note"><h3>No jail</h3><ul>
-      <li>t3-pod adds no bubblewrap, passt or tun.</li>
-      <li>Codex's own command sandbox (bubblewrap) runs inside the pod and is required, because it lets Claude Auto threads work with Codex threads. It works as root in the default profile, which has <code>CAP_SETFCAP</code>, and as uid 1000 with <code>--strict</code>.</li>
-      <li>The host browser runs in its own network namespace. That protects the UI, not the agent.</li>
-    </ul></div>
-    <div class="note"><h3>T3 as the primary interface</h3><ul>
-      <li>Dedicated image: T3 is the entry point, new threads default to Auto, and pairing is automatic.</li>
-      <li>Devcontainer: T3 starts with the devcontainer's environment and keeps its own thread volume; pairing tested.</li>
-      <li>Terminals: <code>t3-pod shell</code>, <code>claude</code>, <code>codex</code> and <code>exec</code> attach to a running session (b5). The window no longer ties up the launching terminal (b6).</li>
-      <li>Still missing: pull request views without a separate token (#1), some external links (#65), the integrated browser preview (#66) and Pi (#37).</li>
-    </ul></div>
-  </div>
-</section>
-
-<section>
-  <div class="sec-head"><h2>Gaps and where they are tracked</h2><p>DC = project devcontainer mode, SA = standalone pre-built container. Sizes are rough: S is hours, M a day or two, L more.</p>
-    <div class="legend"><span><span class="chip c-good">Shipped b2</span> released in that 0.1.0 beta</span><span><span class="chip c-info">Tracked</span> has an open issue</span><span><span class="chip c-warn">Proposed</span> a suggestion, not agreed work</span></div>
-  </div>
-  <div class="tbl rank"><table>
-    <thead><tr><th>#</th><th>Mode</th><th>Gap</th><th>Plan</th><th>Size</th><th>Tracking</th></tr></thead>
-    <tbody>
-      <tr><td>1</td><td><span class="mode">DC</span></td><td>Writable parent workspace mount</td><td>Parent read-only, project writable; <code>--writable-parent</code> opts in</td><td>S</td><td><span class="chip c-good">Shipped b2</span> <a class="trk" href="https://github.com/DiamondLightSource/t3-pod/issues/30">#30</a></td></tr>
-      <tr><td>2</td><td><span class="mode">Both</span></td><td>Private hosts by IP (IOC testing)</td><td>Transparent TCP to approved private addresses with <code>--allow-ip</code> or <code>t3-pod tcp</code>. UDP is not covered; for EPICS see #33</td><td>M</td><td><span class="chip c-good">Shipped b4</span> <a class="trk" href="https://github.com/DiamondLightSource/t3-pod/issues/4">#4</a></td></tr>
-      <tr><td>3</td><td><span class="mode">Both</span></td><td>USB and serial devices (IOC testing); GPUs later</td><td>Approved <code>--device</code> by <code>/dev/serial/by-id</code> path, <code>keep-groups</code>, exact device allowlist in validation</td><td>S–M</td><td><span class="chip c-info">Tracked</span> <a class="trk" href="https://github.com/DiamondLightSource/t3-pod/issues/38">#38</a></td></tr>
-      <tr><td>4</td><td><span class="mode">DC</span></td><td>Gaps in the approval fingerprint</td><td>Approval covers the local build context; host commands other than a simple <code>mkdir -p</code> are reviewed at every launch</td><td>S–M</td><td><span class="chip c-good">Shipped b6</span> <a class="trk" href="https://github.com/DiamondLightSource/t3-pod/issues/34">#34</a></td></tr>
-      <tr><td>5</td><td><span class="mode">DC</span></td><td>Full root mode (Codex sandbox failed there)</td><td>Fixed by <code>CAP_SETFCAP</code> (a RHEL 8 kernel rule for mapping uid 0); root is now the default profile</td><td>M</td><td><span class="chip c-good">Shipped b2</span> <a class="trk" href="https://github.com/DiamondLightSource/t3-pod/issues/30">#30</a></td></tr>
-      <tr><td>6</td><td><span class="mode">Both</span></td><td>Runtime package installs and a reused container</td><td>Agents run <code>apt-get update</code> and <code>apt-get install</code> live through the HTTPS broker, without a rebuild; the container is stopped and reused per project. Not with <code>--strict</code></td><td>M</td><td><span class="chip c-good">Shipped b2</span> <a class="trk" href="https://github.com/DiamondLightSource/t3-pod/issues/30">#30</a></td></tr>
-      <tr><td>7</td><td><span class="mode">Both</span></td><td>EPICS Channel Access and X11</td><td>CA gateway in the pod, TCP name search from host tools; nested X display</td><td>M–L</td><td><span class="chip c-info">Tracked</span> <a class="trk" href="https://github.com/DiamondLightSource/t3-pod/issues/33">#33</a> (parked)</td></tr>
-      <tr><td>8</td><td><span class="mode">Both</span></td><td>Forge tooling</td><td>b7 shipped the wider GitHub broker and T3's proxy support. Still open: T3 pull request views and PR creation without a separate token (#1, #15); GitLab broker and <code>glab</code> (#36)</td><td>M</td><td><span class="chip c-info">Tracked</span> <a class="trk" href="https://github.com/DiamondLightSource/t3-pod/issues/1">#1</a> <a class="trk" href="https://github.com/DiamondLightSource/t3-pod/issues/15">#15</a> <a class="trk" href="https://github.com/DiamondLightSource/t3-pod/issues/36">#36</a></td></tr>
-      <tr><td>9</td><td><span class="mode">Both</span></td><td>Agents share credentials</td><td>Separate uids or homes per provider, or mount only the profiles a session needs</td><td>S–M</td><td><span class="chip c-info">Tracked</span> <a class="trk" href="https://github.com/DiamondLightSource/t3-pod/issues/35">#35</a></td></tr>
-      <tr><td>10</td><td><span class="mode">DC</span></td><td>Images other than PCT (no uid-1000 user, root-only, non-glibc)</td><td>Extend the root profile to them; non-glibc images need other agent binaries</td><td>M</td><td><span class="chip c-info">Tracked</span> <a class="trk" href="https://github.com/DiamondLightSource/t3-pod/issues/31">#31</a></td></tr>
-      <tr><td>11</td><td><span class="mode">SA</span></td><td>Thin toolchain in the dedicated image</td><td>Add uv and node, or steer users to devcontainer mode. Ubuntu packages can already be added live with apt</td><td>M</td><td><span class="chip c-info">Tracked</span> <a class="trk" href="https://github.com/DiamondLightSource/t3-pod/issues/37">#37</a></td></tr>
-      <tr><td>12</td><td><span class="mode">Both</span></td><td>Smaller items: digest pin, Pi, <code>postAttachCommand</code>, MCP and notifications</td><td>See the checklist. Its second shell (b5) and devcontainer <code>verify</code> (b6) items have shipped</td><td>S each</td><td><span class="chip c-info">Tracked</span> <a class="trk" href="https://github.com/DiamondLightSource/t3-pod/issues/37">#37</a></td></tr>
-      <tr><td>13</td><td><span class="mode">Docs</span></td><td>The comparison page was out of date</td><td>Updated with the devcontainer release</td><td>S</td><td><span class="chip c-good">Shipped b2</span> <a class="trk" href="https://github.com/DiamondLightSource/t3-pod/issues/30">#30</a></td></tr>
-      <tr><td>14</td><td><span class="mode">Both</span></td><td>Some external links flash and close, or open in the confined browser</td><td>Cover the PR panel, sign-in dialog, integrated terminal and "Open in Chrome" menu. Ordinary links work since b6</td><td>S–M</td><td><span class="chip c-info">Tracked</span> <a class="trk" href="https://github.com/DiamondLightSource/t3-pod/issues/65">#65</a></td></tr>
-      <tr><td>15</td><td><span class="mode">DC</span></td><td>T3's integrated browser preview fails as root</td><td>Launch the preview with its sandbox intact, preferably as a non-root user; also check the dedicated image. Installing the libraries with apt already works</td><td>M</td><td><span class="chip c-info">Tracked</span> <a class="trk" href="https://github.com/DiamondLightSource/t3-pod/issues/66">#66</a> (low priority)</td></tr>
-      <tr><td>16</td><td><span class="mode">Both</span></td><td>Restricting HTTPS without cutting off the agents</td><td><code>t3-pod https --agents-only</code>. Today <code>--deny-all</code> also blocks Claude and Codex; listing the provider hosts by hand with <code>--set</code> is the alternative</td><td>S</td><td><span class="chip c-warn">Proposed</span> <a class="trk" href="https://github.com/DiamondLightSource/t3-pod/issues/67">#67</a></td></tr>
-      <tr><td>17</td><td><span class="mode">Both</span></td><td>Pod web servers on the host, host services in the pod, egress beyond HTTPS 443</td><td>Port relays in both directions and <code>host:port</code> rules</td><td>M</td><td><span class="chip c-info">Tracked</span> <a class="trk" href="https://github.com/DiamondLightSource/t3-pod/issues/42">#42</a></td></tr>
-    </tbody>
-  </table></div>
-</section>
-
-<section>
-  <div class="sec-head"><h2>Daily-use gaps from the user-side audit</h2><p>A second pass through claude-sandbox's commands, options, docs and skills, from the point of view of someone who uses it every day. Checked again against 0.1.0b7: the first four have shipped, and "No issue yet" means none was found on 15 December 2026.</p></div>
-  <div class="tbl"><table>
-    <thead><tr><th>Gap</th><th>claude-sandbox</th><th>t3-pod today</th><th>Impact</th><th>Remedy</th><th>Tracking</th></tr></thead>
-    <tbody>
-      <tr><td>Each project at its own path</td><td>Mounted at the same path as on the host</td><td>Each project is at <code>/workspaces/&lt;folder name&gt;</code>, with its own memory and resume list</td><td>Low</td><td>Remaining limit: folders with the same name share history</td><td><span class="chip c-good">Shipped b2</span></td></tr>
-      <tr><td>Git identity</td><td>Name and email taken from the host gitconfig</td><td>Only the global <code>user.name</code> and <code>user.email</code> are passed in</td><td>None left</td><td>Done</td><td><span class="chip c-good">Shipped b2</span></td></tr>
-      <tr><td>Remembered settings</td><td>Host and per-project config files</td><td>Launch options remembered per project, plus host-wide defaults in <code>~/.config/t3-pod/config.toml</code>; asks only when access changes. GitHub grants are remembered by name and confirmed each session (b6)</td><td>Low</td><td>Live HTTPS and TCP changes in a desktop session are not saved; set them at launch</td><td><span class="chip c-good">Shipped b5</span> <a class="trk" href="https://github.com/DiamondLightSource/t3-pod/issues/39">#39</a></td></tr>
-      <tr><td>Starting an agent from a terminal</td><td><code>claude-sandbox</code>, <code>… codex</code> with arguments passed through; your own shell</td><td><code>t3-pod claude</code>, <code>codex</code>, <code>shell</code> and <code>exec -- CMD</code>, with arguments passed through; they attach to a running session or start one</td><td>Low</td><td>The dedicated image still lacks your own prompt and shared history</td><td><span class="chip c-good">Shipped b5</span> <a class="trk" href="https://github.com/DiamondLightSource/t3-pod/issues/41">#41</a></td></tr>
-      <tr><td>Pod web servers and OAuth callbacks on the host</td><td>Host networking; <code>callback-port</code></td><td>Only the T3 pairing endpoint reaches the host</td><td>Medium–high</td><td><code>t3-pod forward PORT</code>, a relay to host loopback (M). Provider sign-in is on #58</td><td><span class="chip c-info">Tracked</span> <a class="trk" href="https://github.com/DiamondLightSource/t3-pod/issues/42">#42</a> <a class="trk" href="https://github.com/DiamondLightSource/t3-pod/issues/58">#58</a></td></tr>
-      <tr><td>Host loopback services (local model, database, MCP server)</td><td><code>local-port</code> relays</td><td>Refused today</td><td>Medium</td><td>Explicit, revocable grants for named ports (M)</td><td><span class="chip c-info">Tracked</span> <a class="trk" href="https://github.com/DiamondLightSource/t3-pod/issues/42">#42</a></td></tr>
-      <tr><td>Egress beyond HTTPS on 443</td><td>Public internet open in the jail</td><td>Public HTTPS on 443 only, plus granted private TCP (b4); plain HTTP fails. T3 and its agents set <code>NODE_USE_ENV_PROXY=1</code>, so Node <code>fetch</code> uses the proxy (b7)</td><td>Medium</td><td><code>host:port</code> rules and plain HTTP for allowed hosts (S)</td><td><span class="chip c-info">Tracked</span> <a class="trk" href="https://github.com/DiamondLightSource/t3-pod/issues/42">#42</a></td></tr>
-      <tr><td>Passing named host variables</td><td><code>pass-env</code> with a deny-list</td><td>Only <code>--env-file</code> and <code>containerEnv</code></td><td>Medium</td><td><code>--env NAME</code>, shown in the launch summary (S)</td><td><span class="chip c-bad">No issue yet</span></td></tr>
-      <tr><td>Downloads shared across projects</td><td>One cache volume for uv, pre-commit and Python builds</td><td>Caches are per project, so each new project downloads everything again</td><td>Medium</td><td>A shared, hash-checked download cache written by the launcher only (M)</td><td><span class="chip c-bad">No issue yet</span></td></tr>
-      <tr><td><code>.claude.json</code> safe with several projects</td><td>Whole config folder mounted</td><td>Single-file mount, written in place; can be corrupted by concurrent projects</td><td>Medium</td><td>Mount a folder and set <code>CLAUDE_CONFIG_DIR</code> (S)</td><td><span class="chip c-bad">No issue yet</span></td></tr>
-      <tr><td>Cleanup</td><td><code>clean</code> removes containers, images and orphaned venvs</td><td>Only <code>reset</code> for one project</td><td>Low–medium</td><td><code>t3-pod clean</code> (S)</td><td><span class="chip c-bad">No issue yet</span></td></tr>
-      <tr><td>Remote host with no desktop</td><td>Terminal-only CLI over SSH</td><td>The T3 window works over <code>ssh -X</code> (b4), and <code>t3-pod shell</code>, <code>claude</code> and <code>codex</code> over plain SSH (b5)</td><td>Low–medium</td><td>T3 in the laptop's browser through an SSH tunnel (M)</td><td><span class="chip c-info">Tracked</span> <a class="trk" href="https://github.com/DiamondLightSource/t3-pod/issues/45">#45</a></td></tr>
-      <tr><td>Prompt and status-line tag, shipped skills, VS Code extension, small items</td><td>Container tag in prompt and status line; browser-testing skills; <code>LANG</code>; clean stop on terminal close</td><td><code>t3-pod shell</code> has the prompt tag (b5), and a desktop session survives closing the terminal (b6); the rest is missing</td><td>Low</td><td>Small fixes; port the browser skill now that apt works</td><td><span class="chip c-bad">No issue yet</span></td></tr>
-    </tbody>
-  </table></div>
-</section>
-
-<section>
-  <div class="sec-head"><h2>What a claude-sandbox user gains</h2></div>
-  <div class="note"><ul>
-    <li>Agents install system packages live with <code>apt-get</code> while every download still goes through the HTTPS broker, with no rebuild (default profile).</li>
-    <li>The T3 window: parallel threads with worktrees, diff review, Claude and Codex side by side, Auto mode by default, automatic pairing.</li>
-    <li>HTTPS policy and TCP grants change or revoke during a session, without a restart.</li>
-    <li>GitHub tokens stay in the host keyring: the agent never reads a brokered PAT, and logins survive a rebuild.</li>
-    <li>Automatic recreate, with the reason shown, when the version, image, approved devcontainer files or launch options change.</li>
-    <li>Project devcontainers launch directly, with host-side code approved and fingerprinted, and sibling repos read-only.</li>
-    <li>Separate provider homes with <code>--config-profile</code> and <code>--isolated</code>.</li>
-    <li>The network boundary covers your own shell and every hook, not only the agent.</li>
-  </ul></div>
-</section>
-
-<section>
-  <div class="sec-head"><h2>What t3-pod will not do as-is</h2><p>These claude-sandbox behaviours conflict with the sandbox itself. Each has a narrower replacement or needs a deliberate, approved exception.</p></div>
-  <div class="tbl"><table>
-    <thead><tr><th>claude-sandbox can</th><th>Why t3-pod can't</th><th>Instead</th></tr></thead>
-    <tbody>
-      <tr><td>Host networking (<code>--net=host</code>)</td><td>It bypasses the egress broker, the core of the model</td><td>A path per protocol: approved private IPs (shipped b4, #4), CA gateway and nested X display (#33)</td></tr>
-      <tr><td>Reach any internal host or port</td><td>The HTTPS broker allows only public IPv4 on 443</td><td>TCP to an explicit, approved list of private addresses (shipped b4, #4); a site policy decision (#12)</td></tr>
-      <tr><td>Plain HTTP, SSH and other protocols</td><td>The broker is HTTPS CONNECT only</td><td>apt sources are switched to HTTPS for you (b2); SSH to approved private addresses (b4); Git over HTTPS with the token broker instead of SSH; plain HTTP for allowed hosts is on #42</td></tr>
-      <tr><td>Pass any device through</td><td>Validation forbids devices by default</td><td>Approved devices, each named at launch (#38)</td></tr>
-      <tr><td>Use the host Podman or Docker socket</td><td>That is full control of the user's account</td><td>Never; refused by design</td></tr>
-      <tr><td>Give root Podman's default capabilities and an unfiltered network</td><td>It would weaken the limits on the whole pod</td><td>Container root with six capabilities, a writable system and live <code>apt</code>, kept between launches (shipped b2). <code>--strict</code> is read-only and removed at exit</td></tr>
-    </tbody>
-  </table></div>
-</section>
-
-<section>
-  <div class="note"><h3>Not verified</h3><ul>
-    <li>Whether T3's Claude driver offers everything Claude Code does in a terminal (slash commands, plugins, hooks).</li>
-    <li>MCP servers and desktop notifications inside the pod (#37).</li>
-    <li>A recorded b7 run of Claude and Codex threads delegating to each other. b3 fixed the connection to T3's own tools that this needs (#44); the check is on #51.</li>
-    <li>Every new b7 GitHub broker operation against live GitHub; they were tested with fixtures (#64).</li>
-    <li>A live apt install in the dedicated image on b7, and the remaining desktop checks on #51.</li>
-  </ul></div>
-</section>
-
-<footer>Audit of the claude-sandbox and t3-pod source, docs and design issues, updated with the devcontainer end-to-end test on a DLS RHEL 8 workstation and reconciled with release 0.1.0b7. Prepared with Claude Code, 15 December 2026.</footer>
-</div>
-<script>
-// Let the docs page handle vertical scrolling as the tables reflow.
-const frame = window.frameElement;
-if (frame) {
-  new ResizeObserver(() => {
-    requestAnimationFrame(() => {
-      frame.style.height = document.body.offsetHeight + "px";
-    });
-  }).observe(document.body);
-}
-</script>
+<h1>Which workspace fits your project?</h1>
+<p>Both run Claude Code from a terminal. Choose t3-pod for T3 threads and
+diff review, or claude-sandbox if you need its VS Code workflow or device access.</p>
+<table>
+<thead>
+<tr><th scope="col">Task</th><th scope="col">claude-sandbox 5.5.0-beta.1</th><th scope="col">t3-pod 0.1.0b8</th></tr>
+</thead>
+<tbody>
+<tr>
+  <th scope="row">Start work</th>
+  <td>Use the standalone image or run inside a VS Code devcontainer. Supports Claude Code, Codex and Pi.</td>
+  <td>Run <code>t3-pod claude</code> or <code>t3-pod codex</code> directly, or open T3 with <code>t3-pod</code>. Use the dedicated image or launch a supported python-copier-template devcontainer without VS Code.</td>
+</tr>
+<tr>
+  <th scope="row">Install tools</th>
+  <td>The standalone image includes uv and Node. Root can install packages.</td>
+  <td>The dedicated image has a smaller toolset. In either workspace, apt installs persist until recreation by default. <code>--strict</code> makes the system read-only and removes the container at exit.</td>
+</tr>
+<tr>
+  <th scope="row">Share files</th>
+  <td>Configure additional writable paths with <code>allow-write</code>.</td>
+  <td>The project is writable. A devcontainer parent workspace is read-only by default. Add read-only or writable paths with <code>--mount</code> or <code>--mount-rw</code>.</td>
+</tr>
+<tr>
+  <th scope="row">Sign in</th>
+  <td>Provider homes are separated inside the agent jail.</td>
+  <td>Sign in through the CLI or T3 Providers. Supported PR, sign-in and terminal links open in your desktop browser with its usual logins. Check destinations. All workspace processes can read shared provider files and the profile’s optional <code>.env</code>. Use <code>--isolated</code> for temporary provider homes.</td>
+</tr>
+<tr>
+  <th scope="row">Use GitHub or GitLab</th>
+  <td>Use gh and glab in the container.</td>
+  <td>Host brokers offer restricted Git and API operations. A saved GitHub <code>readonly</code> grant is automatic when allowed, even with <code>--isolated</code>. Raw token sharing is opt-in and lets every process copy the token. <code>--no-gh-auth</code> skips startup grants. GitLab grants are explicit and expire at session end.</td>
+</tr>
+<tr>
+  <th scope="row">Limit networking</th>
+  <td>The agent jail blocks private ranges by default. Devcontainer terminals outside the jail have host networking.</td>
+  <td>Agents and terminals share a proxy for public IPv4 HTTPS on port 443 by default. Allow exact names with other permitted ports. After sign-in, <code>t3-pod https --agents-only</code> narrows access to provider hosts. <code>t3-pod https --reset</code> restores the launch policy.</td>
+</tr>
+<tr>
+  <th scope="row">Reach a service</th>
+  <td>Host networking outside the jail, with local and callback port relays for the agent.</td>
+  <td>Publish a workspace server on host loopback with <code>t3-pod forward</code>. Grant access to a host loopback port or private device with <code>t3-pod tcp --grant</code>. Revoke each separately with <code>--revoke</code>. HTTPS rules do not affect these connections.</td>
+</tr>
+<tr>
+  <th scope="row">Use hardware</th>
+  <td>Device and GPU options, X11 and host networking for EPICS tools.</td>
+  <td>No device mounts, GPU, workspace X11 or UDP discovery. A TCP grant can reach a known device address and port.</td>
+</tr>
+</tbody>
+</table>
+<h2>After 0.1.0b8</h2>
+<p>On main, unchanged launches omit the access summary unless you pass
+<code>--show-access</code>. T3 Settings can discover an explicitly shared
+GitHub account through the bundled gh client. In b8, token lookup can work
+even when Settings reports the CLI unavailable.</p>
+<h2>What still needs checking</h2>
+<p>A b7 devcontainer passed 30/30 verification checks. That run did not test
+b8 sign-in, desktop links or forwarding. Check these on your own host
+(see <a href="https://github.com/DiamondLightSource/t3-pod/issues/51" target="_blank" rel="noopener">#51</a>).
+<a href="https://github.com/DiamondLightSource/t3-pod/issues/38" target="_blank" rel="noopener">Device access</a>
+and an <a href="https://github.com/DiamondLightSource/t3-pod/issues/33" target="_blank" rel="noopener">EPICS gateway</a>
+are proposals.</p>
 </body>
 </html>

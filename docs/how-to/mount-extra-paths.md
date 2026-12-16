@@ -1,10 +1,10 @@
 # Mount extra files and directories
 
 Repeat `--mount PATH` for read-only access or `--mount-rw PATH` for host
-writes with `start` or `shell`. For example, using a disposable project
-as in [](../tutorials/try-it.md),
+writes with `start` or `shell`. Try this in a host terminal with a disposable project.
 
 ```bash
+project=$(mktemp -d)
 fixtures=$(mktemp -d)
 mkdir "$fixtures/reference data" "$fixtures/results"
 echo example > "$fixtures/notes.txt"

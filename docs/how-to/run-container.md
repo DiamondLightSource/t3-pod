@@ -15,7 +15,7 @@ The launcher pulls the version tag, checks that its
 tags it as `localhost/t3-pod:VERSION`, the same name `t3-pod build`
 produces. Installing a released launcher already trusts the same
 publisher; the label checks compatibility, not authenticity. See
-[](../tutorials/installation.md) for building the image locally instead.
+[](installation.md) for building the image locally instead.
 
 ## How the image is built
 

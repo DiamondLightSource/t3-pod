@@ -28,7 +28,7 @@ t3-pod                         # shared provider profile
 t3-pod --no-env-file           # share providers without the profile .env
 t3-pod --env-file ~/.env       # explicitly select another read-only file
 t3-pod --config-profile work   # ~/.config/t3-pod/profiles/work
-t3-pod --isolated --no-gh-auth # temporary provider homes, no automatic PAT
+t3-pod --isolated --no-gh-auth # temporary provider homes, no startup GitHub grants
 ```
 
 **Trust every project that uses the same profile.** Agents can read
@@ -49,11 +49,9 @@ may still be visible. Use a fresh project path for a clean test.
 
 ## Sign in from the confined window
 
-Use an image built with the provider sign-in change. Existing logins need
-no migration. In **Settings → Providers**, start sign-in and use your
+In **Settings → Providers**, start sign-in and use your
 normal browser. If the button does nothing, use **Copy sign-in link**
-where available. Buttons without a copy option still depend on
-[external link support](https://github.com/DiamondLightSource/t3-pod/issues/65).
+where available. Check the destination and account before approving.
 
 - **Claude Code** — Paste the code Claude shows into the same T3 window.
 - **Codex** — Choose ChatGPT and enter T3's device code on the provider's
@@ -66,9 +64,8 @@ where available. Buttons without a copy option still depend on
   is needed. Skip **Use T3 desktop for automatic return** in the pod.
 
 Treat links, codes and redirects as secrets. Keep them out of chat,
-terminal commands, screenshots and logs. Check the account in the host
-browser before approving. Use separate browser profiles for different
-accounts. Cancel in T3 to abandon an attempt. After cancellation, expiry
+terminal commands, screenshots and logs. Use separate browser profiles for
+different accounts. Cancel in T3 to abandon an attempt. After cancellation, expiry
 or failure, start again with the new link and code.
 
 To check concurrent sign-ins, use two fresh project directories with

@@ -1,94 +1,73 @@
-# Try a disposable workspace
+# Start your first Claude session
 
-This tutorial launches T3 Code on a throwaway project, checks the sandbox
-and shuts it down again.
+Open a **host terminal** in a trusted project folder, never your home
+directory. You'll need a Claude licence, x86-64 Linux, rootless Podman,
+iproute2 and [uv](https://docs.astral.sh/uv/).
 
-**Experimental.** Start with a disposable, trusted project. Treat the
-mounted folder, Git metadata, terminals, T3 state and shared provider
-files as accessible to the agent. By default this includes credentials,
-history, settings and any `.env` in `~/.config/terminal-config`. Use
-`--isolated --no-gh-auth` for a first test without those integrations.
-Do not use this to isolate untrusted code on a sensitive workstation.
-
-## Requirements
-
-Use Linux on x86-64 or ARM64, [uv](https://docs.astral.sh/uv/), local rootless Podman,
-iproute2 and Chrome or Chromium. uv supplies Python 3.11 or newer if the
-system Python is older. Tested on x86-64 Ubuntu 26.04 with Podman 5.7.
-Keep the launcher installation or checkout outside the project you give
-the agent.
-
-## Install and launch
-
-Install the released launcher from PyPI and launch it on a throwaway
-project. The first launch pulls the published workspace image for the
-installed version (x86-64 only), as described in [](installation.md).
+## Install on the host
 
 ```bash
-uv tool install t3-pod
-project=$(mktemp -d)
-git init "$project"
-t3-pod --project "$project" --isolated --no-gh-auth
+uv tool install 't3-pod==0.1.0b8'
+t3-pod --version
 ```
 
-For a development version, or on ARM64, install from a trusted checkout
-and build the image locally instead. The build downloads pinned T3, Codex
-and Claude Code archives and checks their SHA-256 hashes.
+Expect `0.1.0b8`. If the command isn't found, run `uv tool update-shell`
+and reopen your terminal in the same folder.
+
+## Choose how to work
+
+Run **one** command on the host. The first launch downloads the matching
+image. If offered a devcontainer, answer `n` to use the standard image.
+
+| Interface | Host command | What opens |
+| --- | --- | --- |
+| Claude Code directly | `t3-pod claude` | Claude in this terminal |
+| T3 Code with Claude | `t3-pod` | A Chrome or Chromium window that pairs automatically |
+
+Review access before answering `y`. Claude can edit this folder and Git
+metadata, use public HTTPS and access shared logins, settings, history
+and any `.env` in `~/.config/terminal-config`. A saved GitHub `readonly`
+profile is granted automatically when allowed. If you opted into raw
+token sharing, any workspace process can copy it. Decline extra grants.
+
+To skip these integrations, cancel and put `--isolated --no-gh-auth` immediately
+after `t3-pod` in your command. This uses temporary provider homes and
+skips startup GitHub grants. Project files and T3 state still persist.
+
+## Sign in and check
+
+- **Terminal** — Follow Claude's login prompt. Open the link in your
+  usual browser and return the code to Claude if asked.
+- **T3 window** — In **Settings → Providers**, sign in to Claude Code.
+  Use **Copy sign-in link** if the browser doesn't open. Paste the code
+  back into T3. Start a new thread with Claude selected. New threads
+  default to Auto and can run commands without asking.
+
+Check you’re using your DLS account. Keep pairing links and login codes
+private. Try this in **Claude’s prompt or the T3 thread**.
+
+> Run `pwd` and list the top-level files. Don't change anything.
+
+Expect `/workspaces/<folder name>` and your files. Leave the session open.
+Run this in **another host terminal** in the same folder.
 
 ```bash
-git clone https://github.com/DiamondLightSource/t3-pod.git
-cd t3-pod
-uv tool install .
-t3-pod build
+t3-pod verify
 ```
 
-The launcher asks before mounting the project.
-The first window uses T3's one-time pairing URL. Its fragment can appear
-in the browser process arguments. Once the window opens, you get your
-host prompt back. You can close this terminal or run commands here.
+Look for all checks passing. If any fail, stop before continuing and
+[check the workspace](../how-to/verify-workspace.md).
 
-```bash
-t3-pod verify --project "$project"
-t3-pod shell --project "$project"
-```
+## Finish and reopen
 
-Close the window while that shell stays open. From another host terminal
-you can reopen it with `t3-pod window --project "$project"`. With the window
-closed, exit the last attached shell to stop the session. T3's integrated
-terminals do not keep it running. To force a stop, use
-`t3-pod stop --project "$project"`.
+Save your work. Type `/exit` in Claude or close the T3 window. With no
+other commands attached, the session stops. Run the same host command
+in the same folder to reopen. Files persist. Running processes stop.
 
-Save your work before closing. Relaunching restores persistent files and
-threads, but cannot recover running processes or unsaved work. The default
-container keeps installed packages until recreation or `t3-pod reset`.
-A `--strict` container is removed at exit.
+## Need more access?
 
-The project defaults to the current directory. Use `shell` to skip the
-window, or to open more shells in a running session; see
-[](../how-to/terminal.md) for Claude Code, Codex and other commands. Set
-`T3_POD_BROWSER` to select a Chromium-based browser. The window also
-works over `ssh -X`: a TCP display such as `localhost:10.0` is relayed
-into the browser's network namespace. After pulling a new version of a
-checkout, repeat `uv tool install --force .` and `t3-pod build`.
-Without installing, `./t3-pod` in the checkout runs the same launcher
-with the system `python3`, which must be 3.11 or newer. See
-[](installation.md) for version matching and upgrades.
-
-External web links in replies open in your default desktop browser via
-`xdg-open`, with your usual logins. Check the destination before clicking.
-If the opener is unavailable or a menu action appears to do nothing,
-right-click the link and copy its address into your browser. In Linked
-Items, right-click a link for **Open in desktop browser** or use the
-ellipsis for T3's own actions. Other menu commands and buttons such as
-**Manage usage** may still open a confined window or do nothing.
-Terminal links to loopback addresses such as `localhost` and `127.0.0.1`
-can be silently refused. The desktop browser and the workspace
-have separate loopback interfaces.
-
-## Next steps
-
-- [](../explanations/security-model.md) describes what the agent can reach.
-- [](../how-to/provider-profiles.md) shares Claude and Codex logins across projects.
-- [](../how-to/github-access.md) grants GitHub tokens from the host keyring.
-- [](../how-to/https-policy.md) narrows outbound HTTPS to named hosts.
-- [](../how-to/verify-workspace.md) checks a running session.
+- [Change or reset HTTPS access](../how-to/https-policy.md)
+- [Grant or revoke TCP access and forward ports](../how-to/tcp-relay.md)
+- [Mount extra files or directories](../how-to/mount-extra-paths.md)
+- [Manage provider files](../how-to/provider-profiles.md) or
+  [withdraw GitHub access](../how-to/github-access.md)
