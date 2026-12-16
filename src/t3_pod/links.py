@@ -255,7 +255,16 @@ def open_outside(opener: str, url: str) -> None:
 
 
 class Links:
-    def __init__(self, send: Callable[[Message], None], show: Callable[[str], None]):
+    def __init__(
+        self,
+        send: Callable[[Message], None],
+        show: Callable[[str], None] | None,
+        appearance: str = "",
+        installed: threading.Event | None = None,
+    ):
+        self.installed = installed
+        self.registration: int | None = None
+        self.appearance = appearance
         self.send = send
         self.show = show
         self.counter = 0
@@ -284,14 +293,37 @@ class Links:
     def handle(self, message: Message) -> None:
         session = message.get("sessionId", "")
         params = message.get("params", {})
+        if (
+            self.installed
+            and self.registration is not None
+            and self.registration == message.get("id")
+            and message.get("result", {}).get("identifier")
+        ):
+            self.installed.set()
+        if message.get("method") == "Target.attachedToTarget":
+            session = params["sessionId"]
+            self.call("Page.enable", session)
+            if self.appearance:
+                self.call(
+                    "Page.addScriptToEvaluateOnNewDocument",
+                    session,
+                    source=self.appearance,
+                    worldName="t3-pod-appearance",
+                    runImmediately=True,
+                )
+                target = params.get("targetInfo", {})
+                if self.registration is None and not target.get("openerId"):
+                    self.registration = self.counter
+            if not self.show:
+                self.call("Runtime.runIfWaitingForDebugger", session)
+        if not self.show:
+            return
         match message.get("method"):
             case "Target.attachedToTarget":
-                session = params["sessionId"]
                 target = params["targetInfo"]
                 self.targets[session] = target["targetId"]
                 if opener := target.get("openerId"):
                     self.popups[session] = (target["targetId"], opener)
-                self.call("Page.enable", session)
                 self.call("Runtime.enable", session)
                 self.call(
                     "Runtime.addBinding",
@@ -377,7 +409,13 @@ class Links:
             self.blank.discard(target)
 
 
-def serve(read: int, write: int, show: Callable[[str], None]) -> None:
+def serve(
+    read: int,
+    write: int,
+    show: Callable[[str], None] | None,
+    appearance: str = "",
+    installed: threading.Event | None = None,
+) -> None:
     """Read and write NUL-delimited CDP messages until Chromium exits."""
 
     def send(message: Message) -> None:
@@ -385,7 +423,7 @@ def serve(read: int, write: int, show: Callable[[str], None]) -> None:
         while data:
             data = data[os.write(write, data) :]
 
-    links = Links(send, show)
+    links = Links(send, show, appearance, installed)
     buffer = b""
     try:
         links.start()
@@ -400,8 +438,10 @@ def serve(read: int, write: int, show: Callable[[str], None]) -> None:
         os.close(write)
 
 
-def configure(command: list[str]) -> Callable[[int, int], None] | None:
-    """Enable the private pipe only when the host can handle links."""
+def configure(
+    command: list[str], appearance: str = "", installed: threading.Event | None = None
+) -> Callable[[int, int], None] | None:
+    """Use the private pipe for desktop links or configured appearance."""
     opener = shutil.which("xdg-open")
     if not opener:
         print(
@@ -409,6 +449,12 @@ def configure(command: list[str]) -> Callable[[int, int], None] | None:
             "copy its address into your browser.",
             file=sys.stderr,
         )
-        return None
+        if not appearance:
+            return None
     command.insert(1, "--remote-debugging-pipe")
-    return partial(serve, show=partial(open_outside, opener))
+    return partial(
+        serve,
+        show=partial(open_outside, opener) if opener else None,
+        appearance=appearance,
+        installed=installed,
+    )

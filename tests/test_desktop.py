@@ -15,6 +15,7 @@ import pytest
 
 from t3_pod import cli, control, github, relay, runtime, settings
 from t3_pod.endpoint import Endpoint
+from t3_pod.window import Confined
 
 CID = "c" * 64
 
@@ -23,12 +24,32 @@ def desktop(project: Path, mode: str) -> int:
     runtime.STATE = project.parent / "state"
     space = runtime.Workspace(project)
     settings.save(space, settings.LaunchOptions(), [])
-    prepared = cli.Prepared(settings.LaunchOptions(), None, (), None, None, (), [], [])
+    options = settings.LaunchOptions(isolated=mode == "devcontainer")
+    prepared = cli.Prepared(options, None, (), None, None, (), [], [])
     if mode == "devcontainer":
         space.devcontainer = MagicMock(home="/root", folder_in_pod=space.folder)
         space.devcontainer.container.return_value = contextlib.nullcontext(CID)
 
-    def browser(*args: Any, **kwargs: Any):
+    def browser(confined: Confined, command: list[str], **kwargs: Any):
+        pipe = kwargs["control"].keywords
+        if mode in ("dedicated", "devcontainer"):
+            assert '"fontSizeInterface": 19' in pipe["appearance"]
+            assert command[-1].startswith(
+                "--app=http://127.0.0.1:3773/pair?t3-pod-launch="
+            )
+            assert command[-1].endswith("#token=fixture")
+            # Before Chrome acknowledges registration, even an early request
+            # cannot reach the endpoint. Simulate a wait timeout without sleeping.
+            with patch.object(Endpoint, "connect") as connect:
+                with patch.object(pipe["installed"], "wait", return_value=False):
+                    with pytest.raises(ConnectionRefusedError):
+                        confined.routes[3773]()
+                connect.assert_not_called()
+                pipe["installed"].set()
+                confined.routes[3773]()
+                connect.assert_called_once_with()
+        else:
+            pipe["installed"].set()
         if mode == "failure":
             return 2
         (project / "supervisor").write_text(str(os.getsid(0)))
@@ -52,7 +73,9 @@ def desktop(project: Path, mode: str) -> int:
         patch.object(cli.window, "find_browser", return_value="chromium"),
         patch.object(cli.window, "window_open", side_effect=[False, mode != "timeout"]),
         patch.object(cli.window.Confined, "run", browser),
-        patch.object(cli, "browser_url", return_value="http://127.0.0.1"),
+        patch.object(
+            cli, "browser_url", return_value="http://127.0.0.1:3773/pair#token=fixture"
+        ),
         patch.object(cli, "keep", side_effect=AssertionError),
         patch.object(cli, "in_pod", side_effect=AssertionError),
     ):
@@ -72,6 +95,9 @@ def test_desktop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str):
     project.mkdir()
     space = runtime.Workspace(project)
     folder = space.state / CID
+    config = tmp_path / ".config/t3-pod"
+    config.mkdir(parents=True)
+    (config / "appearance.toml").write_text("[defaults]\nfontSizeInterface = 19")
     with tempfile.TemporaryDirectory() as runtime_dir:
         # communicate() also waits for inherited output pipes to close.
         result = subprocess.run(
@@ -79,7 +105,7 @@ def test_desktop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str):
             capture_output=True,
             text=True,
             timeout=15,
-            env={**os.environ, "XDG_RUNTIME_DIR": runtime_dir},
+            env={**os.environ, "XDG_RUNTIME_DIR": runtime_dir, "HOME": str(tmp_path)},
         )
         if mode in ("failure", "timeout"):
             assert result.returncode == 1

@@ -5,16 +5,19 @@ import contextlib
 import dataclasses
 import io
 import os
+import secrets
 import shlex
 import signal
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import NoReturn
 
 from . import __version__, control, devcontainer, engine, gitlab, links, relay, window
+from .appearance import script as appearance_script
 from .endpoint import Endpoint
 from .github import grant as grant_profiles
 from .github import grant_options, manage, manage_profiles, proposed
@@ -47,12 +50,27 @@ def open_window(workspace: Workspace, ready: Callable[[], None] | None = None) -
     browser = window.find_browser(os.environ)
     if not browser:
         raise ValueError("Install Chrome or Chromium, or use t3-pod shell")
+    appearance = appearance_script(workspace.project)
     window.check()
     window.restrict(profile)
     display = window.x_display(os.environ)
-    with window.Confined(3773, endpoint.connect, display) as confined:
+    installed = threading.Event()
+
+    def connect():
+        if not installed.wait(30):
+            raise ConnectionRefusedError
+        return endpoint.connect()
+
+    route = connect if appearance else endpoint.connect
+    with window.Confined(3773, route, display) as confined:
         command = window.browser_command(browser, profile, 3773)
-        command[-1] = "--app=" + browser_url(endpoint, profile, log)
+        url = browser_url(endpoint, profile, log)
+        if appearance:
+            # Chrome may start --app before CDP attaches. Force a cache miss so
+            # even the first document waits for the script on the private pipe.
+            base, sep, fragment = url.partition("#")
+            url = f"{base}?t3-pod-launch={secrets.token_hex(12)}{sep}{fragment}"
+        command[-1] = "--app=" + url
 
         # Let Confined.run reap Chrome and its process group on termination.
         def terminate(_signum: int, _frame: object) -> None:
@@ -67,6 +85,10 @@ def open_window(workspace: Workspace, ready: Callable[[], None] | None = None) -
         def ended() -> bool:
             nonlocal reason, ready
             reason = endpoint.ended()
+            if appearance and not installed.is_set() and not reason:
+                if time.monotonic() >= deadline:
+                    raise window.BrowserError("Timed out installing browser appearance")
+                return False
             if ready and not reason:
                 if window.window_open(profile):
                     ready()
@@ -75,7 +97,7 @@ def open_window(workspace: Workspace, ready: Callable[[], None] | None = None) -
                     raise window.BrowserError("Timed out waiting for the browser")
             return reason is not None
 
-        control_pipe = links.configure(command)
+        control_pipe = links.configure(command, appearance, installed)
         status = confined.run(command, quiet=True, until=ended, control=control_pipe)
     # Say why, or the window just vanishes.
     if reason:
