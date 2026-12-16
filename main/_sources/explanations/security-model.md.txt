@@ -1,6 +1,6 @@
 # Security model and limits
 
-t3-pod is **experimental**. Treat the mounted folder, Git metadata,
+Treat the mounted folder, Git metadata,
 terminals, T3 state and shared provider files as accessible to the agent.
 By default this includes credentials, history, settings and any `.env` in
 `~/.config/terminal-config`. Do not use it to isolate untrusted code on a

@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Build or upgrade the workspace image &#8212; t3-pod 0.1.0b9.dev31+g5ce428e49 documentation</title>
+    <title>Build or upgrade the workspace image &#8212; t3-pod 0.1.0b10.dev4+ga7c96cfc4 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=5729305f"></script>
+    <script src="../_static/documentation_options.js?v=5e1e9f82"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -504,7 +504,7 @@
                   
   <section id="build-or-upgrade-the-workspace-image">
 <h1>Build or upgrade the workspace image<a class="headerlink" href="#build-or-upgrade-the-workspace-image" title="Link to this heading">#</a></h1>
-<p>For the published x86-64 beta, start with <a class="reference internal" href="../tutorials/try-it.html"><span class="std std-doc">Start your first Claude session</span></a>.
+<p>For the published x86-64 release, start with <a class="reference internal" href="../tutorials/try-it.html"><span class="std std-doc">Start your first Claude session</span></a>.
 For local builds use Linux with rootless Podman, iproute2 and uv.
 See <a class="reference internal" href="run-container.html"><span class="std std-doc">Use the published workspace image</span></a> for how the launcher selects a release image.</p>
 <section id="build-locally">
@@ -544,8 +544,9 @@ No registry image or published wheel is required to build locally.</p>
 <h2>Upgrade<a class="headerlink" href="#upgrade" title="Link to this heading">#</a></h2>
 <p>Before upgrading, close workspace windows and exit attached shells, or
 run <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">stop</span></code> for each running project.</p>
-<p>If you followed the tutorial, uv pinned the beta. Replace <code class="docutils literal notranslate"><span class="pre">NEW_VERSION</span></code>
-in <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">tool</span> <span class="pre">install</span> <span class="pre">'t3-pod==NEW_VERSION'</span></code> with the release you want.
+<p>If you pinned an exact beta version, run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">tool</span> <span class="pre">install</span> <span class="pre">--force</span> <span class="pre">t3-pod</span></code>
+once to remove the pin and install the latest stable release.
+For regular upgrades, run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">tool</span> <span class="pre">upgrade</span> <span class="pre">t3-pod</span></code>.
 Check <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">--version</span></code>. The next launch pulls the matching image.</p>
 <p>For a local build, install the new wheel with <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">tool</span> <span class="pre">install</span> <span class="pre">--force</span> <span class="pre">/path/to/new.whl</span></code> using the real
 wheel filename, check <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">--version</span></code>, then repeat the build with that

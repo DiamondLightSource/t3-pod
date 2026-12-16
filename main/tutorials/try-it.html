@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Start your first Claude session &#8212; t3-pod 0.1.0b9.dev31+g5ce428e49 documentation</title>
+    <title>Start your first Claude session &#8212; t3-pod 0.1.0b10.dev4+ga7c96cfc4 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=5729305f"></script>
+    <script src="../_static/documentation_options.js?v=5e1e9f82"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -484,11 +484,12 @@ directory. You’ll need a Claude licence, x86-64 Linux, rootless Podman,
 iproute2 and <a class="reference external" href="https://docs.astral.sh/uv/">uv</a>.</p>
 <section id="install-on-the-host">
 <h2>Install on the host<a class="headerlink" href="#install-on-the-host" title="Link to this heading">#</a></h2>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>tool<span class="w"> </span>install<span class="w"> </span><span class="s1">'t3-pod==0.1.0b8'</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>tool<span class="w"> </span>install<span class="w"> </span>t3-pod
 t3-pod<span class="w"> </span>--version
 </pre></div>
 </div>
-<p>Expect <code class="docutils literal notranslate"><span class="pre">0.1.0b8</span></code>. If the command isn’t found, run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">tool</span> <span class="pre">update-shell</span></code>
+<p>Check that the printed version matches the one uv installed.
+If the command isn’t found, run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">tool</span> <span class="pre">update-shell</span></code>
 and reopen your terminal in the same folder.</p>
 </section>
 <section id="choose-how-to-work">

@@ -1,6 +1,6 @@
 # Build or upgrade the workspace image
 
-For the published x86-64 beta, start with [](../tutorials/try-it.md).
+For the published x86-64 release, start with [](../tutorials/try-it.md).
 For local builds use Linux with rootless Podman, iproute2 and uv.
 See [](run-container.md) for how the launcher selects a release image.
 
@@ -48,8 +48,9 @@ No registry image or published wheel is required to build locally.
 Before upgrading, close workspace windows and exit attached shells, or
 run `t3-pod stop` for each running project.
 
-If you followed the tutorial, uv pinned the beta. Replace `NEW_VERSION`
-in `uv tool install 't3-pod==NEW_VERSION'` with the release you want.
+If you pinned an exact beta version, run `uv tool install --force t3-pod`
+once to remove the pin and install the latest stable release.
+For regular upgrades, run `uv tool upgrade t3-pod`.
 Check `t3-pod --version`. The next launch pulls the matching image.
 
 For a local build, install the new wheel with `uv tool install --force /path/to/new.whl` using the real
