@@ -335,6 +335,7 @@ def test_first_launch_summary(
         assert cli.prepare(space, flags(show_access=True), False)
         out = capsys.readouterr().out
         assert "root with six capabilities" in out and "shared credentials" in out
+        assert "Git metadata" in out
         assert "hidden" not in out
         assert cli.prepare(space, flags(allow=["example.org"], no_env_file=True), False)
         out = capsys.readouterr().out

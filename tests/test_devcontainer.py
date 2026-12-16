@@ -780,6 +780,7 @@ def test_changed_dockerfile_launch_error(
     args = [
         "shell",
         "--devcontainer",
+        "--show-access",
         "--strict",
         "--config-profile",
         "test-b",
@@ -801,6 +802,7 @@ def test_changed_dockerfile_launch_error(
             "Strict mode: read-only system"
         )
         assert out.count("Project devcontainer:") == 1
+        assert "Container user: uid 1000" in out and "Git metadata" not in out
         (project / "Dockerfile").write_text("FROM other\n")
         assert cli.main([*args, "--yes"]) == 1
         launch.assert_called_once()

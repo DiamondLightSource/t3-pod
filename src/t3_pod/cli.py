@@ -245,7 +245,8 @@ def prepare(workspace: Workspace, opts: object, yes: bool) -> Prepared | None:
         if options.strict:
             detail("Strict mode: read-only system, no package installs.")
         if full:
-            detail("Agents can edit the project, including Git metadata.")
+            if not dev:
+                detail("Agents can edit the project, including Git metadata.")
             if options.strict:
                 detail("Container user: uid 1000, no capabilities.")
             else:

@@ -60,7 +60,7 @@ exits, t3-pod stops the container or removes it under `--strict`. If other
 terminals are attached, t3-pod first asks before cutting them off.
 
 ```text
-Stopping the session cuts off 1 attached terminal(s). Stop now? [y/N]
+t3-pod: Stop now and disconnect 1 attached terminal? [y/N]
 ```
 
 Answer `n` to keep the session up until they exit; Ctrl-C then stops it at
