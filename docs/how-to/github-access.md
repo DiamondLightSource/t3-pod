@@ -211,7 +211,8 @@ Try opening issues and PRs in an isolated project with the grant active.
 For Settings discovery, `gh --version` identifies the restricted t3-pod shim.
 `gh auth status --json hosts` reports the shared account's login from
 `api.github.com/user` without printing the PAT. If T3 selects an account
-with `--user`, the token lookup also checks that login. Both checks need
+with `--user`, the shim checks that login. On a mismatch, T3 retries
+without `--user` and can use the shared PAT as its owner. Both checks need
 live API access and an active shared grant. Broker-only profiles remain
 available through `gh-auth` and do not appear in discovery.
 
