@@ -23,12 +23,15 @@ def desktop(project: Path, mode: str) -> int:
     runtime.STATE = project.parent / "state"
     space = runtime.Workspace(project)
     settings.save(space, settings.LaunchOptions(), [])
-    prepared = cli.Prepared(settings.LaunchOptions(), None, (), None, None, (), [], [])
+    options = settings.LaunchOptions(isolated=mode == "devcontainer")
+    prepared = cli.Prepared(options, None, (), None, None, (), [], [])
     if mode == "devcontainer":
         space.devcontainer = MagicMock(home="/root", folder_in_pod=space.folder)
         space.devcontainer.container.return_value = contextlib.nullcontext(CID)
 
     def browser(*args: Any, **kwargs: Any):
+        if mode in ("dedicated", "devcontainer"):
+            assert '"fontSizeInterface": 19' in kwargs["control"].keywords["appearance"]
         if mode == "failure":
             return 2
         (project / "supervisor").write_text(str(os.getsid(0)))
@@ -72,6 +75,9 @@ def test_desktop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str):
     project.mkdir()
     space = runtime.Workspace(project)
     folder = space.state / CID
+    config = tmp_path / ".config/t3-pod"
+    config.mkdir(parents=True)
+    (config / "appearance.toml").write_text("[defaults]\nfontSizeInterface = 19")
     with tempfile.TemporaryDirectory() as runtime_dir:
         # communicate() also waits for inherited output pipes to close.
         result = subprocess.run(
@@ -79,7 +85,7 @@ def test_desktop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str):
             capture_output=True,
             text=True,
             timeout=15,
-            env={**os.environ, "XDG_RUNTIME_DIR": runtime_dir},
+            env={**os.environ, "XDG_RUNTIME_DIR": runtime_dir, "HOME": str(tmp_path)},
         )
         if mode in ("failure", "timeout"):
             assert result.returncode == 1
