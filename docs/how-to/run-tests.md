@@ -1,5 +1,8 @@
 # Run the test suites
 
+For release checks on a rootless Podman host and the b8 baseline, see
+[](acceptance.md).
+
 For a worked T3 issue-to-PR example and setup instructions, see
 [](pr-super-cycle.md).
 
