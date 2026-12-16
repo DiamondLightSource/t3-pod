@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Security model and limits &#8212; t3-pod 0.1.0b9.dev17+g4618d0bbd documentation</title>
+    <title>Security model and limits &#8212; t3-pod 0.1.0b9.dev27+g98bf2a086 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=c590f334"></script>
+    <script src="../_static/documentation_options.js?v=835a459a"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -646,7 +646,10 @@ When <code class="docutils literal notranslate"><span class="pre">DISPLAY</span>
 relay reaches only that display’s port, which still checks its own
 Xauthority cookie.</p>
 <p>The launcher uses a private Chromium debugging pipe without a listening
-port. An isolated listener in the top-level T3 page intercepts Ctrl,
+port. Even without <code class="docutils literal notranslate"><span class="pre">xdg-open</span></code>, the pipe can install an isolated script
+that applies <a class="reference internal" href="../how-to/appearance.html"><span class="std std-doc">appearance defaults</span></a> to the
+project’s T3 browser storage. No stored settings go back to the host.</p>
+<p>An isolated listener in the top-level T3 page intercepts Ctrl,
 Shift, Meta and middle clicks on external web links during capture.
 Ordinary clicks let T3 handle internal actions first. A trusted press
 can hand one destination to the host’s <code class="docutils literal notranslate"><span class="pre">xdg-open</span></code>. A script opening
@@ -765,9 +768,9 @@ and <code class="docutils literal notranslate"><span class="pre">.claude</span><
 then refuses only when the parent contains t3-pod itself, its
 configuration, state or the terminal-config folder.</p></li>
 <li><p><strong>Merged <code class="docutils literal notranslate"><span class="pre">runArgs</span></code>.</strong> Project <code class="docutils literal notranslate"><span class="pre">runArgs</span></code> are kept, dropped or refused by
-rule. Host networking and devices are never kept, so X11 and EPICS Channel
-Access workflows do not work yet
-(<a class="reference external" href="https://github.com/DiamondLightSource/t3-pod/issues/33">t3-pod#33</a>).
+rule. Host networking and devices are never kept. X11 and EPICS UDP
+discovery are unavailable. <a class="reference internal" href="../how-to/tcp-relay.html#epics-ca-tcp"><span class="std std-ref">Channel Access over TCP</span></a>
+requires explicit access to the endpoints.
 Environment settings and extra mounts from <code class="docutils literal notranslate"><span class="pre">runArgs</span></code> get the same review
 as the configuration’s own, and host container-engine sockets are refused.</p></li>
 </ul>
