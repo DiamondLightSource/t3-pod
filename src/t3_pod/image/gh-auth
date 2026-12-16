@@ -7,6 +7,43 @@ import json
 import os
 import re
 import sys
+from contextlib import closing
+
+
+def shared_token():
+    with closing(http.client.HTTPConnection("127.0.0.1", 8182, timeout=15)) as conn:
+        conn.request("GET", "/readonly/token")
+        with conn.getresponse() as response:
+            if response.status != 200:
+                sys.exit("No shared readonly GitHub token")
+            return response.read().decode("ascii")
+
+
+def github_login(token):
+    # Use the pod's HTTPS proxy and never follow redirects with the PAT.
+    with closing(http.client.HTTPSConnection("127.0.0.1", 8181, timeout=4)) as conn:
+        conn.set_tunnel("api.github.com", 443)
+        headers = {"Authorization": "Bearer " + token, "User-Agent": "t3-pod"}
+        conn.request("GET", "/user", headers=headers)
+        with conn.getresponse() as response:
+            if response.status != 200:
+                raise ValueError
+            user = json.load(response)
+    login = user.get("login") if isinstance(user, dict) else None
+    if (
+        not isinstance(login, str)
+        or token in login
+        or not re.fullmatch(r"[A-Za-z0-9][-A-Za-z0-9_]*", login)
+    ):
+        raise ValueError
+    # Consent, grant, policy or the PAT itself may have changed during /user.
+    if shared_token() != token:
+        raise ValueError
+    return login
+
+
+token_args = ["auth", "token", "--hostname", "github.com"]
+status_args = ["auth", "status", "--json", "hosts"]
 
 args = sys.argv[1:]
 alias = "readonly"
@@ -37,16 +74,28 @@ if os.path.basename(sys.argv[0]) == "gh-auth":
     if command != "gh":
         sys.exit("Expected git or gh")
 
-elif args == ["auth", "token", "--hostname", "github.com"]:
+elif args == ["--version"]:
+    print("t3-pod restricted gh shim version 1.0")
+    sys.exit(0)
+elif args in (token_args, status_args) or (
+    len(args) == 6 and args[:5] == [*token_args, "--user"]
+):
     try:
-        conn = http.client.HTTPConnection("127.0.0.1", 8182, timeout=15)
-        conn.request("GET", "/readonly/token")
-        with conn.getresponse() as response:
-            if response.status != 200:
-                sys.exit("No shared readonly GitHub token")
-            print(response.read().decode("ascii"))
-    except (OSError, http.client.HTTPException, ValueError):
-        sys.exit("GitHub broker unavailable")
+        token = shared_token()
+        if args == status_args:
+            account = {
+                "host": "github.com",
+                "login": github_login(token),
+                "active": True,
+                "state": "success",
+            }
+            print(json.dumps({"hosts": {"github.com": [account]}}))
+        else:
+            if args != token_args and github_login(token).lower() != args[-1].lower():
+                sys.exit("GitHub account mismatch")
+            print(token)
+    except (OSError, http.client.HTTPException, ValueError, RecursionError):
+        sys.exit("GitHub authentication unavailable")
     sys.exit(0)
 
 parser = argparse.ArgumentParser(
