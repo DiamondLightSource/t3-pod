@@ -34,6 +34,9 @@ To skip these integrations, cancel and put `--isolated --no-gh-auth` immediately
 after `t3-pod` in your command. This uses temporary provider homes and
 skips startup GitHub grants. Project files and T3 state still persist.
 
+The launcher [remembers these choices per folder](../how-to/remember-launch-options.md).
+You can [switch to the project’s devcontainer](../how-to/devcontainer.md) later.
+
 ## Sign in and check
 
 - **Terminal** — Follow Claude's login prompt. Open the link in your

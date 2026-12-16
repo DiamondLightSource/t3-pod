@@ -51,7 +51,7 @@ diff review, or claude-sandbox if you need its VS Code workflow or device access
 </tr>
 <tr>
   <th scope="row">Use GitHub or GitLab</th>
-  <td>Use gh and glab in the container.</td>
+  <td>Use gh and glab in the container. Agents can read tokens stored there.</td>
   <td>Host brokers offer restricted Git and API operations. A saved GitHub <code>readonly</code> grant is automatic when allowed, even with <code>--isolated</code>. Raw token sharing is opt-in and lets every process copy the token. <code>--no-gh-auth</code> skips startup grants. GitLab grants are explicit and expire at session end.</td>
 </tr>
 <tr>
@@ -76,7 +76,13 @@ diff review, or claude-sandbox if you need its VS Code workflow or device access
 <code>--show-access</code>. T3 Settings can discover an explicitly shared
 GitHub account through the bundled gh client. In b8, token lookup can work
 even when Settings reports the CLI unavailable.</p>
+<details><summary>Other differences from the b7 audit</summary>
+<p>The audit also flagged named host environment variables, shared download
+caches, cross-project cleanup, locale settings, terminal status indicators
+and bundled skills as differences to revisit.</p></details>
 <h2>What still needs checking</h2>
+<p>The <a href="https://github.com/DiamondLightSource/t3-pod/issues/66" target="_blank" rel="noopener">embedded browser</a>
+can fail when running as root. External links use the host browser.</p>
 <p>A b7 devcontainer passed 30/30 verification checks. That run did not test
 b8 sign-in, desktop links or forwarding. Check these on your own host
 (see <a href="https://github.com/DiamondLightSource/t3-pod/issues/51" target="_blank" rel="noopener">#51</a>).

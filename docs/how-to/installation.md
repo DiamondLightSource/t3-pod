@@ -46,8 +46,13 @@ No registry image or published wheel is required to build locally.
 ## Upgrade
 
 Before upgrading, close workspace windows and exit attached shells, or
-run `t3-pod stop` for each running project. Install the
-new wheel with `uv tool install --force /path/to/new.whl` using the real
+run `t3-pod stop` for each running project.
+
+If you followed the tutorial, uv pinned the beta. Replace `NEW_VERSION`
+in `uv tool install 't3-pod==NEW_VERSION'` with the release you want.
+Check `t3-pod --version`. The next launch pulls the matching image.
+
+For a local build, install the new wheel with `uv tool install --force /path/to/new.whl` using the real
 wheel filename, check `t3-pod --version`, then repeat the build with that
 launcher, or let the next launch pull the new release. For checkout
 installs, update the trusted checkout and repeat
