@@ -7,11 +7,12 @@ iproute2 and [uv](https://docs.astral.sh/uv/).
 ## Install on the host
 
 ```bash
-uv tool install 't3-pod==0.1.0b8'
+uv tool install t3-pod
 t3-pod --version
 ```
 
-Expect `0.1.0b8`. If the command isn't found, run `uv tool update-shell`
+Check that the printed version matches the one uv installed.
+If the command isn't found, run `uv tool update-shell`
 and reopen your terminal in the same folder.
 
 ## Choose how to work
