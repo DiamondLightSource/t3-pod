@@ -38,8 +38,8 @@ exactly as before. To decide without the question:
 
 ## What happens at launch
 
-1. The devcontainer CLI reads the configuration. During review or with
-   `--show-access`, t3-pod lists
+1. The devcontainer CLI reads the configuration. On first launch, when access
+   changes, during host code review or with `--show-access`, t3-pod lists
    - the workspace mount. When it is the parent folder (as in ibek, whose
      `workspaceMount` is `..`), the parent is mounted **read-only** and only
      the project folder is writable below it, so the agent cannot change

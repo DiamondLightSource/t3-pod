@@ -5,6 +5,12 @@ import sys
 from typing import TextIO
 
 
+def display(value: object) -> str:
+    """Escape terminal controls without changing the stored value."""
+    text = str(value)
+    return text if text.isprintable() else repr(text)
+
+
 def label(text: str, stream: TextIO) -> str:
     if stream.isatty() and "NO_COLOR" not in os.environ:
         return f"\033[1;36m{text}\033[0m"
@@ -17,7 +23,8 @@ def question(text: str, *, secret: bool = False) -> str:
 
 
 def ask(text: str) -> str:
-    return input(question(text))
+    print(question(text), end="", flush=True)
+    return input()
 
 
 def report_error(message: str) -> None:

@@ -623,11 +623,11 @@ def test_cli_extracts_bundle(tmp_path: Path):
     assert Path(node).name == "node" and Path(bundle).read_text() == "js"
 
 
-def test_offer_devcontainer(project: Path):
+def test_offer_devcontainer(project: Path, capsys: pytest.CaptureFixture[str]):
     choose = cli.choose_devcontainer
-    with patch("builtins.input", return_value="") as ask:
+    with patch("builtins.input", return_value=""):
         assert choose(project, None, False)
-    prompt = ask.call_args.args[0]
+    prompt = capsys.readouterr().out
     assert prompt.startswith("\n\n") and prompt.endswith("[Y/n] ")
     with patch("builtins.input", return_value="n"):
         assert not choose(project, None, False)
@@ -794,9 +794,11 @@ def test_changed_dockerfile_launch_error(
     ):
         assert cli.main(args) == 0
         assert ask.call_count == 2
-        assert "host commands and build" in ask.call_args_list[0].args[0]
-        assert "Start the devcontainer as uid 1000" in ask.call_args.args[0]
-        assert capsys.readouterr().out.count("Project devcontainer:") == 1
+        out = capsys.readouterr().out
+        assert out.index("host commands and build") < out.index(
+            "Start the devcontainer as uid 1000"
+        )
+        assert out.count("Project devcontainer:") == 1
         (project / "Dockerfile").write_text("FROM other\n")
         assert cli.main([*args, "--yes"]) == 1
         launch.assert_called_once()

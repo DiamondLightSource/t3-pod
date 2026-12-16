@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any, Optional, cast
 
 from . import relay
 from .proxy import parse_allowed
-from .terminal import ask
+from .terminal import ask, display
 
 if TYPE_CHECKING:
     from .runtime import Workspace
@@ -132,7 +132,9 @@ def load(workspace: "Workspace") -> dict[str, Any] | None:
         record = json.loads(path.read_text())
         options = LaunchOptions(**record["options"])
         normalize(options)
-        if not isinstance(record["approved"], list):
+        if not isinstance(record["approved"], list) or not all(
+            isinstance(line, str) for line in record["approved"]
+        ):
             raise TypeError
         return record
     except (ValueError, TypeError, KeyError, AttributeError):
@@ -196,6 +198,15 @@ def access(options: LaunchOptions, context: list[str]) -> list[str]:
     return lines
 
 
+def approval_key(lines: list[str]) -> list[str]:
+    # Independent grants and non-overlapping extra mounts can be reordered.
+    # Preserve the order of devcontainer mounts and other launch context.
+    independent = ("TCP to ", "Pod forward ", "Read-only mount ", "Writable mount ")
+    return [line for line in lines if not line.startswith(independent)] + sorted(
+        line for line in lines if line.startswith(independent)
+    )
+
+
 def confirm(
     workspace: "Workspace",
     options: LaunchOptions,
@@ -210,16 +221,19 @@ def confirm(
     ``options.own``."""
     record = load(workspace) or {}
     previous = record.get("approved", [])
-    changed = previous != summary
+    changed = approval_key(previous) != approval_key(summary)
     if changed or show_access:
         if previous and changed:
-            print("Access changed since the last approved launch.")
+            if sorted(previous) == sorted(summary):
+                print("Access order changed since the last approved launch.")
+            else:
+                print("Access changed since the last approved launch.")
             for line in previous:
                 if line not in summary:
-                    print(f"  Removed: {line}")
+                    print(f"  Removed: {display(line)}")
             for line in summary:
                 if line not in previous:
-                    print(f"  Added: {line}")
+                    print(f"  Added: {display(line)}")
         show()
     if changed and not yes:
         if previous:

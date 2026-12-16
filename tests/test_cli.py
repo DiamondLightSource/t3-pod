@@ -1,6 +1,8 @@
 import contextlib
 import fcntl
 import io
+import os
+import pty
 import subprocess
 import sys
 from pathlib import Path
@@ -132,7 +134,7 @@ def test_owner_warns_before_cutting_off_terminals(
 
         return ask
 
-    monkeypatch.setattr("builtins.input", answer("y"))
+    monkeypatch.setattr(cli, "ask", answer("y"))
     cli.release(workspace)
     assert not asked  # None attached: exit without asking.
     with contextlib.ExitStack() as terminal:
@@ -140,7 +142,7 @@ def test_owner_warns_before_cutting_off_terminals(
         cli.release(workspace)
         assert "cuts off 1 attached terminal" in asked[-1]
         # Declining waits until the attached terminal exits.
-        monkeypatch.setattr("builtins.input", answer("n"))
+        monkeypatch.setattr(cli, "ask", answer("n"))
 
         def detach(_: float) -> None:
             terminal.close()
@@ -225,3 +227,28 @@ def test_missing_answer_does_not_approve(
     out, err = capsys.readouterr()
     assert out.endswith("[y/N] ")
     assert err.startswith("\n\nt3-pod: error: No answer received.")
+
+
+def test_question_stays_on_terminal_with_redirected_stderr():
+    master, slave = pty.openpty()
+    try:
+        os.write(master, b"y\n")
+        env = os.environ.copy()
+        env.pop("NO_COLOR", None)
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "from t3_pod.terminal import ask; assert ask('Proceed? ') == 'y'",
+            ],
+            stdin=slave,
+            stdout=slave,
+            stderr=subprocess.PIPE,
+            env=env,
+            timeout=5,
+        )
+        assert result.returncode == 0 and not result.stderr
+        assert b"\033[1;36mt3-pod:\033[0m Proceed? " in os.read(master, 4096)
+    finally:
+        os.close(slave)
+        os.close(master)

@@ -31,7 +31,7 @@ from .runtime import (
 )
 from .settings import LaunchOptions, confirm, hosts, keep, resolve_launch
 from .settings import access as access_summary
-from .terminal import ask, report_error
+from .terminal import ask, display, report_error
 
 
 def open_window(workspace: Workspace, ready: Callable[[], None] | None = None) -> int:
@@ -158,8 +158,8 @@ class Prepared:
 
 
 def prepare(workspace: Workspace, opts: object, yes: bool) -> Prepared | None:
-    """Resolve the launch options, show the launch summary and plan the
-    container, then ask for approval unless unchanged. None if declined.
+    """Plan and validate each launch. Show access on first use, on change or
+    by request. Review devcontainer host code separately. None if declined.
 
     ``opts`` is any object with the launch option attributes (see
     resolve_launch).
@@ -181,20 +181,12 @@ def prepare(workspace: Workspace, opts: object, yes: bool) -> Prepared | None:
             "WARNING: --strict removes this project's kept container and "
             "everything installed in it"
         )
-    for grant in tcp:
-        ports = "" if grant.ports else " on all ports"
-        print(f"TCP to {grant}{ports}, connected from this host")
-    for value in options.forward:
-        pod, host = relay.mapping(value)
-        print(f"Pod 127.0.0.1:{pod} available to all host users on 127.0.0.1:{host}")
     profile = None if options.isolated else profile_path(options.config_profile)
     env_file = None
     if options.env_file is not None:
         env_file = Path(options.env_file)
     elif profile and not options.no_env_file and (profile / ".env").exists():
         env_file = profile / ".env"
-    if env_file:
-        print(f"All values in {env_file} are readable in the workspace.")
     requests = tuple(
         (Path(path), writable)
         for paths, writable in ((options.mount, False), (options.mount_rw, True))
@@ -239,12 +231,23 @@ def prepare(workspace: Workspace, opts: object, yes: bool) -> Prepared | None:
                 "Use --strict for a read-only system."
             )
         print("HTTPS destinations:", hosts(options.allow))
+        for grant in tcp:
+            ports = "" if grant.ports else " on all ports"
+            print(f"TCP to {grant}{ports}, connected from this host")
+        for value in options.forward:
+            pod, host = relay.mapping(value)
+            print(
+                f"Pod 127.0.0.1:{pod} available to all host users on 127.0.0.1:{host}"
+            )
         if profile:
             print(
-                f"Shared writable provider credentials, settings and history: {profile}"
+                "Shared writable provider credentials, settings and history: "
+                f"{display(profile)}"
             )
         else:
             print("Temporary provider homes. Project and T3 state still persist.")
+        if env_file:
+            print(f"All values in {display(env_file)} are readable in the workspace.")
         for source, target, rw in binds:
             mode = "read/write" if rw else "read-only"
             print(f"Mount {str(source)!r} -> {target!r} ({mode})")
@@ -806,7 +809,7 @@ def main(args: Sequence[str] | None = None) -> int:
         report_error(str(error))
         return 1
     except EOFError:
-        report_error("No answer received. Run interactively to review access.")
+        report_error("No answer received. Run again in an interactive terminal.")
         return 1
     except KeyboardInterrupt:
         return 130
