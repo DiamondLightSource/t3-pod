@@ -344,11 +344,12 @@ def test_keyring_verbs(capsys: pytest.CaptureFixture[str]):
         patch("t3_pod.cli.podman") as engine,
         patch.object(github, "keyring", return_value="readonly") as store,
         patch("sys.stdin.isatty", return_value=True),
-        patch("getpass.getpass", return_value="github_pat_fixture"),
+        patch("getpass.getpass", return_value="github_pat_fixture") as secret,
         patch("http.client.HTTPSConnection") as conn,
     ):
         conn.return_value.getresponse.return_value.status = 401
         assert main(["gh-auth", "--add", "edit"]) == 1
+        assert secret.call_args.args[0].startswith("\n\nt3-pod: ")
         store.assert_not_called()
         conn.return_value.getresponse.return_value.status = 200
         assert main(["gh-auth", "--add", "edit", "--add", "edit"]) == 0

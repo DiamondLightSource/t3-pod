@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import NamedTuple, cast
 
 from .proxy import Policy, resolve
+from .terminal import question
 from .tls import tls_context
 
 NAME = r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}"
@@ -57,7 +58,9 @@ def prompt_token(profile: str, label: str) -> str:
     with warnings.catch_warnings():
         warnings.simplefilter("error", getpass.GetPassWarning)
         try:
-            return getpass.getpass(f"{label} for {profile}: ").strip()
+            return getpass.getpass(
+                question(f"{label} for {profile}: ", secret=True)
+            ).strip()
         except getpass.GetPassWarning:
             raise ValueError("Could not disable terminal echo") from None
 

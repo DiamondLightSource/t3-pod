@@ -1,9 +1,13 @@
 import contextlib
 import fcntl
+import io
+import os
+import pty
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any
+from unittest.mock import Mock
 
 import pytest
 
@@ -130,7 +134,7 @@ def test_owner_warns_before_cutting_off_terminals(
 
         return ask
 
-    monkeypatch.setattr("builtins.input", answer("y"))
+    monkeypatch.setattr(cli, "ask", answer("y"))
     cli.release(workspace)
     assert not asked  # None attached: exit without asking.
     with contextlib.ExitStack() as terminal:
@@ -138,7 +142,7 @@ def test_owner_warns_before_cutting_off_terminals(
         cli.release(workspace)
         assert "cuts off 1 attached terminal" in asked[-1]
         # Declining waits until the attached terminal exits.
-        monkeypatch.setattr("builtins.input", answer("n"))
+        monkeypatch.setattr(cli, "ask", answer("n"))
 
         def detach(_: float) -> None:
             terminal.close()
@@ -177,3 +181,74 @@ def test_shell_prompt_tag(tmp_path: Path):
     )
     assert "[t3-pod a $(touch x) b]" in shell.stdout
     assert not (tmp_path / "x").exists()
+
+
+@pytest.mark.parametrize(
+    ("tty", "plain"), [(False, False), (True, False), (True, True), (False, True)]
+)
+def test_launcher_messages(
+    tty: bool,
+    plain: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+):
+    from t3_pod import terminal
+
+    if plain:
+        monkeypatch.setenv("NO_COLOR", "1")
+    else:
+        monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: tty)
+    monkeypatch.setattr(sys.stderr, "isatty", lambda: not tty)
+    monkeypatch.setattr(sys, "stdin", io.StringIO("y\n"))
+    print("build step\n" * 100, end="done")
+    assert terminal.ask("Launch? [y/N] ") == "y"
+    terminal.report_error("Failed")
+    out, err = capsys.readouterr()
+    assert "done\n\n" in out and out.endswith(" Launch? [y/N] ")
+    assert err.startswith("\n\n") and "t3-pod: error:" in err
+    assert ("\033[" in out) == (tty and not plain)
+    assert ("\033[" in err) == (not tty and not plain)
+
+
+def test_missing_answer_does_not_approve(
+    workspace: runtime.Workspace,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+):
+    from t3_pod import settings
+
+    monkeypatch.setattr(cli, "Workspace", Mock(return_value=workspace))
+    monkeypatch.setattr(cli, "podman", Mock(return_value="true"))
+    monkeypatch.setattr(cli, "workspace_image", lambda: "image")
+    monkeypatch.setattr(sys, "stdin", io.StringIO())
+    assert cli.main(["shell", "--isolated", "--no-gh-auth"]) == 1
+    assert not settings.load(workspace)
+    out, err = capsys.readouterr()
+    assert out.endswith("[y/N] ")
+    assert err.startswith("\n\nt3-pod: error: No answer received.")
+
+
+def test_question_stays_on_terminal_with_redirected_stderr():
+    master, slave = pty.openpty()
+    try:
+        os.write(master, b"y\n")
+        env = os.environ.copy()
+        env.pop("NO_COLOR", None)
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "from t3_pod.terminal import ask; assert ask('Proceed? ') == 'y'",
+            ],
+            stdin=slave,
+            stdout=slave,
+            stderr=subprocess.PIPE,
+            env=env,
+            timeout=5,
+        )
+        assert result.returncode == 0 and not result.stderr
+        assert b"\033[1;36mt3-pod:\033[0m Proceed? " in os.read(master, 4096)
+    finally:
+        os.close(slave)
+        os.close(master)

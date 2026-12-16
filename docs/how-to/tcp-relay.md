@@ -58,9 +58,12 @@ TCP ports. Without ports, every TCP port at that address is granted.
 t3-pod --allow-ip pmac-01 --allow-ip 172.23.10.0/24:22,23
 ```
 
-The launch summary lists each grant before you approve the launch, with the
-addresses that a host name resolved to on the host. A plain relaunch
-grants them again. Live changes last for the desktop session. Foreground
+The host resolves names and checks grants on every launch. The summary
+lists grants, resolved addresses and port forwards on first launch, when
+access changes or with `--show-access`. A plain relaunch reuses saved
+grants even if a name resolves to a different allowed address.
+
+Live changes last for the desktop session. Foreground
 launches can [save changes at exit](remember-launch-options.md).
 
 ## Grant and revoke during a session

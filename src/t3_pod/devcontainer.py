@@ -40,6 +40,7 @@ from .runtime import (
     provider_mounts,
     workspace_image,
 )
+from .terminal import ask, display
 from .tls import tls_context
 
 if TYPE_CHECKING:
@@ -434,8 +435,8 @@ class Plan:
             )
         if self.replaced:
             print(
-                f"The project's {self.replaced} mount of your terminal-config is "
-                "replaced: its bashrc, zshrc and inputrc read-only, a per-project "
+                f"The project's {display(self.replaced)} mount of your terminal-config "
+                "is replaced: its bashrc, zshrc and inputrc read-only, a per-project "
                 "shell history and t3-pod's provider profile mounts."
             )
         for source, target, writable in self.binds:
@@ -446,7 +447,7 @@ class Plan:
         if self.dropped:
             print(
                 "Dropped runArgs:",
-                " ".join(self.dropped),
+                display(" ".join(self.dropped)),
                 "(no host network: X11 and EPICS Channel Access do not work yet,"
                 " see DiamondLightSource/t3-pod#33)",
             )
@@ -454,8 +455,8 @@ class Plan:
         if hooks:
             print("Lifecycle hooks run in the pod:", ", ".join(hooks))
 
-    def approve(self, yes: bool) -> None:
-        """Ask before host-side code runs, again whenever its inputs change."""
+    def approve(self, yes: bool) -> bool:
+        """Return whether host-side code needed interactive review."""
         # Named on every launch, not only when the configuration changes.
         if self.workspace[0] != self.project and self.workspace[2]:
             print(
@@ -472,16 +473,17 @@ class Plan:
                 raise ValueError(f"{message} Launch without --yes.")
             print(message)
         elif previous == digest:
-            return
+            return False
         if yes:
             # An agent-planted configuration never runs unattended.
             raise ValueError(
-                f"{self.file} or its build inputs changed since you approved them. "
-                "Launch without --yes to review the changes."
+                f"{display(self.file)} or its build inputs changed "
+                "since you approved them. Launch without --yes to review the changes."
                 if previous
                 else "The first launch of a devcontainer must be approved "
                 "interactively once. Launch without --yes."
             )
+        self.summary()
         # A review-only record can flag config edits but never authorises a launch.
         if reason:
             digest = "review:" + self.fingerprint()
@@ -500,15 +502,16 @@ class Plan:
             print(f"  Podman build options: {json.dumps(build['options'])}")
         features: dict[str, Any] = self.config.get("features") or {}
         for feature in features:
-            print(f"  Feature {feature}")
+            print(f"  Feature {display(feature)}")
         names = sorted(set(re.findall(r"\$\{localEnv:(\w+)", self.file.read_text())))
         if names:
             print("  Host environment values it copies:", ", ".join(names))
-        if input(
+        if ask(
             "Approve this devcontainer's host commands and build? [y/N] "
         ).lower() not in ("y", "yes"):
             raise ValueError("Devcontainer not approved")
         record.write_text(digest)
+        return True
 
     def terminal_binds(self) -> list[Mount]:
         """Shell settings read-only and a per-project history, if replaced."""

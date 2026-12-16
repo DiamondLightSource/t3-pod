@@ -11,11 +11,13 @@ import fcntl
 import json
 import sys
 import tomllib
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional, cast
 
 from . import relay
 from .proxy import parse_allowed
+from .terminal import ask, display
 
 if TYPE_CHECKING:
     from .runtime import Workspace
@@ -130,7 +132,9 @@ def load(workspace: "Workspace") -> dict[str, Any] | None:
         record = json.loads(path.read_text())
         options = LaunchOptions(**record["options"])
         normalize(options)
-        if not isinstance(record["approved"], list):
+        if not isinstance(record["approved"], list) or not all(
+            isinstance(line, str) for line in record["approved"]
+        ):
             raise TypeError
         return record
     except (ValueError, TypeError, KeyError, AttributeError):
@@ -160,12 +164,6 @@ def resolve_launch(opts: object, workspace: "Workspace") -> LaunchOptions:
     saved = given == LaunchOptions() and record is not None
     if saved and record:
         given = LaunchOptions(**record["options"])
-        print(
-            "Using this project's saved launch options. Any launch option "
-            "replaces them; t3-pod reset forgets them."
-        )
-    elif record:
-        print("Replacing this project's saved launch options")
     if record:
         # Project associations survive replacement of the launch flags.
         given.gh_auth = record["options"].get("gh_auth", [])
@@ -200,20 +198,51 @@ def access(options: LaunchOptions, context: list[str]) -> list[str]:
     return lines
 
 
+def approval_key(lines: list[str]) -> list[str]:
+    # Independent grants and non-overlapping extra mounts can be reordered.
+    # Preserve the order of devcontainer mounts and other launch context.
+    independent = ("TCP to ", "Pod forward ", "Read-only mount ", "Writable mount ")
+    return [line for line in lines if not line.startswith(independent)] + sorted(
+        line for line in lines if line.startswith(independent)
+    )
+
+
 def confirm(
-    workspace: "Workspace", options: LaunchOptions, summary: list[str], yes: bool
+    workspace: "Workspace",
+    options: LaunchOptions,
+    summary: list[str],
+    yes: bool,
+    show: Callable[[], None],
+    *,
+    show_access: bool = False,
 ) -> bool:
     """Ask unless approved, or the access is as last approved, then save
     the options and record them, with the devcontainer answer, as
     ``options.own``."""
     record = load(workspace) or {}
-    if yes or record.get("approved") == summary:
-        if not yes:
-            print("Access as last approved for this project.")
-    else:
-        if record:
-            print("Access changed since the last approved launch.")
-        if input("Start with agent write access? [y/N] ").lower() not in ("y", "yes"):
+    previous = record.get("approved", [])
+    changed = approval_key(previous) != approval_key(summary)
+    if changed or show_access:
+        if previous and changed:
+            if sorted(previous) == sorted(summary):
+                print("Access order changed since the last approved launch.")
+            else:
+                print("Access changed since the last approved launch.")
+            for line in previous:
+                if line not in summary:
+                    print(f"  Removed: {display(line)}")
+            for line in summary:
+                if line not in previous:
+                    print(f"  Added: {display(line)}")
+        show()
+    if changed and not yes:
+        if previous:
+            prompt = "Apply these access changes to this and future launches?"
+        else:
+            image = "devcontainer" if options.devcontainer else "dedicated image"
+            user = "uid 1000" if options.strict else "root"
+            prompt = f"Start the {image} as {user} and save this access for next time?"
+        if ask(f"{prompt} [y/N] ").lower() not in ("y", "yes"):
             return False
     # Remember the devcontainer answer too.
     own = dataclasses.replace(options.own or options, devcontainer=options.devcontainer)
@@ -261,5 +290,5 @@ def keep(
         setattr(own, name, value and [v for v in value if v not in extra])
     own = normalize(own)
     print("Grants changed during this session:", *changes, sep="\n  ")
-    if input("Keep these for next time? [y/N] ").lower() in ("y", "yes"):
+    if ask("Keep these for next time? [y/N] ").lower() in ("y", "yes"):
         save_launch(workspace, own, access(merge(own, base), context))

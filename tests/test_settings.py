@@ -32,7 +32,9 @@ def workspace(tmp_path: Path) -> Workspace:
 
 
 def approve(space: Workspace, options: LaunchOptions, yes: bool = False) -> bool:
-    return confirm(space, options, access(options, ["Dedicated image"]), yes)
+    return confirm(
+        space, options, access(options, ["Dedicated image"]), yes, lambda: None
+    )
 
 
 def test_flags_replace_saved_options(
@@ -45,11 +47,11 @@ def test_flags_replace_saved_options(
     assert approve(space, given, yes=True)
     again = resolve_launch(flags(mount=[], yes=True), space)
     assert again == given and again.saved
-    assert "Using this project's saved" in capsys.readouterr().out
+    assert not capsys.readouterr().out
     # Any launch option replaces all the saved ones.
     other = resolve_launch(flags(allow=["PyPI.org"]), space)
     assert other == LaunchOptions(allow=["pypi.org"])
-    assert "Replacing this project's saved" in capsys.readouterr().out
+    assert not capsys.readouterr().out
 
 
 def test_damaged_record_is_ignored(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
@@ -83,13 +85,15 @@ def test_confirm_only_when_access_changes(
         assert not (space.state / settings.RECORD).exists()
         ask.return_value = "y"
         assert approve(space, resolve_launch(flags(), space))
+        assert "Start the dedicated image" in capsys.readouterr().out
         assert approve(space, resolve_launch(flags(), space))
         assert ask.call_count == 2
-        assert "Access as last approved" in capsys.readouterr().out
+        assert not capsys.readouterr().out
         # Dropping a protective option asks too.
         for change in ({"mount": ["/x"]}, {"strict": True}, {"mount_rw": ["/x"]}):
             assert approve(space, resolve_launch(flags(**change), space))
-            assert "Access changed" in capsys.readouterr().out
+            out = capsys.readouterr().out
+            assert "Access changed" in out and "Added:" in out
         # A plain launch reuses the saved, approved options.
         assert approve(space, resolve_launch(flags(), space))
         assert ask.call_count == 5
@@ -129,8 +133,9 @@ def test_keep_live_grants(
         # A grant made after launch survives the network save.
         settings.save(space, LaunchOptions(gh_auth=["edit"]), [])
         keep(space, options, live, ["Dedicated image"])
-        ask.assert_called_once_with("Keep these for next time? [y/N] ")
+        ask.assert_called_once_with()
     out = capsys.readouterr().out
+    assert out.endswith("\n\nt3-pod: Keep these for next time? [y/N] ")
     assert "Added HTTPS host example.org" in out and "github.com" not in out
     # The host defaults are not copied into the project's options.
     record = settings.load(space) or {}
@@ -174,6 +179,9 @@ def test_plain_launch_reuses_saved_options(
         assert cli.main([*args, "--mount", "data"]) == 0
         assert ask.call_count == 1
         assert mounts() == ((tmp_path / "data", False),)
+        out = capsys.readouterr().out
+        assert "Writable project including Git metadata" in out
+        assert "\n\nt3-pod: Start the dedicated image as root" in out
         space = Workspace(Path("repo"))
         record = settings.load(space) or {}
         # No devcontainer: asked once there is one.
@@ -181,7 +189,13 @@ def test_plain_launch_reuses_saved_options(
         assert cli.main(["shell", "--project", "repo"]) == 0
         assert ask.call_count == 1
         assert mounts() == ((tmp_path / "data", False),)
-        assert "saved launch options" in capsys.readouterr().out
+        assert not capsys.readouterr().out
+        assert cli.main(["shell", "--project", "repo", "--show-access"]) == 0
+        assert ask.call_count == 1
+        assert mounts() == ((tmp_path / "data", False),)
+        out = capsys.readouterr().out
+        assert "HTTPS destinations: public IPv4 hosts" in out
+        assert "'/mnt/data' (read-only)" in out
         # A saved devcontainer whose config was removed: asked again later.
         record["options"]["devcontainer"] = True
         settings.save(space, LaunchOptions(**record["options"]), record["approved"])
@@ -190,6 +204,9 @@ def test_plain_launch_reuses_saved_options(
         # Dropping a mount needs approval independently of GitHub.
         assert cli.main(["shell", "--project", "repo", "--isolated"]) == 0
         assert ask.call_count == 2
+        out = capsys.readouterr().out
+        assert "Apply these access changes" in out
+        assert f"Removed: Read-only mount {str(tmp_path / 'data')!r}" in out
         assert "GitHub" not in str(settings.load(space))
         assert cli.main(["reset", "--project", "repo"]) == 0
         assert cli.main(["shell", "--project", "repo", "--isolated"]) == 0
@@ -274,3 +291,36 @@ def test_isolated_github_startup(tmp_path: Path, host_config: Path):
         assert cli.main([*args, "--yes", "--allow", "example.org"]) == 0
         assert launch.call_args.args[1].profiles == []
         keyring.assert_not_called()
+
+
+def test_approval_order(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    space = workspace(tmp_path)
+    options = LaunchOptions(forward=["8000:8000", "9000:9000"])
+    mounts = ["Devcontainer mount /a (read-only)", "Devcontainer mount /b (read/write)"]
+    settings.save(space, options, access(options, mounts))
+    options.forward.reverse()
+    with patch("builtins.input", return_value="n") as ask:
+        assert confirm(space, options, access(options, mounts), False, lambda: None)
+        ask.assert_not_called()
+        assert not confirm(
+            space, options, access(options, mounts[::-1]), False, lambda: None
+        )
+        ask.assert_called_once()
+    assert "order changed" in capsys.readouterr().out
+
+
+def test_summary_escapes_paths(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    space = workspace(tmp_path)
+    space.project = tmp_path
+    space.devcontainer = None
+    path = tmp_path / "café\033[2J\r.env"
+    with (
+        patch.object(cli, "workspace_image"),
+        patch.object(cli, "profile_path", return_value=path),
+    ):
+        assert cli.prepare(space, flags(env_file=path, no_gh_auth=True), True)
+        assert f"Environment file {path}" in (settings.load(space) or {})["approved"]
+        assert cli.prepare(space, flags(isolated=True, no_gh_auth=True), True)
+    out = capsys.readouterr().out
+    assert "\033" not in out and "\r" not in out
+    assert out.count(r"café\x1b[2J\r.env") == 4
