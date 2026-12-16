@@ -12,6 +12,7 @@ devcontainer CLI and PyPI for the verifier.
 
 ```bash
 uv run --locked t3-pod build
+podman pull ghcr.io/diamondlightsource/ubuntu-devcontainer:resolute
 mkdir -p build/acceptance
 T3_POD_TEST_HOST=1 uv run --locked python -m pytest -o addopts='' -v tests/host_acceptance.py \
   --junitxml="build/acceptance/$(git describe --always --dirty --tags).xml"
@@ -63,7 +64,7 @@ A pass here does not establish coverage on another OS or architecture.
 | `test_reverse` | Pass | Refused before grant, HTTP 200 during grant, open connection ended and new connection refused after revoke. Host service still answered locally. |
 | `test_policy_isolation` | Pass | Agents-only allowed fresh agent replies. Denying HTTPS in one workspace left another working. Reset restored access. |
 | `test_provider_profiles` | Pass | Named profiles persisted independently. Deliberate sharing reused CLI logins with separate project files and history. The automated test uses synthetic profiles. |
-| `test_lan` | Unverified | No SSH or Telnet check against a LAN device in this session. Loopback forwarding exercises a different path. |
+| `test_lan` | Unverified | SSH connected but closed before a server banner arrived. Telnet was not tested. Loopback forwarding exercises a different path. |
 
 ### Desktop and live accounts
 

@@ -150,7 +150,8 @@ class Project:
             ) as proc,
         ):
             assert proc.stdin
-            with proc.stdin:
+            # If startup already failed, report the launcher log below.
+            with contextlib.suppress(BrokenPipeError), proc.stdin:
                 proc.stdin.write("y\ny\n")
             deadline = time.monotonic() + 300
             while not ready.exists():
