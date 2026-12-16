@@ -622,12 +622,13 @@ def test_launch_summary(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
         assert "TCP to pmac-01:22,23 (10.1.2.3), connected from this host\n" in out
         assert "TCP to 10.2.0.0/16 on all ports, connected from this host\n" in out
         assert (
-            "available to all host users" in out and "readable in the workspace" in out
+            "available to all host users" in out
+            and "Agents can read all values in ~/.env" in out
         )
         assert cli.main(grants) == 0
         assert not capsys.readouterr().out
         assert cli.main([*grants, "--show-access"]) == 0
-        assert capsys.readouterr().out == out
+        assert "HTTPS destinations: public IPv4 hosts" in capsys.readouterr().out
         with patch.object(relay.socket, "getaddrinfo", side_effect=OSError):
             assert cli.main(grants) == 1
             assert "Cannot resolve" in capsys.readouterr().err

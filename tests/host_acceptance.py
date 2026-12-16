@@ -315,7 +315,7 @@ def test_reset(project: Project):
         *flags,
         answers="y\ny\n",
     )
-    assert "Start the devcontainer as root and save this access" in output
+    assert "Start and remember these settings?" in output
 
 
 def test_policy_isolation(project: Project):

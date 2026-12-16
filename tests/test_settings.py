@@ -85,7 +85,7 @@ def test_confirm_only_when_access_changes(
         assert not (space.state / settings.RECORD).exists()
         ask.return_value = "y"
         assert approve(space, resolve_launch(flags(), space))
-        assert "Start the dedicated image" in capsys.readouterr().out
+        assert "Start and remember these settings?" in capsys.readouterr().out
         assert approve(space, resolve_launch(flags(), space))
         assert ask.call_count == 2
         assert not capsys.readouterr().out
@@ -135,9 +135,8 @@ def test_keep_live_grants(
         keep(space, options, live, ["Dedicated image"])
         ask.assert_called_once_with()
     out = capsys.readouterr().out
-    assert out.startswith("\n\nt3-pod: Grants changed during this session\n")
-    assert out.endswith("\nKeep these for next time? [y/N] ")
-    assert "\n\n" not in out[2:]
+    assert out.startswith("\n\nt3-pod: Grants changed during this session\n\n  ")
+    assert out.endswith("\n\nKeep these for next time? [y/N] ")
     assert "Added HTTPS host example.org" in out and "github.com" not in out
     # The host defaults are not copied into the project's options.
     record = settings.load(space) or {}
@@ -182,10 +181,9 @@ def test_plain_launch_reuses_saved_options(
         assert ask.call_count == 1
         assert mounts() == ((tmp_path / "data", False),)
         out = capsys.readouterr().out
-        assert "Writable project including Git metadata" in out
-        assert out.startswith("\n\nt3-pod: Workspace access\n")
-        assert "\nStart the dedicated image as root" in out
-        assert "\n\n" not in out[2:]
+        assert "Agent settings: Temporary" in out
+        assert out.startswith("\n\nt3-pod: Start workspace\n\n")
+        assert "\n\nStart and remember these settings?" in out
         space = Workspace(Path("repo"))
         record = settings.load(space) or {}
         # No devcontainer: asked once there is one.
@@ -209,7 +207,7 @@ def test_plain_launch_reuses_saved_options(
         assert cli.main(["shell", "--project", "repo", "--isolated"]) == 0
         assert ask.call_count == 2
         out = capsys.readouterr().out
-        assert "Apply these access changes" in out
+        assert "Apply and remember these changes" in out
         assert f"Removed: Read-only mount {str(tmp_path / 'data')!r}" in out
         assert "GitHub" not in str(settings.load(space))
         assert cli.main(["reset", "--project", "repo"]) == 0
@@ -311,6 +309,37 @@ def test_approval_order(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
         )
         ask.assert_called_once()
     assert "order changed" in capsys.readouterr().out
+
+
+def test_first_launch_summary(
+    tmp_path: Path, home: Path, capsys: pytest.CaptureFixture[str]
+):
+    space = workspace(tmp_path)
+    space.project = home / "code"
+    space.devcontainer = None
+    profile = home / ".config/terminal-config"
+    profile.mkdir(parents=True)
+    (profile / ".env").write_text("SECRET=hidden")
+    with (
+        patch.object(cli, "workspace_image"),
+        patch("builtins.input", return_value="y"),
+    ):
+        assert cli.prepare(space, flags(no_gh_auth=True), False)
+        assert capsys.readouterr().out == (
+            "\n\nt3-pod: Start workspace\n\n"
+            "  Dedicated container in ~/code\n"
+            "  Agent settings: Shared with host (~/.config/terminal-config)\n\n"
+            "  Note: Agents can read all values in ~/.config/terminal-config/.env.\n\n"
+            "Start and remember these settings? [y/N] "
+        )
+        assert cli.prepare(space, flags(show_access=True), False)
+        out = capsys.readouterr().out
+        assert "root with six capabilities" in out and "shared credentials" in out
+        assert "Git metadata" in out
+        assert "hidden" not in out
+        assert cli.prepare(space, flags(allow=["example.org"], no_env_file=True), False)
+        out = capsys.readouterr().out
+        assert "HTTPS destinations: example.org" in out and "Note:" not in out
 
 
 def test_summary_escapes_paths(tmp_path: Path, capsys: pytest.CaptureFixture[str]):

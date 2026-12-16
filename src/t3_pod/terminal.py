@@ -2,6 +2,7 @@
 
 import os
 import sys
+from pathlib import Path
 from typing import TextIO
 
 
@@ -9,6 +10,13 @@ def display(value: object) -> str:
     """Escape terminal controls without changing the stored value."""
     text = str(value)
     return text if text.isprintable() else repr(text)
+
+
+def display_path(path: Path) -> str:
+    home = Path.home()
+    return display(
+        Path("~") / path.relative_to(home) if path.is_relative_to(home) else path
+    )
 
 
 def style(text: str, stream: TextIO, code: str = "1;36") -> str:
@@ -19,7 +27,11 @@ def style(text: str, stream: TextIO, code: str = "1;36") -> str:
 
 def heading(text: str) -> None:
     """Start a decision block before its supporting details."""
-    print("\n\n" + style(f"t3-pod: {text}", sys.stdout))
+    print("\n\n" + style(f"t3-pod: {text}", sys.stdout) + "\n")
+
+
+def detail(text: str) -> None:
+    print(f"  {text}")
 
 
 def format_profile(name: str, source: str, *, automatic: bool = False) -> str:
@@ -30,7 +42,7 @@ def format_profile(name: str, source: str, *, automatic: bool = False) -> str:
 def question(text: str, *, secret: bool = False, grouped: bool = False) -> str:
     stream = sys.stderr if secret else sys.stdout
     if grouped:
-        return style(text, stream)
+        return "\n" + style(text, stream)
     return "\n\n" + style(f"t3-pod: {text}", stream)
 
 

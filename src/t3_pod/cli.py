@@ -34,7 +34,7 @@ from .runtime import (
 )
 from .settings import LaunchOptions, confirm, hosts, keep, resolve_launch
 from .settings import access as access_summary
-from .terminal import ask, display, report_error, report_ready, style
+from .terminal import ask, detail, display_path, report_error, report_ready, style
 
 
 def open_window(workspace: Workspace, ready: Callable[[], None] | None = None) -> int:
@@ -153,14 +153,14 @@ def release(workspace: Workspace) -> None:
         return
     try:
         answer = ask(
-            f"Stopping the session cuts off {count} attached terminal(s). "
-            "Stop now? [y/N] "
+            f"Stop now and disconnect {count} attached "
+            f"terminal{'s' if count != 1 else ''}? [y/N] "
         )
     except EOFError:
         return
     if answer.lower() in ("y", "yes"):
         return
-    print("Waiting for the attached terminals to exit. Ctrl-C stops now.")
+    print("Waiting for terminals to close. Press Ctrl-C to stop now.")
     while workspace.terminals():
         time.sleep(1)
 
@@ -235,44 +235,47 @@ def prepare(workspace: Workspace, opts: object, yes: bool) -> Prepared | None:
     else:
         context.append("Dedicated image")
 
+    full = getattr(opts, "show_access", False)
+
     def show() -> None:
-        if dev:
-            if not reviewed:
-                dev.summary()
-        else:
-            print(
-                f"Writable project including Git metadata: {str(workspace.project)!r}"
-            )
+        kind = "Devcontainer" if dev else "Dedicated container"
+        detail(f"{kind} in {display_path(workspace.project)}")
+        if dev and not reviewed:
+            dev.summary()
         if options.strict:
-            print("Strict: uid 1000, read-only system, no capabilities or apt")
-        else:
-            print(
-                "Root in the container (your account) with six capabilities. "
-                "The agent can install packages and change system files. "
-                "The system is kept for the next launch. "
-                "Use --strict for a read-only system."
-            )
-        print("HTTPS destinations:", hosts(options.allow))
+            detail("Strict mode: read-only system, no package installs.")
+        if full:
+            if not dev:
+                detail("Agents can edit the project, including Git metadata.")
+            if options.strict:
+                detail("Container user: uid 1000, no capabilities.")
+            else:
+                detail("Container user: root with six capabilities.")
+                detail(
+                    "Installed packages and system changes persist between launches."
+                )
+        if full or options.allow is not None:
+            detail(f"HTTPS destinations: {hosts(options.allow)}")
         for grant in tcp:
             ports = "" if grant.ports else " on all ports"
-            print(f"TCP to {grant}{ports}, connected from this host")
+            detail(f"TCP to {grant}{ports}, connected from this host")
         for value in options.forward:
             pod, host = relay.mapping(value)
-            print(
+            detail(
                 f"Pod 127.0.0.1:{pod} available to all host users on 127.0.0.1:{host}"
             )
         if profile:
-            print(
-                "Shared writable provider credentials, settings and history: "
-                f"{display(profile)}"
-            )
+            detail(f"Agent settings: Shared with host ({display_path(profile)})")
+            if full:
+                detail("Agents can read and change shared credentials and history.")
         else:
-            print("Temporary provider homes. Project and T3 state still persist.")
-        if env_file:
-            print(f"All values in {display(env_file)} are readable in the workspace.")
+            detail("Agent settings: Temporary. Project files and T3 history persist.")
         for source, target, rw in binds:
             mode = "read/write" if rw else "read-only"
-            print(f"Mount {str(source)!r} -> {target!r} ({mode})")
+            detail(f"Mount {str(source)!r} -> {target!r} ({mode})")
+        if env_file:
+            print()
+            detail(f"Note: Agents can read all values in {display_path(env_file)}.")
 
     if not confirm(
         workspace,
@@ -280,7 +283,7 @@ def prepare(workspace: Workspace, opts: object, yes: bool) -> Prepared | None:
         access_summary(options, context),
         yes,
         show,
-        show_access=getattr(opts, "show_access", False),
+        show_access=full,
     ):
         return None
     profiles = proposed(options, auto_auth, yes)
@@ -424,8 +427,7 @@ def choose_devcontainer(project: Path, choice: bool | None, yes: bool) -> bool:
     if choice or yes:
         return True
     return ask(
-        "This project has a devcontainer. Launch it with t3-pod hardening "
-        "instead of the dedicated image? [Y/n] "
+        "Use this project's devcontainer instead of the dedicated image? [Y/n] "
     ).lower() in ("", "y", "yes")
 
 
