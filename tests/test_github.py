@@ -332,6 +332,41 @@ def test_launch_grants(
         assert (settings.load(one) or {})["approved"] == ["mounts"]
 
 
+@pytest.mark.parametrize("tty, plain", [(True, False), (True, True), (False, False)])
+def test_grant_block(
+    tty: bool,
+    plain: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+):
+    if plain:
+        monkeypatch.setenv("NO_COLOR", "1")
+    else:
+        monkeypatch.delenv("NO_COLOR", raising=False)
+    options = settings.LaunchOptions(gh_auth=["sandboxes"])
+    with (
+        patch.object(github, "keyring", return_value="readonly"),
+        patch("sys.stdin.isatty", return_value=True),
+        patch("sys.stdout.isatty", return_value=tty),
+        patch("builtins.input", return_value="n"),
+    ):
+        print("Writing manifest")
+        assert github.proposed(options, True, False) == ["readonly"]
+    out = capsys.readouterr().out
+    if tty and not plain:
+        assert "\033[1;36mt3-pod: GitHub access for t3-pod\033[0m" in out
+        assert "\033[32mreadonly\033[0m \033[2m(automatic)\033[0m" in out
+        assert "\033[33msandboxes\033[0m \033[2m(project)\033[0m" in out
+        assert "\033[1;36mGrant these" in out and out.endswith("\033[0m")
+        for code in ("1;36", "32", "33", "2", "0"):
+            out = out.replace(f"\033[{code}m", "")
+    assert out == (
+        "Writing manifest\n\n\nt3-pod: GitHub access for t3-pod\n"
+        "  readonly (automatic)\n  sandboxes (project)\n"
+        "Grant these additional profiles to this session? [Y/n] "
+    )
+
+
 def test_automatic_readonly():
     options = settings.LaunchOptions()
     with (
@@ -863,6 +898,8 @@ def test_share_prompt(
         assert ask.call_count == store.call_count == 2
         out, err = capsys.readouterr()
         assert message in out and "private reads or writes" in out
+        assert out.count("\n\nt3-pod: GitHub token sharing\n") == 2
+        assert out.count(".\nShare this PAT globally") == 2
         assert token not in out + err
 
 
