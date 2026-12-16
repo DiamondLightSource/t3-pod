@@ -13,10 +13,9 @@ Run Claude Code or Codex in a rootless Podman container for each project.
 - **Projects** — Use a plain folder, a Git checkout or a supported
   python-copier-template devcontainer. t3-pod remembers launch options
   for each project.
-- **Packages** — By default, packages agents install with `apt` persist
-  between sessions. Switching to `--strict` removes the saved container
-  and its installed packages. The project then uses a read-only system
-  on subsequent launches too.
+- **Packages** — By default, agents can use `apt`. Packages stay installed
+  until the container is recreated or reset. Switching to `--strict`
+  removes the saved container and uses a read-only system.
 - **Network** — The host controls outbound connections and allows public
   HTTPS by default.
 - **GitHub** — When GitHub is allowed, t3-pod automatically grants a saved
