@@ -99,11 +99,12 @@ gh-auth edit gh api repos/OWNER/REPO/pulls \
 ```
 
 Use PATCH to change an issue or PR's `title`, `body` or `state` (`open`
-or `closed`). Only include fields you want to replace. For example,
-these commands close an issue and update a PR description.
+or `closed`). Only include fields you want to replace. On numbered issues
+only, `state=closed` also accepts an optional `state_reason` of `completed`
+or `not_planned`.
 
 ```bash
-gh-auth edit gh api repos/OWNER/REPO/issues/41 -X PATCH -f state=closed
+gh-auth edit gh api repos/OWNER/REPO/issues/41 -X PATCH -f state=closed -f state_reason=not_planned
 gh-auth edit gh api repos/OWNER/REPO/pulls/42 -X PATCH -f body="Updated description"
 ```
 

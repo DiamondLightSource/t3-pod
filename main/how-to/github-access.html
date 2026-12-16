@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Give a workspace GitHub access &#8212; t3-pod 0.1.0b9.dev6+g8a7cf1663 documentation</title>
+    <title>Give a workspace GitHub access &#8212; t3-pod 0.1.0b9.dev8+gf46ed882b documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=f1a1688e"></script>
+    <script src="../_static/documentation_options.js?v=3cd5880e"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -587,9 +587,10 @@ gh-auth<span class="w"> </span>edit<span class="w"> </span>gh<span class="w"> </
 </pre></div>
 </div>
 <p>Use PATCH to change an issue or PR’s <code class="docutils literal notranslate"><span class="pre">title</span></code>, <code class="docutils literal notranslate"><span class="pre">body</span></code> or <code class="docutils literal notranslate"><span class="pre">state</span></code> (<code class="docutils literal notranslate"><span class="pre">open</span></code>
-or <code class="docutils literal notranslate"><span class="pre">closed</span></code>). Only include fields you want to replace. For example,
-these commands close an issue and update a PR description.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>gh-auth<span class="w"> </span>edit<span class="w"> </span>gh<span class="w"> </span>api<span class="w"> </span>repos/OWNER/REPO/issues/41<span class="w"> </span>-X<span class="w"> </span>PATCH<span class="w"> </span>-f<span class="w"> </span><span class="nv">state</span><span class="o">=</span>closed
+or <code class="docutils literal notranslate"><span class="pre">closed</span></code>). Only include fields you want to replace. On numbered issues
+only, <code class="docutils literal notranslate"><span class="pre">state=closed</span></code> also accepts an optional <code class="docutils literal notranslate"><span class="pre">state_reason</span></code> of <code class="docutils literal notranslate"><span class="pre">completed</span></code>
+or <code class="docutils literal notranslate"><span class="pre">not_planned</span></code>.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>gh-auth<span class="w"> </span>edit<span class="w"> </span>gh<span class="w"> </span>api<span class="w"> </span>repos/OWNER/REPO/issues/41<span class="w"> </span>-X<span class="w"> </span>PATCH<span class="w"> </span>-f<span class="w"> </span><span class="nv">state</span><span class="o">=</span>closed<span class="w"> </span>-f<span class="w"> </span><span class="nv">state_reason</span><span class="o">=</span>not_planned
 gh-auth<span class="w"> </span>edit<span class="w"> </span>gh<span class="w"> </span>api<span class="w"> </span>repos/OWNER/REPO/pulls/42<span class="w"> </span>-X<span class="w"> </span>PATCH<span class="w"> </span>-f<span class="w"> </span><span class="nv">body</span><span class="o">=</span><span class="s2">"Updated description"</span>
 </pre></div>
 </div>
