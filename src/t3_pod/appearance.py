@@ -144,6 +144,28 @@ APPLY = """
   if (!object(state) || !object(client)) return;
   const oldTheme = storage.getItem(theme);
   const follow = storage.getItem("t3code:theme-follow-system");
+  const legacyMode = ["true", "false"].includes(follow) ||
+    ["light", "dark", "t3-chat-dark"].includes(oldTheme);
+  function library(key) {
+    try {
+      const entries = JSON.parse(storage.getItem(key) ?? "[]");
+      return Array.isArray(entries) ? entries : null;
+    } catch { return null; }
+  }
+  // T3 derives the mode from the selected theme until it has an explicit mode.
+  function preserveMode() {
+    if (storage.getItem(mode) !== null) return;
+    const find = key => library(key)?.find(t => t?.id === oldTheme);
+    const custom = find(saved) ?? find("t3code:environment-themes:v1");
+    const system = !oldTheme || oldTheme === "system";
+    const dark = ["dark", "t3-chat-dark"].includes(oldTheme) ||
+      custom?.appearance === "dark";
+    const effective = follow === "true" || (follow !== "false" && system)
+      ? "system" : dark ? "dark" : "light";
+    storage.setItem(mode, effective);
+    // A mode generated for a fresh profile can still inherit a later default.
+    if (!legacyMode) state.appearance ??= {last:effective};
+  }
   let dirty = false;
   for (const [key, choice] of Object.entries({...defaults, ...own})) {
     const reset = own[key] === "inherit";
@@ -154,19 +176,18 @@ APPLY = """
     const current = key === "theme" ? storage.getItem(theme)
       : key === "appearance" ? storage.getItem(mode) : client[key];
     const themes = key === "theme" && (object(value) || previous?.palette)
-      ? JSON.parse(storage.getItem(saved) ?? "[]") : [];
-    if (!Array.isArray(themes)) continue;
+      ? library(saved) : [];
+    if (!themes) continue;
     const byId = new Map(themes.map(t => [t?.id, t]));
     const edited = previous?.palette &&
       JSON.stringify(byId.get(current)) !== previous.palette;
     const mixed = key === "theme" && storage.getItem(halves) !== null;
-    const legacy = key === "appearance" &&
-      (follow !== null || ["light", "dark"].includes(oldTheme));
+    const legacy = key === "appearance" && legacyMode;
     // A UI edit stays local even if the default later happens to match it.
     const local = mixed || edited || (previous
       ? previous.local || current !== previous.last
       : current != null || legacy);
-    if (!pin && !previous?.pin && !(reset && !previous?.reset) && local) {
+    if (!pin && !(reset && !previous?.reset) && local) {
       state[key] = {local:true, reset};
       continue;
     }
@@ -184,6 +205,7 @@ APPLY = """
           storage.setItem(saved, JSON.stringify([...themes, entry]));
         palette = JSON.stringify(entry);
       }
+      preserveMode();
       storage.removeItem(halves);
       storage.setItem(theme, last);
     } else if (key === "appearance") {
@@ -192,7 +214,7 @@ APPLY = """
       client[key] = value;
       dirty = true;
     }
-    state[key] = {last, palette, pin, reset};
+    state[key] = {last, palette, reset};
   }
   if (dirty) storage.setItem(settings, JSON.stringify(client));
   storage.setItem(record, JSON.stringify(state));

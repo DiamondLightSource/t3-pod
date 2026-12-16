@@ -1,4 +1,4 @@
-"""Run the actual bootstrap in separate synthetic Chromium profiles."""
+"""Run the bootstrap in Node with separate mock localStorage objects."""
 
 import json
 import subprocess
@@ -11,12 +11,15 @@ from t3_pod import appearance, devcontainer, links
 
 def launch(
     path: Path,
-    config: str,
+    config: str | None,
     profile: dict[str, str],
     folder: str = "/one",
     origin: str = "http://127.0.0.1:3773",
 ) -> dict[str, str]:
-    path.write_text(config)
+    if config is None:
+        path.unlink(missing_ok=True)
+    else:
+        path.write_text(config)
     script = appearance.script(Path(folder))
     assert "/one" not in script and "/two" not in script
     fixture = f"""
@@ -110,6 +113,62 @@ def test_upgrade_pins_and_independent_reset(tmp_path: Path):
     assert a[THEME] == "ocean" and a[MODE] == "light"
     assert json.loads(a[CLIENT])["fontSizeCode"] == 15
     assert launch(path, DEFAULTS, existing, origin="https://example.org") == existing
+
+
+@pytest.mark.parametrize(
+    "profile, expected",
+    [
+        ({}, "system"),
+        ({THEME: "system"}, "system"),
+        ({THEME: "light"}, "light"),
+        ({THEME: "dark"}, "dark"),
+        ({THEME: "t3-chat-dark"}, "dark"),
+        ({THEME: "dark", "t3code:theme-follow-system": "true"}, "system"),
+        ({"t3code:theme-follow-system": "false"}, "light"),
+        (
+            {
+                THEME: "mine",
+                SAVED: '[{"id":"mine","label":"Mine","appearance":"dark","colors":{}}]',
+            },
+            "dark",
+        ),
+    ],
+)
+def test_theme_preserves_mode(tmp_path: Path, profile: dict[str, str], expected: str):
+    path = tmp_path / "appearance.toml"
+    config = '[defaults]\ntheme = "ocean"'
+    if profile:
+        config += '\n[projects."/one"]\ntheme = "inherit"'
+    a = launch(path, config, profile)
+    assert a[THEME] == "ocean" and a[MODE] == expected
+    if not profile:
+        a = launch(path, config + '\nappearance = "dark"', a)
+        assert a[MODE] == "dark"
+
+
+@pytest.mark.parametrize("removed", [None, "", "[defaults]\nchatWidth = 'wide'"])
+def test_unpinned_ui_edits_before_defaults(tmp_path: Path, removed: str | None):
+    path = tmp_path / "appearance.toml"
+    pins = '[projects."/one"]\ntheme = "ember"\nfontSizeCode = 16'
+    a = launch(path, pins, {})
+    assert a[THEME] == "ember" and a[MODE] == "system"
+    assert json.loads(a[CLIENT])["fontSizeCode"] == 16
+    a = launch(path, removed, a)
+    a[THEME] = "iris"
+    a[CLIENT] = json.dumps({**json.loads(a[CLIENT]), "fontSizeCode": 11})
+    a = launch(path, removed, a)
+    a = launch(path, '[defaults]\ntheme = "ocean"\nfontSizeCode = 15', a)
+    assert a[THEME] == "iris" and json.loads(a[CLIENT])["fontSizeCode"] == 11
+
+
+def test_corrupt_theme_library(tmp_path: Path):
+    config = """[defaults]
+fontSizeCode = 15
+theme = {name="Sea", appearance="dark", colors={canvas="#112233"}}
+"""
+    a = launch(tmp_path / "appearance.toml", config, {SAVED: "{"})
+    assert a[SAVED] == "{" and THEME not in a
+    assert json.loads(a[CLIENT])["fontSizeCode"] == 15
 
 
 def test_custom_theme(tmp_path: Path):
