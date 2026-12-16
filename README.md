@@ -5,11 +5,21 @@
 
 # t3-pod
 
-Run Claude Code in your terminal or in the T3 Code desktop window.
-t3-pod starts a rootless Podman container for each project. It can use
-a plain folder, a Git checkout or a supported python-copier-template
-devcontainer. Outbound connections go through the host, which allows
-public HTTPS by default.
+Run Claude Code or Codex in a rootless Podman container for each project.
+
+- **Terminal** — Run `t3-pod claude`, `t3-pod codex`, `t3-pod shell` or
+  `t3-pod exec -- COMMAND` from your project folder.
+- **Desktop** — Run `t3-pod` to open the T3 Code window.
+- **Projects** — Use a plain folder, a Git checkout or a supported
+  python-copier-template devcontainer. t3-pod remembers launch options
+  for each project.
+- **Packages** — By default, agents can use `apt install` and the container
+  persists between sessions. `--strict` removes the saved container and
+  runs with a read-only system.
+- **Network** — The host controls outbound connections and allows public
+  HTTPS by default.
+- **GitHub** — When GitHub is allowed, t3-pod automatically grants a saved
+  `readonly` profile. Sharing the raw token requires a separate opt-in.
 
 The published image needs **x86-64 Linux**, local rootless Podman,
 iproute2 and [uv](https://docs.astral.sh/uv/). The T3 window also needs
@@ -17,9 +27,8 @@ Chrome or Chromium. ARM64 requires an experimental local build.
 
 **Experimental. Choose a trusted project.** Agents can change your files,
 Git metadata and shared provider settings. They can read credentials,
-history and any `.env` in `~/.config/terminal-config`. A saved GitHub
-`readonly` grant is automatic when GitHub is allowed. Sharing the raw
-token requires a separate opt-in. Keep secrets out of reach.
+history and any `.env` in `~/.config/terminal-config`.
+Keep secrets out of reach.
 
 <!-- README only content. Anything below this line won't be included in index.md -->
 
