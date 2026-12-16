@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Work from the terminal &#8212; t3-pod 0.1.0b9.dev11+g84146bb21 documentation</title>
+    <title>Work from the terminal &#8212; t3-pod 0.1.0b9.dev22+gf41d5edab documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=bd9b47de"></script>
+    <script src="../_static/documentation_options.js?v=8525dabb"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -154,8 +154,8 @@
   <ul class="bd-navbar-elements navbar-nav">
     
 <li class="nav-item ">
-  <a class="nav-link nav-internal" href="../tutorials.html">
-    Tutorials
+  <a class="nav-link nav-internal" href="../tutorials/try-it.html">
+    Tutorial
   </a>
 </li>
 
@@ -307,8 +307,8 @@
   <ul class="bd-navbar-elements navbar-nav">
     
 <li class="nav-item ">
-  <a class="nav-link nav-internal" href="../tutorials.html">
-    Tutorials
+  <a class="nav-link nav-internal" href="../tutorials/try-it.html">
+    Tutorial
   </a>
 </li>
 
@@ -422,6 +422,7 @@
      aria-label="Section Navigation">
   <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
   <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="acceptance.html">Compare release acceptance results</a></li>
 <li class="toctree-l1"><a class="reference internal" href="contribute.html">Contribute to the project</a></li>
 <li class="toctree-l1"><a class="reference internal" href="deployment.html">Check a prospective deployment</a></li>
 <li class="toctree-l1"><a class="reference internal" href="devcontainer.html">Launch a project’s devcontainer</a></li>
@@ -429,6 +430,7 @@
 <li class="toctree-l1"><a class="reference internal" href="github-access.html">Give a workspace GitHub access</a></li>
 <li class="toctree-l1"><a class="reference internal" href="gitlab-access.html">Give a workspace GitLab access</a></li>
 <li class="toctree-l1"><a class="reference internal" href="https-policy.html">Control outbound HTTPS</a></li>
+<li class="toctree-l1"><a class="reference internal" href="installation.html">Build or upgrade the workspace image</a></li>
 <li class="toctree-l1"><a class="reference internal" href="migration.html">Check workspace migration</a></li>
 <li class="toctree-l1"><a class="reference internal" href="mount-extra-paths.html">Mount extra files and directories</a></li>
 <li class="toctree-l1"><a class="reference internal" href="pr-super-cycle.html">Take an issue through review in T3 Code</a></li>
@@ -558,6 +560,18 @@ terminals are attached, t3-pod first asks before cutting them off.</p>
 <p>Answer <code class="docutils literal notranslate"><span class="pre">n</span></code> to keep the session up until they exit; Ctrl-C then stops it at
 once. A closed owner terminal stops the session without asking.</p>
 </section>
+<section id="open-desktop-links">
+<h2>Open desktop links<a class="headerlink" href="#open-desktop-links" title="Link to this heading">#</a></h2>
+<p>Set <code class="docutils literal notranslate"><span class="pre">T3_POD_BROWSER</span></code> on the host to select a Chromium-based browser for
+the T3 window. Its first pairing URL can appear in browser process
+arguments. Keep it private.</p>
+<p>Web links in replies and supported PR, sign-in and terminal controls
+open via <code class="docutils literal notranslate"><span class="pre">xdg-open</span></code> in your usual desktop browser, outside the workspace
+network policy. Check the destination before using your desktop logins.
+If a link fails, copy its address or right-click a Linked Item and choose
+<strong>Open in desktop browser</strong>. To open a workspace server on the host,
+<a class="reference internal" href="tcp-relay.html"><span class="std std-doc">forward its port</span></a>.</p>
+</section>
 </section>
 
 
@@ -608,6 +622,7 @@ once. A closed owner terminal stops the session without asking.</p>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#sessions">Sessions</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#open-desktop-links">Open desktop links</a></li>
 </ul>
   </nav></div>
 

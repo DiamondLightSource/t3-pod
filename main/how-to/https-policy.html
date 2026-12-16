@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Control outbound HTTPS &#8212; t3-pod 0.1.0b9.dev11+g84146bb21 documentation</title>
+    <title>Control outbound HTTPS &#8212; t3-pod 0.1.0b9.dev22+gf41d5edab documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=bd9b47de"></script>
+    <script src="../_static/documentation_options.js?v=8525dabb"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
     <link rel="icon" href="../_static/dls-logo.svg"/>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="Check workspace migration" href="migration.html" />
+    <link rel="next" title="Build or upgrade the workspace image" href="installation.html" />
     <link rel="prev" title="Give a workspace GitLab access" href="gitlab-access.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
@@ -154,8 +154,8 @@
   <ul class="bd-navbar-elements navbar-nav">
     
 <li class="nav-item ">
-  <a class="nav-link nav-internal" href="../tutorials.html">
-    Tutorials
+  <a class="nav-link nav-internal" href="../tutorials/try-it.html">
+    Tutorial
   </a>
 </li>
 
@@ -307,8 +307,8 @@
   <ul class="bd-navbar-elements navbar-nav">
     
 <li class="nav-item ">
-  <a class="nav-link nav-internal" href="../tutorials.html">
-    Tutorials
+  <a class="nav-link nav-internal" href="../tutorials/try-it.html">
+    Tutorial
   </a>
 </li>
 
@@ -422,6 +422,7 @@
      aria-label="Section Navigation">
   <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
   <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="acceptance.html">Compare release acceptance results</a></li>
 <li class="toctree-l1"><a class="reference internal" href="contribute.html">Contribute to the project</a></li>
 <li class="toctree-l1"><a class="reference internal" href="deployment.html">Check a prospective deployment</a></li>
 <li class="toctree-l1"><a class="reference internal" href="devcontainer.html">Launch a project’s devcontainer</a></li>
@@ -429,6 +430,7 @@
 <li class="toctree-l1"><a class="reference internal" href="github-access.html">Give a workspace GitHub access</a></li>
 <li class="toctree-l1"><a class="reference internal" href="gitlab-access.html">Give a workspace GitLab access</a></li>
 <li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Control outbound HTTPS</a></li>
+<li class="toctree-l1"><a class="reference internal" href="installation.html">Build or upgrade the workspace image</a></li>
 <li class="toctree-l1"><a class="reference internal" href="migration.html">Check workspace migration</a></li>
 <li class="toctree-l1"><a class="reference internal" href="mount-extra-paths.html">Mount extra files and directories</a></li>
 <li class="toctree-l1"><a class="reference internal" href="pr-super-cycle.html">Take an issue through review in T3 Code</a></li>
@@ -501,11 +503,12 @@
                   
   <section id="control-outbound-https">
 <h1>Control outbound HTTPS<a class="headerlink" href="#control-outbound-https" title="Link to this heading">#</a></h1>
-<p>The container has loopback only. Applications that support <code class="docutils literal notranslate"><span class="pre">HTTPS_PROXY</span></code>
+<p>Run these commands on the host in your project folder.
+The container has loopback only. Applications that support <code class="docutils literal notranslate"><span class="pre">HTTPS_PROXY</span></code>
 can request a tunnel to a public IPv4 destination on port 443 by default. To narrow
 this to specific DNS names at launch, use an allowlist. Loopback is in
 <code class="docutils literal notranslate"><span class="pre">NO_PROXY</span></code>, so local servers such as T3’s own are reached directly.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>shell<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>shell<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--allow<span class="w"> </span>github.com<span class="w"> </span>pypi.org<span class="w"> </span>files.pythonhosted.org
 </pre></div>
 </div>
@@ -523,11 +526,11 @@ are refused.</p>
 <h2>Change the policy of a running workspace<a class="headerlink" href="#change-the-policy-of-a-running-workspace" title="Link to this heading">#</a></h2>
 <p>From another host terminal, inspect or change a running workspace without
 restarting T3. Each command prints the resulting policy.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>https<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--list
-t3-pod<span class="w"> </span>https<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--set<span class="w"> </span>github.com<span class="w"> </span>api.github.com<span class="w"> </span><span class="s1">'*.example.org'</span><span class="w"> </span>dev.example.org:8443
-t3-pod<span class="w"> </span>https<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--remove<span class="w"> </span><span class="s1">'*.example.org'</span>
-t3-pod<span class="w"> </span>https<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--deny-all
-t3-pod<span class="w"> </span>https<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--reset
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>https<span class="w"> </span>--list
+t3-pod<span class="w"> </span>https<span class="w"> </span>--set<span class="w"> </span>github.com<span class="w"> </span>api.github.com<span class="w"> </span><span class="s1">'*.example.org'</span><span class="w"> </span>dev.example.org:8443
+t3-pod<span class="w"> </span>https<span class="w"> </span>--remove<span class="w"> </span><span class="s1">'*.example.org'</span>
+t3-pod<span class="w"> </span>https<span class="w"> </span>--deny-all
+t3-pod<span class="w"> </span>https<span class="w"> </span>--reset
 </pre></div>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">--set</span></code> replaces the entire list and can widen access. Use ASCII DNS names.
@@ -557,8 +560,8 @@ destinations and what an allowlist cannot prevent.</p>
 <h2>Keep signed-in agents connected<a class="headerlink" href="#keep-signed-in-agents-connected" title="Link to this heading">#</a></h2>
 <p>From the host, replace the running workspace’s HTTPS rules and check the
 exact names in effect.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>https<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--agents-only
-t3-pod<span class="w"> </span>https<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--list
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>https<span class="w"> </span>--agents-only
+t3-pod<span class="w"> </span>https<span class="w"> </span>--list
 </pre></div>
 </div>
 <div class="pst-scrollable-table-container"><table class="table">
@@ -591,9 +594,9 @@ The preset closes disallowed tunnels and blocks PyPI and GitHub through
 the broker. Separate TCP grants are unaffected by all HTTPS controls.
 Launch <code class="docutils literal notranslate"><span class="pre">--allow</span></code> and live <code class="docutils literal notranslate"><span class="pre">--set</span></code> grant only the rules you supply. Include
 the names above explicitly if you need them alongside other hosts.</p>
-<p>Use <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">https</span> <span class="pre">--project</span> <span class="pre">&quot;$project&quot;</span> <span class="pre">--deny-all</span></code> as an emergency stop
+<p>Use <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">https</span> <span class="pre">--deny-all</span></code> as an emergency stop
 for all brokered HTTPS, including both agents. If agents lose access,
-run <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">https</span> <span class="pre">--project</span> <span class="pre">&quot;$project&quot;</span> <span class="pre">--agents-only</span></code> from the host and
+run <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">https</span> <span class="pre">--agents-only</span></code> from the host and
 retry the prompt. Use <code class="docutils literal notranslate"><span class="pre">--reset</span></code> instead to restore the launch policy,
 which may block the agents or allow unrestricted public access.</p>
 </section>
@@ -619,11 +622,11 @@ which may block the agents or allow unrestricted public access.</p>
       </div>
     </a>
     <a class="right-next"
-       href="migration.html"
+       href="installation.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">Check workspace migration</p>
+        <p class="prev-next-title">Build or upgrade the workspace image</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>

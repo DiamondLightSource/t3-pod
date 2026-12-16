@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Share provider profiles &#8212; t3-pod 0.1.0b9.dev11+g84146bb21 documentation</title>
+    <title>Share provider profiles &#8212; t3-pod 0.1.0b9.dev22+gf41d5edab documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=bd9b47de"></script>
+    <script src="../_static/documentation_options.js?v=8525dabb"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -154,8 +154,8 @@
   <ul class="bd-navbar-elements navbar-nav">
     
 <li class="nav-item ">
-  <a class="nav-link nav-internal" href="../tutorials.html">
-    Tutorials
+  <a class="nav-link nav-internal" href="../tutorials/try-it.html">
+    Tutorial
   </a>
 </li>
 
@@ -307,8 +307,8 @@
   <ul class="bd-navbar-elements navbar-nav">
     
 <li class="nav-item ">
-  <a class="nav-link nav-internal" href="../tutorials.html">
-    Tutorials
+  <a class="nav-link nav-internal" href="../tutorials/try-it.html">
+    Tutorial
   </a>
 </li>
 
@@ -422,6 +422,7 @@
      aria-label="Section Navigation">
   <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
   <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="acceptance.html">Compare release acceptance results</a></li>
 <li class="toctree-l1"><a class="reference internal" href="contribute.html">Contribute to the project</a></li>
 <li class="toctree-l1"><a class="reference internal" href="deployment.html">Check a prospective deployment</a></li>
 <li class="toctree-l1"><a class="reference internal" href="devcontainer.html">Launch a project’s devcontainer</a></li>
@@ -429,6 +430,7 @@
 <li class="toctree-l1"><a class="reference internal" href="github-access.html">Give a workspace GitHub access</a></li>
 <li class="toctree-l1"><a class="reference internal" href="gitlab-access.html">Give a workspace GitLab access</a></li>
 <li class="toctree-l1"><a class="reference internal" href="https-policy.html">Control outbound HTTPS</a></li>
+<li class="toctree-l1"><a class="reference internal" href="installation.html">Build or upgrade the workspace image</a></li>
 <li class="toctree-l1"><a class="reference internal" href="migration.html">Check workspace migration</a></li>
 <li class="toctree-l1"><a class="reference internal" href="mount-extra-paths.html">Mount extra files and directories</a></li>
 <li class="toctree-l1"><a class="reference internal" href="pr-super-cycle.html">Take an issue through review in T3 Code</a></li>
@@ -545,7 +547,7 @@ Restart after replacing a mounted file on the host.</p>
 t3-pod<span class="w"> </span>--no-env-file<span class="w">           </span><span class="c1"># share providers without the profile .env</span>
 t3-pod<span class="w"> </span>--env-file<span class="w"> </span>~/.env<span class="w">       </span><span class="c1"># explicitly select another read-only file</span>
 t3-pod<span class="w"> </span>--config-profile<span class="w"> </span>work<span class="w">   </span><span class="c1"># ~/.config/t3-pod/profiles/work</span>
-t3-pod<span class="w"> </span>--isolated<span class="w"> </span>--no-gh-auth<span class="w"> </span><span class="c1"># temporary provider homes, no automatic PAT</span>
+t3-pod<span class="w"> </span>--isolated<span class="w"> </span>--no-gh-auth<span class="w"> </span><span class="c1"># temporary provider homes, no startup GitHub grants</span>
 </pre></div>
 </div>
 <p><strong>Trust every project that uses the same profile.</strong> Agents can read
@@ -563,11 +565,9 @@ T3 volume or browser profile. Data already copied into those locations
 may still be visible. Use a fresh project path for a clean test.</p>
 <section id="sign-in-from-the-confined-window">
 <h2>Sign in from the confined window<a class="headerlink" href="#sign-in-from-the-confined-window" title="Link to this heading">#</a></h2>
-<p>Use an image built with the provider sign-in change. Existing logins need
-no migration. In <strong>Settings → Providers</strong>, start sign-in and use your
+<p>In <strong>Settings → Providers</strong>, start sign-in and use your
 normal browser. If the button does nothing, use <strong>Copy sign-in link</strong>
-where available. Buttons without a copy option still depend on
-<a class="reference external" href="https://github.com/DiamondLightSource/t3-pod/issues/65">external link support</a>.</p>
+where available. Check the destination and account before approving.</p>
 <ul class="simple">
 <li><p><strong>Claude Code</strong> — Paste the code Claude shows into the same T3 window.</p></li>
 <li><p><strong>Codex</strong> — Choose ChatGPT and enter T3’s device code on the provider’s
@@ -580,9 +580,8 @@ from the browser address bar into T3’s redirect field and choose
 is needed. Skip <strong>Use T3 desktop for automatic return</strong> in the pod.</p></li>
 </ul>
 <p>Treat links, codes and redirects as secrets. Keep them out of chat,
-terminal commands, screenshots and logs. Check the account in the host
-browser before approving. Use separate browser profiles for different
-accounts. Cancel in T3 to abandon an attempt. After cancellation, expiry
+terminal commands, screenshots and logs. Use separate browser profiles for
+different accounts. Cancel in T3 to abandon an attempt. After cancellation, expiry
 or failure, start again with the new link and code.</p>
 <p>To check concurrent sign-ins, use two fresh project directories with
 different <code class="docutils literal notranslate"><span class="pre">--config-profile</span></code> names. Start both before finishing either.

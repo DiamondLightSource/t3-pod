@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Mount extra files and directories &#8212; t3-pod 0.1.0b9.dev11+g84146bb21 documentation</title>
+    <title>Mount extra files and directories &#8212; t3-pod 0.1.0b9.dev22+gf41d5edab documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=bd9b47de"></script>
+    <script src="../_static/documentation_options.js?v=8525dabb"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -154,8 +154,8 @@
   <ul class="bd-navbar-elements navbar-nav">
     
 <li class="nav-item ">
-  <a class="nav-link nav-internal" href="../tutorials.html">
-    Tutorials
+  <a class="nav-link nav-internal" href="../tutorials/try-it.html">
+    Tutorial
   </a>
 </li>
 
@@ -307,8 +307,8 @@
   <ul class="bd-navbar-elements navbar-nav">
     
 <li class="nav-item ">
-  <a class="nav-link nav-internal" href="../tutorials.html">
-    Tutorials
+  <a class="nav-link nav-internal" href="../tutorials/try-it.html">
+    Tutorial
   </a>
 </li>
 
@@ -422,6 +422,7 @@
      aria-label="Section Navigation">
   <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
   <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="acceptance.html">Compare release acceptance results</a></li>
 <li class="toctree-l1"><a class="reference internal" href="contribute.html">Contribute to the project</a></li>
 <li class="toctree-l1"><a class="reference internal" href="deployment.html">Check a prospective deployment</a></li>
 <li class="toctree-l1"><a class="reference internal" href="devcontainer.html">Launch a project’s devcontainer</a></li>
@@ -429,6 +430,7 @@
 <li class="toctree-l1"><a class="reference internal" href="github-access.html">Give a workspace GitHub access</a></li>
 <li class="toctree-l1"><a class="reference internal" href="gitlab-access.html">Give a workspace GitLab access</a></li>
 <li class="toctree-l1"><a class="reference internal" href="https-policy.html">Control outbound HTTPS</a></li>
+<li class="toctree-l1"><a class="reference internal" href="installation.html">Build or upgrade the workspace image</a></li>
 <li class="toctree-l1"><a class="reference internal" href="migration.html">Check workspace migration</a></li>
 <li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Mount extra files and directories</a></li>
 <li class="toctree-l1"><a class="reference internal" href="pr-super-cycle.html">Take an issue through review in T3 Code</a></li>
@@ -502,9 +504,9 @@
   <section id="mount-extra-files-and-directories">
 <h1>Mount extra files and directories<a class="headerlink" href="#mount-extra-files-and-directories" title="Link to this heading">#</a></h1>
 <p>Repeat <code class="docutils literal notranslate"><span class="pre">--mount</span> <span class="pre">PATH</span></code> for read-only access or <code class="docutils literal notranslate"><span class="pre">--mount-rw</span> <span class="pre">PATH</span></code> for host
-writes with <code class="docutils literal notranslate"><span class="pre">start</span></code> or <code class="docutils literal notranslate"><span class="pre">shell</span></code>. For example, using a disposable project
-as in <a class="reference internal" href="../tutorials/try-it.html"><span class="std std-doc">Try a disposable workspace</span></a>,</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">fixtures</span><span class="o">=</span><span class="k">$(</span>mktemp<span class="w"> </span>-d<span class="k">)</span>
+writes with <code class="docutils literal notranslate"><span class="pre">start</span></code> or <code class="docutils literal notranslate"><span class="pre">shell</span></code>. Try this in a host terminal with a disposable project.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">project</span><span class="o">=</span><span class="k">$(</span>mktemp<span class="w"> </span>-d<span class="k">)</span>
+<span class="nv">fixtures</span><span class="o">=</span><span class="k">$(</span>mktemp<span class="w"> </span>-d<span class="k">)</span>
 mkdir<span class="w"> </span><span class="s2">"</span><span class="nv">$fixtures</span><span class="s2">/reference data"</span><span class="w"> </span><span class="s2">"</span><span class="nv">$fixtures</span><span class="s2">/results"</span>
 <span class="nb">echo</span><span class="w"> </span>example<span class="w"> </span>&gt;<span class="w"> </span><span class="s2">"</span><span class="nv">$fixtures</span><span class="s2">/notes.txt"</span>
 t3-pod<span class="w"> </span>shell<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--isolated<span class="w"> </span>--no-gh-auth<span class="w"> </span><span class="se">\</span>

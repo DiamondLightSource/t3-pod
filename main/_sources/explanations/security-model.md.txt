@@ -248,9 +248,9 @@ Risks to accept before using it:
   then refuses only when the parent contains t3-pod itself, its
   configuration, state or the terminal-config folder.
 - **Merged `runArgs`.** Project `runArgs` are kept, dropped or refused by
-  rule. Host networking and devices are never kept, so X11 and EPICS Channel
-  Access workflows do not work yet
-  ([t3-pod#33](https://github.com/DiamondLightSource/t3-pod/issues/33)).
+  rule. Host networking and devices are never kept. X11 and EPICS UDP
+  discovery are unavailable. [Channel Access over TCP](epics-ca-tcp)
+  requires explicit access to the endpoints.
   Environment settings and extra mounts from `runArgs` get the same review
   as the configuration's own, and host container-engine sockets are refused.
 
