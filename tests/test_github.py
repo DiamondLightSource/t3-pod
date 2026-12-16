@@ -71,6 +71,10 @@ def test_edit(tmp_path: Path, resource: str):
     body = json.dumps(
         {"title": "Updated", "body": "Details\n", "state": "closed"}
     ).encode()
+    closes = [
+        json.dumps({"state": "closed", "state_reason": reason}).encode()
+        for reason in ("completed", "not_planned")
+    ]
     with write_broker(path) as (token, conn):
         for denied in [
             "readonly/" + endpoint,
@@ -81,20 +85,32 @@ def test_edit(tmp_path: Path, resource: str):
             "edit/repos/org/repo",
         ]:
             assert b"403" in request(path, denied, "PATCH", body=body)
+            assert b"403" in request(path, denied, "PATCH", body=closes[0])
         for bad in [
             b"{}",
             b'{"state":"merged"}',
+            b'{"state_reason":"completed"}',
+            b'{"state":"open","state_reason":"completed"}',
+            b'{"state":"closed","state_reason":"duplicate"}',
+            b'{"state":"closed","state_reason":null}',
+            b'{"state":"closed","state_reason":"completed","labels":"bug"}',
             b'{"title":null}',
             b'{"body":[]}',
             b'{"title":"ok","base":"main"}',
             b'{"labels":["new"]}',
         ]:
             assert b"400" in request(path, target, "PATCH", body=bad)
+        edits = [body, b'{"state": "open"}', b'{"body": ""}']
+        if resource == "issues":
+            edits.extend(closes)
+        else:
+            for close in closes:
+                assert b"400" in request(path, target, "PATCH", body=close)
         token.assert_not_called()
         response = conn.return_value.getresponse.return_value.__enter__.return_value
         response.status = 200
         response.getheader.return_value = "application/json"
-        for payload in (body, b'{"state": "open"}', b'{"body": ""}'):
+        for payload in edits:
             response.read.side_effect = [payload, b""]
             assert payload in request(path, target, "PATCH", body=payload)
             token.assert_called_with("edit")
@@ -598,6 +614,17 @@ def test_client(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
         conn.request.assert_called_with(
             "PATCH", "/edit/" + issue, b'{"state": "closed"}'
         )
+        sys.argv.extend(["-f", "state_reason=not_planned"])
+        runpy.run_path(str(client))
+        conn.request.assert_called_with(
+            "PATCH",
+            "/edit/" + issue,
+            b'{"state": "closed", "state_reason": "not_planned"}',
+        )
+        sys.argv[-1] = "state_reason=duplicate"
+        conn.getresponse.return_value.status = 400
+        with pytest.raises(SystemExit, match="state_reason"):
+            runpy.run_path(str(client))
         merge = "repos/org/repo/pulls/42/merge"
         sha = "a" * 40
         sys.argv = [
