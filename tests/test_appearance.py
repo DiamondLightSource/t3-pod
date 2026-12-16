@@ -96,7 +96,7 @@ def launch_script(path: Path, config: str) -> str:
 def test_defaults_added_after_onboarding(tmp_path: Path):
     path = tmp_path / "appearance.toml"
     a = launch(path, '[defaults]\ntheme = "ocean"', {})
-    # Onboarding writes a full client settings record even for untouched fonts.
+    # Onboarding writes a full client settings record even for untouched settings.
     a[CLIENT] = json.dumps(
         {
             "fontSizeInterface": 16,
@@ -104,12 +104,18 @@ def test_defaults_added_after_onboarding(tmp_path: Path):
             "fontSizeCode": 13,
             "fontSizeTerminal": 12,
             "fontFamilyTerminal": "",
+            "chatWidth": "comfortable",
+            "htmlPreviewWidth": "chat",
+            "diffLayout": "stacked",
+            "diffColorScheme": "red-green",
             "onboardingCompletedAt": "done",
         }
     )
     config = (
         DEFAULTS
         + 'fontSizePrompt = 18\nfontSizeTerminal = 16\nfontFamilyTerminal = "Mono"'
+        '\nchatWidth = "wide"\nhtmlPreviewWidth = "full"'
+        '\ndiffLayout = "split"\ndiffColorScheme = "blue-orange"'
     )
     b = launch(path, config + '\n[projects."/one"]\nfontSizeCode = 13', a)
     assert json.loads(b[CLIENT])["fontSizeCode"] == 13
@@ -120,12 +126,19 @@ def test_defaults_added_after_onboarding(tmp_path: Path):
         "fontSizeCode": 15,
         "fontSizeTerminal": 16,
         "fontFamilyTerminal": "Mono",
+        "chatWidth": "wide",
+        "htmlPreviewWidth": "full",
+        "diffLayout": "split",
+        "diffColorScheme": "blue-orange",
         "onboardingCompletedAt": "done",
     }
-    # Returning a tracked value to the factory size in the UI is a local edit.
-    a[CLIENT] = json.dumps({**json.loads(a[CLIENT]), "fontSizeCode": 13})
+    # Returning a tracked value to its factory setting is a local edit.
+    a[CLIENT] = json.dumps(
+        {**json.loads(a[CLIENT]), "fontSizeCode": 13, "diffLayout": "stacked"}
+    )
     a = launch(path, config.replace("15", "16"), a)
     assert json.loads(a[CLIENT])["fontSizeCode"] == 13
+    assert json.loads(a[CLIENT])["diffLayout"] == "stacked"
 
 
 def test_upgrade_pins_and_independent_reset(tmp_path: Path):

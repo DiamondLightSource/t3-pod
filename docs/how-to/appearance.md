@@ -27,13 +27,11 @@ even across container recreation. A file pin takes priority over UI edits.
 Pin a value in the file if you want to keep it even though it currently
 matches the default.
 
-T3 saves all font settings during onboarding. On first use of each font
-default, t3-pod treats the factory value as untouched. These values are
-16 for interface, 14 for prompt, 13 for code, 12 for terminal and an empty
-terminal family. A previous intentional choice of the same value is
-indistinguishable. Pin it with e.g. `fontSizeCode = 13` in the project
-table. Other existing values stay local, including later UI edits that
-return an inherited size to its factory value.
+T3 saves font, layout and diff settings during onboarding. When you first
+set a default for one of these fields, t3-pod treats its factory value as
+untouched. If you chose that value deliberately, pin it in the project
+table (for example, `fontSizeCode = 13`). Other existing values stay local,
+as do later UI edits that return an inherited setting to its factory value.
 
 To adopt a default in an existing folder or reset a UI edit, put `"inherit"` against that field and open
 the window once:

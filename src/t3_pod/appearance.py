@@ -138,7 +138,9 @@ APPLY = """
   const storage = window.localStorage;
   // T3 0.1.16 writes all these values when onboarding saves client settings.
   const factory = {fontSizeInterface:16, fontSizePrompt:14, fontSizeCode:13,
-                   fontSizeTerminal:12, fontFamilyTerminal:""};
+                   fontSizeTerminal:12, fontFamilyTerminal:"",
+                   chatWidth:"comfortable", htmlPreviewWidth:"chat",
+                   diffLayout:"stacked", diffColorScheme:"red-green"};
   const record = "t3-pod:appearance:v1";
   const settings = "t3code:client-settings:v1";
   const theme = "t3code:theme";

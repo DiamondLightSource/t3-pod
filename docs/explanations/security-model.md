@@ -121,7 +121,11 @@ relay reaches only that display's port, which still checks its own
 Xauthority cookie.
 
 The launcher uses a private Chromium debugging pipe without a listening
-port. An isolated listener in the top-level T3 page intercepts Ctrl,
+port. Even without `xdg-open`, the pipe can install an isolated script
+that applies [appearance defaults](../how-to/appearance.md) to the
+project's T3 browser storage. No stored settings go back to the host.
+
+An isolated listener in the top-level T3 page intercepts Ctrl,
 Shift, Meta and middle clicks on external web links during capture.
 Ordinary clicks let T3 handle internal actions first. A trusted press
 can hand one destination to the host's `xdg-open`. A script opening
