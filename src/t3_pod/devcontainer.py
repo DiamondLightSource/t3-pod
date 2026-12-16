@@ -448,8 +448,8 @@ class Plan:
             print(
                 "Dropped runArgs:",
                 display(" ".join(self.dropped)),
-                "(no host network: X11 and EPICS Channel Access do not work yet,"
-                " see DiamondLightSource/t3-pod#33)",
+                "(no X11 or EPICS Channel Access broadcasts."
+                " Use TCP name servers for CA, see DiamondLightSource/t3-pod#33)",
             )
         hooks = [h for h in HOOKS if h in self.config]
         if hooks:

@@ -125,9 +125,8 @@ These are replaced:
   | `-v`/`--volume`, `--mount` | reviewed like `mounts` |
   | anything else | refused, naming the option |
 
-  Without host networking, X11 `DISPLAY` and EPICS Channel Access do not work
-  yet. They are tracked in
-  [t3-pod#33](https://github.com/DiamondLightSource/t3-pod/issues/33).
+  X11 and EPICS UDP discovery are unavailable. For Channel Access,
+  use [TCP name servers](epics-ca-tcp).
 - **User:** `containerUser` and `remoteUser` are `root` (`ubuntu` with
   `--strict`), and `updateRemoteUserUID` is off.
 - **Shell setup:** python-copier-template images wire their prompt,

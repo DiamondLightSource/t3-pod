@@ -105,6 +105,7 @@ telnet 172.23.10.5
   finish its reply.
 - Only TCP over IPv4. UDP searches and beacons do not cross the relay.
 
+(epics-ca-tcp)=
 ## Read an EPICS Channel Access PV over TCP
 
 Use a disposable IOC with a known PV (here `T3:TEST`) and a free, fixed
@@ -114,8 +115,9 @@ read-only access and PV restrictions at the IOC or CA gateway before
 sharing it. Any local host process can use a forward and any workspace
 process can use a grant.
 
-For a host client and a workspace IOC listening on `127.0.0.1:15064`,
-run these commands on the host in the project directory:
+For a host client, start the test IOC inside the workspace with
+`EPICS_CAS_INTF_ADDR_LIST=127.0.0.1` and `EPICS_CAS_SERVER_PORT=15064`.
+Run these commands on the host in the project directory.
 
 ```bash
 t3-pod forward 15064

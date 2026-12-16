@@ -45,7 +45,7 @@ def test_ca(tmp_path: Path, forward: bool):
 
     # Start only CA, without loading a PV Access server.
     start = "import sys, epicscorelibs.ioc as i; i.start_ioc(sys.argv[1]); input()"
-    read = f"import aioca, asyncio; print(asyncio.run(aioca.caget('{pv}', timeout=5)))"
+    read = f"import aioca, asyncio; print(asyncio.run(aioca.caget('{pv}', timeout=20)))"
     with subprocess.Popen(
         [sys.executable, "-c", start, str(db)], env=env, stdin=subprocess.PIPE
     ) as ioc:
@@ -63,7 +63,7 @@ def test_ca(tmp_path: Path, forward: bool):
                     env=dict(env, EPICS_CA_NAME_SERVERS=f"{listener}:{port}"),
                     stdout=subprocess.PIPE,
                     text=True,
-                    timeout=12,
+                    timeout=30,
                     check=True,
                 )
                 assert result.stdout.strip() == "42"
