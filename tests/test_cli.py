@@ -157,7 +157,7 @@ def test_owner_warns_before_cutting_off_terminals(
     with contextlib.ExitStack() as terminal:
         terminal.enter_context(workspace.attached())
         cli.release(workspace)
-        assert "cuts off 1 attached terminal" in asked[-1]
+        assert "disconnect 1 attached terminal?" in asked[-1]
         # Declining waits until the attached terminal exits.
         monkeypatch.setattr(cli, "ask", answer("n"))
 

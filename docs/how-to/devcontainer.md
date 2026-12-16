@@ -18,10 +18,10 @@ in `~/.cache/t3-pod`.
 ## Choose the devcontainer
 
 In a project with `.devcontainer/devcontainer.json`, `t3-pod` and
-`t3-pod shell` print two blank lines and ask:
+`t3-pod shell` ask the following question.
 
 ```text
-This project has a devcontainer. Launch it with t3-pod hardening instead of the dedicated image? [Y/n]
+t3-pod: Use this project's devcontainer instead of the dedicated image? [Y/n]
 ```
 
 Enter or `y` launches the devcontainer. `n` launches the dedicated image

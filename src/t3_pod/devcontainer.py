@@ -40,7 +40,7 @@ from .runtime import (
     provider_mounts,
     workspace_image,
 )
-from .terminal import ask, display, heading
+from .terminal import ask, detail, display, heading
 from .tls import tls_context
 
 if TYPE_CHECKING:
@@ -417,52 +417,45 @@ class Plan:
 
     def summary(self) -> None:
         source, target, writable = self.workspace
-        print(f"Project devcontainer: {str(self.file)!r}")
+        detail(f"Project devcontainer: {str(self.file)!r}")
         if source == self.project:
-            print(f"Writable workspace {str(source)!r} -> {target!r}")
+            detail(f"Writable workspace {str(source)!r} -> {target!r}")
         elif not self.project.is_relative_to(source):
             access = "Writable" if writable else "Read-only"
-            print(f"{access} workspace mount {str(source)!r} -> {target!r}")
+            detail(f"{access} workspace mount {str(source)!r} -> {target!r}")
         elif writable:
-            print(
+            detail(
                 f"Writable parent workspace {str(source)!r} -> {target!r} "
                 "(--writable-parent: every sibling folder is writable)"
             )
         else:
-            print(
-                f"Read-only parent workspace {str(source)!r} -> {target!r}; only the "
-                "project is writable (--writable-parent changes this)"
+            detail(
+                f"Read-only parent workspace {str(source)!r} -> {target!r} "
+                "(project writable)"
             )
         if self.replaced:
-            print(
-                f"The project's {display(self.replaced)} mount of your terminal-config "
-                "is replaced: its bashrc, zshrc and inputrc read-only, a per-project "
-                "shell history and t3-pod's provider profile mounts."
+            detail(
+                f"Replaced {display(self.replaced)}: read-only shell settings, "
+                "separate project history and t3-pod agent settings."
             )
         for source, target, writable in self.binds:
             access = "read/write" if writable else "read-only"
-            print(f"Project mount {str(source)!r} -> {target!r} ({access})")
+            detail(f"Project mount {str(source)!r} -> {target!r} ({access})")
         for original, renamed, target in self.volumes:
-            print(f"Volume {original!r} -> {target!r} uses t3-pod-only {renamed!r}")
+            detail(f"Volume {original!r} -> {target!r} uses t3-pod-only {renamed!r}")
         if self.dropped:
-            print(
-                "Dropped runArgs:",
-                display(" ".join(self.dropped)),
-                "(no X11 or EPICS Channel Access broadcasts."
-                " Use TCP name servers for CA, see DiamondLightSource/t3-pod#33)",
-            )
+            detail("Dropped runArgs: " + display(" ".join(self.dropped)))
         hooks = [h for h in HOOKS if h in self.config]
         if hooks:
-            print("Lifecycle hooks run in the pod:", ", ".join(hooks))
+            detail("Lifecycle hooks run in the pod: " + ", ".join(hooks))
 
     def approve(self, yes: bool) -> bool:
         """Return whether host-side code needed interactive review."""
         # Named on every launch, not only when the configuration changes.
         if self.workspace[0] != self.project and self.workspace[2]:
             print(
-                f"The agent can write every folder in {str(self.workspace[0])!r}, "
-                "including other projects' .git/hooks, .devcontainer and .claude "
-                "settings, which run on this host outside t3-pod."
+                f"Agents can edit all of {str(self.workspace[0])!r}, including "
+                "other projects' .git/hooks and settings that run on your host."
             )
         record = self.state / "devcontainer-approval"
         digest, reason = self.approval_inputs()
@@ -484,30 +477,31 @@ class Plan:
             )
         heading("Devcontainer host access")
         if reason:
-            print(reason)
+            detail(reason)
         self.summary()
         # A review-only record can flag config edits but never authorises a launch.
         if reason:
             digest = "review:" + self.fingerprint()
         status = "Review" if previous == digest else "Changed" if previous else "New"
-        print(f"{status} devcontainer. These run ON THIS HOST with network access:")
+        print()
+        detail(f"{status} devcontainer. These run on your host with network access:")
         if "initializeCommand" in self.config:
             command = self.config["initializeCommand"]
-            print(f"  initializeCommand: {json.dumps(command)}")
+            detail(f"  initializeCommand: {json.dumps(command)}")
         if dockerfile := self.dockerfile():
-            print(
+            detail(
                 f"  Podman build of {str(dockerfile)!r}"
                 f" with context {str(self.context())!r}"
             )
         build: dict[str, Any] = self.config.get("build") or {}
         if build.get("options"):
-            print(f"  Podman build options: {json.dumps(build['options'])}")
+            detail(f"  Podman build options: {json.dumps(build['options'])}")
         features: dict[str, Any] = self.config.get("features") or {}
         for feature in features:
-            print(f"  Feature {display(feature)}")
+            detail(f"  Feature {display(feature)}")
         names = sorted(set(re.findall(r"\$\{localEnv:(\w+)", self.file.read_text())))
         if names:
-            print("  Host environment values it copies:", ", ".join(names))
+            detail("  Host variables copied: " + ", ".join(names))
         if ask(
             "Approve this devcontainer's host commands and build? [y/N] ", grouped=True
         ).lower() not in ("y", "yes"):

@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any, Optional, cast
 
 from . import relay
 from .proxy import parse_allowed
-from .terminal import ask, display, heading
+from .terminal import ask, detail, display, heading
 
 if TYPE_CHECKING:
     from .runtime import Workspace
@@ -225,25 +225,23 @@ def confirm(
     if changed or show_access:
         if previous and changed:
             if sorted(previous) == sorted(summary):
-                heading("Access order changed since the last approved launch.")
+                heading("Access order changed")
             else:
-                heading("Access changed since the last approved launch.")
+                heading("Access changed")
             for line in previous:
                 if line not in summary:
-                    print(f"  Removed: {display(line)}")
+                    detail(f"Removed: {display(line)}")
             for line in summary:
                 if line not in previous:
-                    print(f"  Added: {display(line)}")
+                    detail(f"Added: {display(line)}")
         elif changed and not yes:
-            heading("Workspace access")
+            heading("Start workspace")
         show()
     if changed and not yes:
         if previous:
-            prompt = "Apply these access changes to this and future launches?"
+            prompt = "Apply and remember these changes?"
         else:
-            image = "devcontainer" if options.devcontainer else "dedicated image"
-            user = "uid 1000" if options.strict else "root"
-            prompt = f"Start the {image} as {user} and save this access for next time?"
+            prompt = "Start and remember these settings?"
         if ask(f"{prompt} [y/N] ", grouped=True).lower() not in ("y", "yes"):
             return False
     # Remember the devcontainer answer too.
@@ -293,6 +291,6 @@ def keep(
     own = normalize(own)
     heading("Grants changed during this session")
     for change in changes:
-        print(f"  {display(change)}")
+        detail(display(change))
     if ask("Keep these for next time? [y/N] ", grouped=True).lower() in ("y", "yes"):
         save_launch(workspace, own, access(merge(own, base), context))

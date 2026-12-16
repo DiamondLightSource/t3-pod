@@ -25,7 +25,7 @@ from .forge import (
 )
 from .forge import active_profiles as active_profiles
 from .forge import keyring as keyring
-from .terminal import ask, format_profile, heading, style
+from .terminal import ask, detail, format_profile, heading, style
 from .tls import tls_context
 
 if TYPE_CHECKING:
@@ -53,23 +53,20 @@ def credential(profile: str, *, shared: bool = False) -> str:
 
 def confirm_sharing(token: str, scopes: str | None) -> bool:
     heading("GitHub token sharing")
-    print(
-        "Use a short-lived public read-only PAT. Sharing lets every process in "
-        "every pod with a readonly grant, including isolated projects, copy the "
-        "raw PAT and use all its permissions directly, including private reads "
-        "or writes outside broker rules."
-    )
+    detail("Use a short-lived token with public read access only.")
+    detail("Any process with a readonly grant, even in isolated projects, can copy")
+    detail("the token and use all its permissions outside the broker, including")
+    detail("private reads or writes.")
+    print()
     if not token.startswith("ghp_") or scopes is None:
-        print(
+        detail(
             "Warning: cannot verify permissions. Check GitHub settings before sharing."
         )
     elif scopes.strip():
-        print(
-            "Warning: this classic PAT has additional scopes. Even public_repo "
-            "allows writes. Check GitHub settings before sharing."
-        )
+        detail("Warning: this classic PAT has additional scopes. Even public_repo")
+        detail("allows writes. Check GitHub settings before sharing.")
     else:
-        print("Classic PAT has no scopes (public read access).")
+        detail("Classic PAT has no scopes (public read access).")
     answer = ask("Share this PAT globally with T3 and agents? [y/N] ", grouped=True)
     return answer.strip().lower() in ("y", "yes")
 
@@ -198,7 +195,7 @@ def proposed(options: settings.LaunchOptions, automatic: bool, yes: bool) -> lis
                 grants.append("readonly")
     names = [name for name in options.gh_auth if name != "readonly"]
     if names:
-        heading("GitHub access for t3-pod")
+        heading("GitHub access")
     if grants:
         prefix = "  " if names else "GitHub access: "
         print(prefix + format_profile("readonly", "automatic", automatic=True))
@@ -212,15 +209,13 @@ def proposed(options: settings.LaunchOptions, automatic: bool, yes: bool) -> lis
             sources.append("global default")
         if name in (options.own or options).gh_auth:
             sources.append("project")
-        print("  " + format_profile(name, ", ".join(sources)))
+        detail(format_profile(name, ", ".join(sources)))
     if yes:
         return grants + names
     if not sys.stdin.isatty():
         print("Skipping additional GitHub grants without a terminal or --yes.")
         return grants
-    answer = ask(
-        "Grant these additional profiles to this session? [Y/n] ", grouped=True
-    )
+    answer = ask("Grant these extra profiles for this session? [Y/n] ", grouped=True)
     return grants + names if answer.lower() in ("", "y", "yes") else grants
 
 

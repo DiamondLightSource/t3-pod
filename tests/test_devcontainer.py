@@ -454,7 +454,6 @@ def test_summary_lists_parent_mount_and_dropped_args(
     assert f"Read-only parent workspace {str(project.parent)!r}" in out
     assert ".git/hooks" not in out
     assert "Dropped runArgs: --net=host" in out
-    assert "EPICS Channel Access" in out and "#33" in out
     assert "postCreateCommand" in out
     plan.workspace = (project.parent.parent / "other", "/workspaces", True)
     plan.summary()
@@ -496,9 +495,11 @@ def test_approval_is_remembered_until_inputs_change(
         with pytest.raises(ValueError, match="not approved"):
             plan.approve(False)
         out = capsys.readouterr().out
-        assert "ON THIS HOST" in out and "initializeCommand" in out
-        assert out.startswith("\n\nt3-pod: Devcontainer host access\n")
-        assert "copies: DISPLAY\nApprove this devcontainer" in out
+        assert "run on your host" in out and "initializeCommand" in out
+        assert out.startswith(
+            "\n\nt3-pod: Devcontainer host access\n\n  Project devcontainer:"
+        )
+        assert "    Host variables copied: DISPLAY\n\nApprove this devcontainer" in out
         assert str(project / "Dockerfile") in out
         ask.return_value = "y"
         plan.approve(False)
@@ -797,7 +798,7 @@ def test_changed_dockerfile_launch_error(
         assert ask.call_count == 2
         out = capsys.readouterr().out
         assert out.index("host commands and build") < out.index(
-            "Start the devcontainer as uid 1000"
+            "Strict mode: read-only system"
         )
         assert out.count("Project devcontainer:") == 1
         (project / "Dockerfile").write_text("FROM other\n")
