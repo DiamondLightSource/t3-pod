@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>t3-pod &#8212; t3-pod 0.1.0b9.dev27+g98bf2a086 documentation</title>
+    <title>t3-pod &#8212; t3-pod 0.1.0b9.dev31+g5ce428e49 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="_static/documentation_options.js?v=835a459a"></script>
+    <script src="_static/documentation_options.js?v=5729305f"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -439,19 +439,28 @@
 <a class="reference external" href="https://www.apache.org/licenses/LICENSE-2.0"><img alt="License" src="https://img.shields.io/badge/License-Apache%202.0-blue.svg" /></a></p>
 <section id="t3-pod">
 <h1>t3-pod<a class="headerlink" href="#t3-pod" title="Link to this heading">#</a></h1>
-<p>Run Claude Code in your terminal or in the T3 Code desktop window.
-t3-pod starts a rootless Podman container for each project. It can use
-a plain folder, a Git checkout or a supported python-copier-template
-devcontainer. Outbound connections go through the host, which allows
-public HTTPS by default.</p>
+<p>Run Claude Code or Codex in a rootless Podman container for each project.</p>
+<ul class="simple">
+<li><p><strong>Terminal</strong> — Run <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">claude</span></code>, <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">codex</span></code>, <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">shell</span></code> or
+<code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">exec</span> <span class="pre">--</span> <span class="pre">COMMAND</span></code> from your project folder.</p></li>
+<li><p><strong>Desktop</strong> — Run <code class="docutils literal notranslate"><span class="pre">t3-pod</span></code> to open the T3 Code window.</p></li>
+<li><p><strong>Projects</strong> — Use a plain folder, a Git checkout or a supported
+python-copier-template devcontainer. t3-pod remembers launch options
+for each project.</p></li>
+<li><p><strong>Packages</strong> — By default, agents can use <code class="docutils literal notranslate"><span class="pre">apt</span></code>. Packages stay installed
+until the container is recreated or reset. Switching to <code class="docutils literal notranslate"><span class="pre">--strict</span></code>
+removes the saved container and uses a read-only system.</p></li>
+<li><p><strong>Network</strong> — The host controls outbound connections and allows public
+HTTPS by default.</p></li>
+<li><p><strong>GitHub</strong> — When GitHub is allowed, t3-pod automatically grants a saved
+<code class="docutils literal notranslate"><span class="pre">readonly</span></code> profile. Sharing the raw token requires a separate opt-in.</p></li>
+</ul>
 <p>The published image needs <strong>x86-64 Linux</strong>, local rootless Podman,
 iproute2 and <a class="reference external" href="https://docs.astral.sh/uv/">uv</a>. The T3 window also needs
 Chrome or Chromium. ARM64 requires an experimental local build.</p>
 <p><strong>Experimental. Choose a trusted project.</strong> Agents can change your files,
 Git metadata and shared provider settings. They can read credentials,
-history and any <code class="docutils literal notranslate"><span class="pre">.env</span></code> in <code class="docutils literal notranslate"><span class="pre">~/.config/terminal-config</span></code>. A saved GitHub
-<code class="docutils literal notranslate"><span class="pre">readonly</span></code> grant is automatic when GitHub is allowed. Sharing the raw
-token requires a separate opt-in. Keep secrets out of reach.</p>
+history and any <code class="docutils literal notranslate"><span class="pre">.env</span></code> in <code class="docutils literal notranslate"><span class="pre">~/.config/terminal-config</span></code>. Keep secrets out of reach.</p>
 <p><strong><a class="reference internal" href="tutorials/try-it.html"><span class="std std-doc">Start your first Claude session</span></a></strong></p>
 <p><a class="reference internal" href="explanations/security-model.html"><span class="std std-doc">Security and limits</span></a> ·
 <a class="reference internal" href="explanations/comparison.html"><span class="std std-doc">Compare with claude-sandbox</span></a> ·
