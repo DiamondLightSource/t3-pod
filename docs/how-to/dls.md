@@ -30,8 +30,11 @@ during the run. Record the container's disabled labelling exception.
 ## Synthetic SSH and Telnet
 
 Only proceed on an isolated RFC 1918 LAN with permission to bind three
-temporary listeners. Use an executable checkout and pre-stage the trusted
-devcontainer image specified in `tests/relay_smoke.py`.
+temporary listeners. Use an executable checkout. Before isolating the
+network, stage both the image specified in `tests/relay_smoke.py` and
+`~/.cache/t3-pod/devcontainer-cli-0.92.0.tgz` for the account running
+the test. If the archive is missing, the launcher contacts npm even
+when uv runs offline.
 
 ```bash
 uv run --offline --locked python -m tests.relay_smoke devcontainer default
@@ -46,7 +49,8 @@ equipment compatibility. Confirm the test exits and the listeners close.
 
 Use a fresh disposable host account with a desktop keyring, no saved
 profiles and a private fixture repository with HEAD, issues enabled and
-zero issues. Copy only `tests/gitlab_smoke.py` into an empty project.
+zero issues. Install t3-pod and prepare its matching image under that
+account. Rootless Podman images are per user. Copy only `tests/gitlab_smoke.py` into an empty project.
 Use the same project directory in two host terminals. Set `host` to the
 approved lowercase GitLab DNS name in both. In the first start
 `t3-pod shell --allow "$host"`. In the pod set `host` again and set
