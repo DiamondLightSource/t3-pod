@@ -6,5 +6,5 @@ metadata:
   description: Run T3 Code in a dedicated rootless Podman workspace on Linux
 spec:
   type: application
-  lifecycle: experimental
+  lifecycle: production
   owner: group:default/controls

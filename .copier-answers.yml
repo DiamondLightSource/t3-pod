@@ -3,7 +3,7 @@ _commit: 5.6.0
 _src_path: gh:DiamondLightSource/python-copier-template
 author_email: giles.knap@diamond.ac.uk
 author_name: Giles Knap
-component_lifecycle: experimental
+component_lifecycle: production
 component_owner: group:default/controls
 component_type: application
 description: Run T3 Code in a dedicated rootless Podman workspace on Linux
