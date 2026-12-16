@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+import threading
 from pathlib import Path
 
 import pytest
@@ -90,6 +91,41 @@ def test_projects_and_ui_edits(tmp_path: Path):
 def launch_script(path: Path, config: str) -> str:
     path.write_text(config)
     return appearance.script(Path("/one"))
+
+
+def test_defaults_added_after_onboarding(tmp_path: Path):
+    path = tmp_path / "appearance.toml"
+    a = launch(path, '[defaults]\ntheme = "ocean"', {})
+    # Onboarding writes a full client settings record even for untouched fonts.
+    a[CLIENT] = json.dumps(
+        {
+            "fontSizeInterface": 16,
+            "fontSizePrompt": 14,
+            "fontSizeCode": 13,
+            "fontSizeTerminal": 12,
+            "fontFamilyTerminal": "",
+            "onboardingCompletedAt": "done",
+        }
+    )
+    config = (
+        DEFAULTS
+        + 'fontSizePrompt = 18\nfontSizeTerminal = 16\nfontFamilyTerminal = "Mono"'
+    )
+    b = launch(path, config + '\n[projects."/one"]\nfontSizeCode = 13', a)
+    assert json.loads(b[CLIENT])["fontSizeCode"] == 13
+    a = launch(path, config, a)
+    assert json.loads(a[CLIENT]) == {
+        "fontSizeInterface": 17,
+        "fontSizePrompt": 18,
+        "fontSizeCode": 15,
+        "fontSizeTerminal": 16,
+        "fontFamilyTerminal": "Mono",
+        "onboardingCompletedAt": "done",
+    }
+    # Returning a tracked value to the factory size in the UI is a local edit.
+    a[CLIENT] = json.dumps({**json.loads(a[CLIENT]), "fontSizeCode": 13})
+    a = launch(path, config.replace("15", "16"), a)
+    assert json.loads(a[CLIENT])["fontSizeCode"] == 13
 
 
 def test_upgrade_pins_and_independent_reset(tmp_path: Path):
@@ -212,6 +248,7 @@ variants.light = {terminalCursor="#abcdef"}
         "fontSizeTerminal = 21",
         "fontSizeCode = 9",
         'appearance = "inherit"',
+        'fontFamilyTerminal = "inherit"',
         'fontFamilyTerminal = "/private/file"',
         'chatWidth = "huge"',
         'theme = {name="X", appearance="light", colors={canvas="url(x)"}}',
@@ -230,8 +267,11 @@ def test_private_pipe_without_opener(monkeypatch: pytest.MonkeyPatch):
     assert links.configure(command, "seed()")
     assert "--remote-debugging-pipe" in command
     sent: list[links.Message] = []
-    pipe = links.Links(sent.append, None, "seed()")
-    pipe.handle({"method": "Target.attachedToTarget", "params": {"sessionId": "page"}})
+    installed = threading.Event()
+    pipe = links.Links(sent.append, None, "seed()", installed)
+    # The app has started loading before the private pipe attached.
+    params = {"sessionId": "page", "waitingForDebugger": False}
+    pipe.handle({"method": "Target.attachedToTarget", "params": params})
     assert [msg["method"] for msg in sent] == [
         "Page.enable",
         "Page.addScriptToEvaluateOnNewDocument",
@@ -242,3 +282,7 @@ def test_private_pipe_without_opener(monkeypatch: pytest.MonkeyPatch):
         "worldName": "t3-pod-appearance",
         "runImmediately": True,
     }
+    pipe.handle({"id": sent[0]["id"], "result": {}})
+    assert not installed.is_set()
+    pipe.handle({"id": sent[1]["id"], "result": {"identifier": "1"}})
+    assert installed.is_set()

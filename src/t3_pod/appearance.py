@@ -85,7 +85,9 @@ def validate(values: dict[str, Any], project: bool = False) -> None:
     for key, value in values.items():
         if key not in SIZES and key not in CHOICES and key != "fontFamilyTerminal":
             raise ValueError(f"unknown appearance setting {key!r}")
-        if project and value == "inherit":
+        if value == "inherit":
+            if not project:
+                raise ValueError("inherit is only valid for project settings")
             continue
         if key == "theme" and isinstance(value, dict):
             values[key] = custom_theme(cast(dict[str, Any], value))
@@ -131,7 +133,12 @@ def script(project: Path) -> str:
 APPLY = """
 ((defaults, own) => {
   if (window !== top || location.origin !== "http://127.0.0.1:3773") return;
+  if (location.search?.startsWith("?t3-pod-launch="))
+    history.replaceState(history.state, "", location.pathname + location.hash);
   const storage = window.localStorage;
+  // T3 0.1.16 writes all these values when onboarding saves client settings.
+  const factory = {fontSizeInterface:16, fontSizePrompt:14, fontSizeCode:13,
+                   fontSizeTerminal:12, fontFamilyTerminal:""};
   const record = "t3-pod:appearance:v1";
   const settings = "t3code:client-settings:v1";
   const theme = "t3code:theme";
@@ -186,7 +193,7 @@ APPLY = """
     // A UI edit stays local even if the default later happens to match it.
     const local = mixed || edited || (previous
       ? previous.local || current !== previous.last
-      : current != null || legacy);
+      : (current != null && current !== factory[key]) || legacy);
     if (!pin && !(reset && !previous?.reset) && local) {
       state[key] = {local:true, reset};
       continue;

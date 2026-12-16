@@ -260,7 +260,10 @@ class Links:
         send: Callable[[Message], None],
         show: Callable[[str], None] | None,
         appearance: str = "",
+        installed: threading.Event | None = None,
     ):
+        self.installed = installed
+        self.registration: int | None = None
         self.appearance = appearance
         self.send = send
         self.show = show
@@ -290,6 +293,13 @@ class Links:
     def handle(self, message: Message) -> None:
         session = message.get("sessionId", "")
         params = message.get("params", {})
+        if (
+            self.installed
+            and self.registration is not None
+            and self.registration == message.get("id")
+            and message.get("result", {}).get("identifier")
+        ):
+            self.installed.set()
         if message.get("method") == "Target.attachedToTarget":
             session = params["sessionId"]
             self.call("Page.enable", session)
@@ -301,6 +311,9 @@ class Links:
                     worldName="t3-pod-appearance",
                     runImmediately=True,
                 )
+                target = params.get("targetInfo", {})
+                if self.registration is None and not target.get("openerId"):
+                    self.registration = self.counter
             if not self.show:
                 self.call("Runtime.runIfWaitingForDebugger", session)
         if not self.show:
@@ -397,7 +410,11 @@ class Links:
 
 
 def serve(
-    read: int, write: int, show: Callable[[str], None] | None, appearance: str = ""
+    read: int,
+    write: int,
+    show: Callable[[str], None] | None,
+    appearance: str = "",
+    installed: threading.Event | None = None,
 ) -> None:
     """Read and write NUL-delimited CDP messages until Chromium exits."""
 
@@ -406,7 +423,7 @@ def serve(
         while data:
             data = data[os.write(write, data) :]
 
-    links = Links(send, show, appearance)
+    links = Links(send, show, appearance, installed)
     buffer = b""
     try:
         links.start()
@@ -422,7 +439,7 @@ def serve(
 
 
 def configure(
-    command: list[str], appearance: str = ""
+    command: list[str], appearance: str = "", installed: threading.Event | None = None
 ) -> Callable[[int, int], None] | None:
     """Use the private pipe for desktop links or configured appearance."""
     opener = shutil.which("xdg-open")
@@ -439,4 +456,5 @@ def configure(
         serve,
         show=partial(open_outside, opener) if opener else None,
         appearance=appearance,
+        installed=installed,
     )
