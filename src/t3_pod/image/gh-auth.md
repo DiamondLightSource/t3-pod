@@ -1,25 +1,41 @@
 ---
 name: gh-auth
-description: Use for GitHub and GitLab reads and authorized writes, especially when native T3 permissions fail or gh pr commands are unavailable. Covers Git, PRs, merges, reviews, CI and releases.
+description: Use for GitHub issues, PRs, Git, reviews, merges, CI, releases and GitLab. Try the broker quietly on GitHub app reconnect prompts or for authorized writes when T3 is read-only or gh pr is unavailable.
 ---
 
-T3 may show PRs and watch CI with read-only access. It never automatically
-selects a broker grant. The bundled gh lacks `gh pr merge`. If an authorized
-write fails due to permissions or an unsupported command, check GitHub first
-to see whether it already succeeded. If still needed, run `gh-auth --list`,
-choose a suitable granted profile and use `gh-auth NAME gh api ...`.
-Names are hints. If no suitable grant exists, request a host-side grant.
+The GitHub app, T3 and the workspace broker authenticate independently.
+Keep using native reads and CI watches where available. If the app asks
+to reconnect, try the broker quietly first. Suggest reconnecting only
+when the requested operation needs the app.
+
+Only perform writes the user has authorized. T3 never selects a broker
+grant automatically. If T3 is known to be read-only, go straight to the
+broker for authorized writes. The bundled gh lacks `gh pr`, including
+`gh pr merge`. Use the broker if native permissions or CLI support are
+missing. After any write attempt, check GitHub before retrying. Retry
+only if the action is still needed. Report uncertain outcomes and stop.
+
+Run `gh-auth --list`, choose a suitable granted profile and use
+`gh-auth NAME gh api ...`. Names are hints. The broker blocks writes
+through `readonly`. If no suitable grant exists, request a host-side grant.
 Never request a PAT in chat, print a token or suggest upgrading shared
-readonly access.
+readonly access. Report the resulting link without narrating routine
+permission failures.
 
 Use `gh api repos/OWNER/REPO/issues` for the automatic readonly profile.
 Use `gh-auth NAME git fetch origin`, `gh-auth NAME git push origin HEAD`
 or `gh-auth NAME gh api repos/OWNER/REPO/pulls` with a named profile.
 The broker supports gh api with GET, POST, PATCH, merge-only PUT
-and -f string fields. Edit via `gh-auth NAME gh api repos/OWNER/REPO/issues/NUMBER -X PATCH -f state=closed`.
-Use `pulls/NUMBER` for a PR. Send only the fields to replace from
-`title`, `body` and `state` (`open` or `closed`).
-Only perform writes the user has authorized.
+and `-f` string fields. These examples create and close an issue.
+
+```bash
+gh-auth NAME gh api repos/OWNER/REPO/issues -X POST -f title=TITLE -f body=BODY
+gh-auth NAME gh api repos/OWNER/REPO/issues/NUMBER -X PATCH -f state=closed -f state_reason=not_planned
+```
+
+PATCH accepts `title`, `body` and `state` (`open` or `closed`) on
+`issues/NUMBER` and `pulls/NUMBER`. Only issue closes accept the optional
+`state_reason` (`completed` or `not_planned`).
 
 For a read-only PR snapshot use the default profile. List open PRs at
 `repos/OWNER/REPO/pulls?state=open`, then read `pulls/NUMBER` under the

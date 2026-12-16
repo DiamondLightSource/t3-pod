@@ -284,10 +284,14 @@ def validated_body(method: str, path: str, body: bytes) -> bytes:
         if not fields:
             raise ValueError("Missing edit fields")
         state = fields.get("state", "open")
-        if fields.keys() - {"title", "body", "state"} or state not in (
-            "open",
-            "closed",
+        allowed = {"title", "body", "state"}
+        if (
+            state == "closed"
+            and fields.get("state_reason") in ("completed", "not_planned")
+            and re.fullmatch(rf"/repos/{REPO}/issues/[1-9][0-9]*", path)
         ):
+            allowed.add("state_reason")
+        if fields.keys() - allowed or state not in ("open", "closed"):
             raise ValueError("Invalid issue or pull request edit")
     else:
         sha = fields.get("sha")
