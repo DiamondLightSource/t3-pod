@@ -103,8 +103,58 @@ telnet 172.23.10.5
 - Up to 64 connections are relayed at once; more are closed at once. After
   a client closes or half-closes its side, the device has 30 seconds to
   finish its reply.
-- Only TCP over IPv4. UDP, including EPICS Channel Access name searches, is
-  not covered ([t3-pod#33](https://github.com/DiamondLightSource/t3-pod/issues/33)).
+- Only TCP over IPv4. UDP searches and beacons do not cross the relay.
+
+## Read an EPICS Channel Access PV over TCP
+
+Use a disposable IOC with a known PV (here `T3:TEST`) and a free, fixed
+TCP port. The IOC must accept CA searches over TCP and serve the PV on
+the same endpoint. **The relay allows writes** if the server does. Enforce
+read-only access and PV restrictions at the IOC or CA gateway before
+sharing it. Any local host process can use a forward and any workspace
+process can use a grant.
+
+For a host client and a workspace IOC listening on `127.0.0.1:15064`,
+run these commands on the host in the project directory:
+
+```bash
+t3-pod forward 15064
+EPICS_CA_AUTO_ADDR_LIST=NO EPICS_CA_ADDR_LIST='' \
+  EPICS_CA_NAME_SERVERS=127.0.0.1:15064 caget T3:TEST
+t3-pod forward --revoke 15064
+```
+
+For the opposite direction, run the IOC on host loopback instead. On the
+host run `t3-pod tcp --grant 127.0.0.1:15064`, run the same `caget` command
+with all three variables **inside the workspace**, then run
+`t3-pod tcp --revoke 127.0.0.1:15064` on the host.
+
+The [EPICS client settings](https://docs.epics-controls.org/en/latest/ca-ref/configuration.html)
+disable automatic and explicit UDP search destinations and select TCP
+name servers. Clients that rely on broadcast will not work.
+[CA search](https://docs.epics-controls.org/en/latest/internal/ca_protocol.html)
+returns a server address and port. The client opens or reuses a TCP circuit
+to that endpoint. The relay does not rewrite search replies.
+
+- Keep the same port on both sides. Check the actual IOC port, since a
+  second IOC may get a dynamic one. A host forward cannot make an advertised
+  private workspace address reachable. For multiple IOCs consider a CA
+  gateway that serves the PVs itself on one forwarded loopback endpoint.
+- For a workspace client using an approved private name server, grant its
+  TCP port **and** each distinct returned IOC address and TCP port with
+  `t3-pod tcp --grant`. A name server alone grants no additional access.
+
+To repeat the local check from the source tree:
+
+```bash
+T3_TEST_EPICS=1 uv run --locked --with aioca python -m pytest tests/test_epics.py
+```
+
+This reads a synthetic PV through both relay directions using an EPICS
+Base soft IOC and aioca (libca). Two loopback addresses stand in for
+Podman namespaces. It does not test the CLI tools, a gateway, private
+networks or Phoebus. PV Access and X11 remain outside this example
+([t3-pod#33](https://github.com/DiamondLightSource/t3-pod/issues/33)).
 
 ## How it works
 
