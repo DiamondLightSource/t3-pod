@@ -771,6 +771,42 @@ def test_fingerprint_ignores_resolved_host_values(project: Path):
     assert plan.approval_inputs() != before
 
 
+def test_changed_dockerfile_launch_error(
+    project: Path, capsys: pytest.CaptureFixture[str]
+):
+    workspace, plan = make_plan(project, strict=True)
+    args = [
+        "shell",
+        "--devcontainer",
+        "--strict",
+        "--config-profile",
+        "test-b",
+        "--no-gh-auth",
+    ]
+    with (
+        patch.object(cli, "Workspace", return_value=workspace),
+        patch.object(cli, "podman", return_value="true"),
+        patch.object(cli, "workspace_image"),
+        patch.object(workspace, "kept", return_value=False),
+        patch.object(devcontainer, "plan", return_value=plan),
+        patch.object(cli, "launch", return_value=0) as launch,
+        patch("builtins.input", return_value="y") as ask,
+    ):
+        assert cli.main(args) == 0
+        assert ask.call_count == 2
+        assert "host commands and build" in ask.call_args_list[0].args[0]
+        assert "Start the devcontainer as uid 1000" in ask.call_args.args[0]
+        assert capsys.readouterr().out.count("Project devcontainer:") == 1
+        (project / "Dockerfile").write_text("FROM other\n")
+        assert cli.main([*args, "--yes"]) == 1
+        launch.assert_called_once()
+        assert ask.call_count == 2
+        out, err = capsys.readouterr()
+        assert not out
+        assert err.startswith("\n\nt3-pod: error: ")
+        assert "build inputs changed" in err and "Launch without --yes" in err
+
+
 def test_yes_refuses_changed_inputs(project: Path):
     _, plan = make_plan(project)
     with patch("builtins.input", return_value="y"):

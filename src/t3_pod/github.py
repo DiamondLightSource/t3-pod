@@ -25,6 +25,7 @@ from .forge import (
 )
 from .forge import active_profiles as active_profiles
 from .forge import keyring as keyring
+from .terminal import ask
 from .tls import tls_context
 
 if TYPE_CHECKING:
@@ -68,7 +69,7 @@ def confirm_sharing(token: str, scopes: str | None) -> bool:
         )
     else:
         print("Classic PAT has no scopes (public read access).")
-    answer = input("Share this PAT globally with T3 and agents? [y/N] ")
+    answer = ask("Share this PAT globally with T3 and agents? [y/N] ")
     return answer.strip().lower() in ("y", "yes")
 
 
@@ -213,7 +214,7 @@ def proposed(options: settings.LaunchOptions, automatic: bool, yes: bool) -> lis
     if not sys.stdin.isatty():
         print("Skipping additional GitHub grants without a terminal or --yes.")
         return grants
-    answer = input("Grant these additional profiles to this session? [Y/n] ")
+    answer = ask("Grant these additional profiles to this session? [Y/n] ")
     return grants + names if answer.lower() in ("", "y", "yes") else grants
 
 

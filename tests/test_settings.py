@@ -32,7 +32,9 @@ def workspace(tmp_path: Path) -> Workspace:
 
 
 def approve(space: Workspace, options: LaunchOptions, yes: bool = False) -> bool:
-    return confirm(space, options, access(options, ["Dedicated image"]), yes)
+    return confirm(
+        space, options, access(options, ["Dedicated image"]), yes, lambda: None
+    )
 
 
 def test_flags_replace_saved_options(
@@ -45,11 +47,11 @@ def test_flags_replace_saved_options(
     assert approve(space, given, yes=True)
     again = resolve_launch(flags(mount=[], yes=True), space)
     assert again == given and again.saved
-    assert "Using this project's saved" in capsys.readouterr().out
+    assert not capsys.readouterr().out
     # Any launch option replaces all the saved ones.
     other = resolve_launch(flags(allow=["PyPI.org"]), space)
     assert other == LaunchOptions(allow=["pypi.org"])
-    assert "Replacing this project's saved" in capsys.readouterr().out
+    assert not capsys.readouterr().out
 
 
 def test_damaged_record_is_ignored(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
@@ -85,11 +87,12 @@ def test_confirm_only_when_access_changes(
         assert approve(space, resolve_launch(flags(), space))
         assert approve(space, resolve_launch(flags(), space))
         assert ask.call_count == 2
-        assert "Access as last approved" in capsys.readouterr().out
+        assert not capsys.readouterr().out
         # Dropping a protective option asks too.
         for change in ({"mount": ["/x"]}, {"strict": True}, {"mount_rw": ["/x"]}):
             assert approve(space, resolve_launch(flags(**change), space))
-            assert "Access changed" in capsys.readouterr().out
+            out = capsys.readouterr().out
+            assert "Access changed" in out and "Added:" in out
         # A plain launch reuses the saved, approved options.
         assert approve(space, resolve_launch(flags(), space))
         assert ask.call_count == 5
@@ -129,7 +132,7 @@ def test_keep_live_grants(
         # A grant made after launch survives the network save.
         settings.save(space, LaunchOptions(gh_auth=["edit"]), [])
         keep(space, options, live, ["Dedicated image"])
-        ask.assert_called_once_with("Keep these for next time? [y/N] ")
+        ask.assert_called_once_with("\n\nt3-pod: Keep these for next time? [y/N] ")
     out = capsys.readouterr().out
     assert "Added HTTPS host example.org" in out and "github.com" not in out
     # The host defaults are not copied into the project's options.
@@ -174,6 +177,10 @@ def test_plain_launch_reuses_saved_options(
         assert cli.main([*args, "--mount", "data"]) == 0
         assert ask.call_count == 1
         assert mounts() == ((tmp_path / "data", False),)
+        assert "Writable project including Git metadata" in capsys.readouterr().out
+        assert ask.call_args.args[0].startswith(
+            "\n\nt3-pod: Start the dedicated image as root"
+        )
         space = Workspace(Path("repo"))
         record = settings.load(space) or {}
         # No devcontainer: asked once there is one.
@@ -181,7 +188,13 @@ def test_plain_launch_reuses_saved_options(
         assert cli.main(["shell", "--project", "repo"]) == 0
         assert ask.call_count == 1
         assert mounts() == ((tmp_path / "data", False),)
-        assert "saved launch options" in capsys.readouterr().out
+        assert not capsys.readouterr().out
+        assert cli.main(["shell", "--project", "repo", "--show-access"]) == 0
+        assert ask.call_count == 1
+        assert mounts() == ((tmp_path / "data", False),)
+        out = capsys.readouterr().out
+        assert "HTTPS destinations: public IPv4 hosts" in out
+        assert "'/mnt/data' (read-only)" in out
         # A saved devcontainer whose config was removed: asked again later.
         record["options"]["devcontainer"] = True
         settings.save(space, LaunchOptions(**record["options"]), record["approved"])
@@ -190,6 +203,11 @@ def test_plain_launch_reuses_saved_options(
         # Dropping a mount needs approval independently of GitHub.
         assert cli.main(["shell", "--project", "repo", "--isolated"]) == 0
         assert ask.call_count == 2
+        assert "Apply these access changes" in ask.call_args.args[0]
+        assert (
+            f"Removed: Read-only mount {str(tmp_path / 'data')!r}"
+            in capsys.readouterr().out
+        )
         assert "GitHub" not in str(settings.load(space))
         assert cli.main(["reset", "--project", "repo"]) == 0
         assert cli.main(["shell", "--project", "repo", "--isolated"]) == 0

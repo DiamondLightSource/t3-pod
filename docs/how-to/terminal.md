@@ -47,8 +47,8 @@ the GUI. Integrated terminals do not count. Save before closing the window.
 Relaunching restores persistent state, but running processes and unsaved
 work are lost. `t3-pod stop` ends the session even with attachments.
 
-If no session is running, the command starts one with the usual summary,
-approval and prompts, then runs in the foreground. T3 starts too, without a
+If no session is running, the command starts one with the usual
+approval prompts, then runs in the foreground. T3 starts too, without a
 window: `t3-pod window` opens it. The session uses the project's saved
 launch options, as plain `t3-pod` does. Launch options such as `--strict`
 or `--allow` go before the command, for example

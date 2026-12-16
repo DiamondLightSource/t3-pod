@@ -12,6 +12,7 @@ import sys
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import NoReturn
 
 from . import __version__, control, devcontainer, engine, gitlab, links, relay, window
 from .endpoint import Endpoint
@@ -28,8 +29,9 @@ from .runtime import (
     profile_path,
     workspace_image,
 )
-from .settings import LaunchOptions, confirm, keep, resolve_launch
+from .settings import LaunchOptions, confirm, hosts, keep, resolve_launch
 from .settings import access as access_summary
+from .terminal import ask, report_error
 
 
 def open_window(workspace: Workspace, ready: Callable[[], None] | None = None) -> int:
@@ -79,9 +81,9 @@ def open_window(workspace: Workspace, ready: Callable[[], None] | None = None) -
     if reason:
         where = log or (None if endpoint.gone else f"podman logs {cid}")
         found = f". T3's log: {where}" if where else ""
-        print(f"t3-pod: window closed: {reason}{found}", file=sys.stderr)
+        report_error(f"Window closed: {reason}{found}")
     elif status:
-        print(f"t3-pod: the browser exited with status {status}", file=sys.stderr)
+        report_error(f"The browser exited with status {status}")
     if ready:
         raise window.BrowserError("Browser exited before opening the window")
     return status
@@ -128,7 +130,7 @@ def release(workspace: Workspace) -> None:
     if not count:
         return
     try:
-        answer = input(
+        answer = ask(
             f"Stopping the session cuts off {count} attached terminal(s). "
             "Stop now? [y/N] "
         )
@@ -172,29 +174,13 @@ def prepare(workspace: Workspace, opts: object, yes: bool) -> Prepared | None:
     if choose_devcontainer(workspace.project, options.devcontainer, yes):
         options.devcontainer = True
         workspace.devcontainer = devcontainer.plan(workspace, options.writable_parent)
-        workspace.devcontainer.summary()
-    else:
-        if devcontainer.config_file(workspace.project) is not None:
-            options.devcontainer = False  # Otherwise ask once there is one.
-        print(f"Writable project including Git metadata: {str(workspace.project)!r}")
-    if options.strict:
-        print("Strict: uid 1000, read-only system, no capabilities or apt")
-        if workspace.kept():
-            print(
-                "WARNING: --strict removes this project's kept container and "
-                "everything installed in it"
-            )
-    else:
+    elif devcontainer.config_file(workspace.project) is not None:
+        options.devcontainer = False  # Otherwise ask once there is one.
+    if options.strict and workspace.kept():
         print(
-            "Root in the container (your account) with six capabilities and a "
-            "writable system that is kept for the next launch: the agent can "
-            "apt install and change system files. t3-pod reset discards it; "
-            "--strict runs as uid 1000 with a read-only system."
+            "WARNING: --strict removes this project's kept container and "
+            "everything installed in it"
         )
-    print(
-        "HTTPS destinations:",
-        "public IPv4 hosts" if allowed is None else sorted(allowed),
-    )
     for grant in tcp:
         ports = "" if grant.ports else " on all ports"
         print(f"TCP to {grant}{ports}, connected from this host")
@@ -202,10 +188,6 @@ def prepare(workspace: Workspace, opts: object, yes: bool) -> Prepared | None:
         pod, host = relay.mapping(value)
         print(f"Pod 127.0.0.1:{pod} available to all host users on 127.0.0.1:{host}")
     profile = None if options.isolated else profile_path(options.config_profile)
-    if profile:
-        print(f"Shared writable provider credentials, settings and history: {profile}")
-    else:
-        print("Temporary provider homes. Project and T3 state still persist.")
     env_file = None
     if options.env_file is not None:
         env_file = Path(options.env_file)
@@ -221,14 +203,10 @@ def prepare(workspace: Workspace, opts: object, yes: bool) -> Prepared | None:
     dev = workspace.devcontainer
     writable = dev.workspace[0] if dev else workspace.project
     binds = extra_mounts(requests, writable, profile, env_file)
-    for source, target, writable in binds:
-        mode = "read/write" if writable else "read-only"
-        print(f"Mount {str(source)!r} -> {target!r} ({mode})")
     auto_auth = not options.no_gh_auth and any(
         destination(host + ":443", allowed) for host in ("github.com", "api.github.com")
     )
-    if dev:
-        dev.approve(yes)
+    reviewed = dev and dev.approve(yes)
     context = [f"Provider profile {profile}" if profile else "Temporary provider homes"]
     if env_file:
         context.append(f"Environment file {env_file}")
@@ -242,7 +220,43 @@ def prepare(workspace: Workspace, opts: object, yes: bool) -> Prepared | None:
         ]
     else:
         context.append("Dedicated image")
-    if not confirm(workspace, options, access_summary(options, context), yes):
+
+    def show() -> None:
+        if dev:
+            if not reviewed:
+                dev.summary()
+        else:
+            print(
+                f"Writable project including Git metadata: {str(workspace.project)!r}"
+            )
+        if options.strict:
+            print("Strict: uid 1000, read-only system, no capabilities or apt")
+        else:
+            print(
+                "Root in the container (your account) with six capabilities. "
+                "The agent can install packages and change system files. "
+                "The system is kept for the next launch. "
+                "Use --strict for a read-only system."
+            )
+        print("HTTPS destinations:", hosts(options.allow))
+        if profile:
+            print(
+                f"Shared writable provider credentials, settings and history: {profile}"
+            )
+        else:
+            print("Temporary provider homes. Project and T3 state still persist.")
+        for source, target, rw in binds:
+            mode = "read/write" if rw else "read-only"
+            print(f"Mount {str(source)!r} -> {target!r} ({mode})")
+
+    if not confirm(
+        workspace,
+        options,
+        access_summary(options, context),
+        yes,
+        show,
+        show_access=getattr(opts, "show_access", False),
+    ):
         return None
     profiles = proposed(options, auto_auth, yes)
     mounts = tuple((src, rw) for src, _, rw in binds)
@@ -275,7 +289,7 @@ def desktop_session(log: Path, run: Callable[[Callable[[], None]], int]) -> int:
         finally:
             os.close(read)
         os.waitpid(pid, 0)  # Startup failed. Wait for session cleanup.
-        print("t3-pod: desktop startup failed", file=sys.stderr)
+        report_error("Desktop startup failed. Check the preceding messages.")
         return 1
 
     def ready() -> None:
@@ -295,7 +309,7 @@ def desktop_session(log: Path, run: Callable[[Callable[[], None]], int]) -> int:
             os.dup2(source.fileno(), 0)
         status = run(ready)
     except Exception as error:
-        print(f"t3-pod: {error}", file=sys.stderr, flush=True)
+        report_error(str(error))
     finally:
         try:
             sys.stdout.flush()
@@ -332,10 +346,9 @@ def supervise(
             try:
                 grant_profiles(workspace.state / cid, [name])
             except (OSError, ValueError, subprocess.SubprocessError) as error:
-                print(
-                    f"t3-pod: GitHub grant {name} not applied ({error}). Add a "
-                    "missing profile with t3-pod gh-auth --add NAME.",
-                    file=sys.stderr,
+                report_error(
+                    f"GitHub grant {name} not applied ({error}). Add a "
+                    "missing profile with t3-pod gh-auth --add NAME."
                 )
         if ready:
             endpoint = Endpoint(cid)
@@ -386,8 +399,8 @@ def choose_devcontainer(project: Path, choice: bool | None, yes: bool) -> bool:
         return False
     if choice or yes:
         return True
-    return input(
-        "\n\nThis project has a devcontainer. Launch it with t3-pod hardening "
+    return ask(
+        "This project has a devcontainer. Launch it with t3-pod hardening "
         "instead of the dedicated image? [Y/n] "
     ).lower() in ("", "y", "yes")
 
@@ -420,10 +433,17 @@ def mount_path(value: str) -> Path:
     return Path(value)
 
 
+class LauncherParser(argparse.ArgumentParser):
+    def error(self, message: str) -> NoReturn:
+        self.print_usage(sys.stderr)
+        report_error(message)
+        self.exit(2)
+
+
 def main(args: Sequence[str] | None = None) -> int:
     args = list(sys.argv[1:] if args is None else args)
     auth = args[:1] == ["gh-auth"]
-    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=auth)
+    parser = LauncherParser(description=__doc__, allow_abbrev=auth)
     rest: list[str] = []
     defaults: dict[str, object] = {}
     parser.add_argument("-v", "--version", action="version", version=__version__)
@@ -549,6 +569,11 @@ def main(args: Sequence[str] | None = None) -> int:
             help="approve prompts, including a devcontainer's unchanged host code",
         )
         parser.add_argument(
+            "--show-access",
+            action="store_true",
+            help="show the full access summary even when unchanged",
+        )
+        parser.add_argument(
             "--no-gh-auth",
             action="store_true",
             help="skip all GitHub grants at startup",
@@ -627,6 +652,8 @@ def main(args: Sequence[str] | None = None) -> int:
             parser.error("mount options apply at launch only")
         if opts.writable_parent and opts.dedicated:
             parser.error("--writable-parent applies to devcontainers only")
+        if opts.show_access and opts.command not in launching:
+            parser.error("--show-access applies only when starting a workspace")
         if (
             opts.devcontainer or opts.strict or opts.dedicated or opts.writable_parent
         ) and opts.command not in launching:
@@ -775,9 +802,11 @@ def main(args: Sequence[str] | None = None) -> int:
         ValueError,
         subprocess.SubprocessError,
         window.BrowserError,
-        EOFError,
     ) as error:
-        print(f"t3-pod: {error}", file=sys.stderr)
+        report_error(str(error))
+        return 1
+    except EOFError:
+        report_error("No answer received. Run interactively to review access.")
         return 1
     except KeyboardInterrupt:
         return 130

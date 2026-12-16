@@ -40,6 +40,7 @@ from .runtime import (
     provider_mounts,
     workspace_image,
 )
+from .terminal import ask
 from .tls import tls_context
 
 if TYPE_CHECKING:
@@ -454,8 +455,8 @@ class Plan:
         if hooks:
             print("Lifecycle hooks run in the pod:", ", ".join(hooks))
 
-    def approve(self, yes: bool) -> None:
-        """Ask before host-side code runs, again whenever its inputs change."""
+    def approve(self, yes: bool) -> bool:
+        """Return whether host-side code needed interactive review."""
         # Named on every launch, not only when the configuration changes.
         if self.workspace[0] != self.project and self.workspace[2]:
             print(
@@ -472,7 +473,7 @@ class Plan:
                 raise ValueError(f"{message} Launch without --yes.")
             print(message)
         elif previous == digest:
-            return
+            return False
         if yes:
             # An agent-planted configuration never runs unattended.
             raise ValueError(
@@ -482,6 +483,7 @@ class Plan:
                 else "The first launch of a devcontainer must be approved "
                 "interactively once. Launch without --yes."
             )
+        self.summary()
         # A review-only record can flag config edits but never authorises a launch.
         if reason:
             digest = "review:" + self.fingerprint()
@@ -504,11 +506,12 @@ class Plan:
         names = sorted(set(re.findall(r"\$\{localEnv:(\w+)", self.file.read_text())))
         if names:
             print("  Host environment values it copies:", ", ".join(names))
-        if input(
+        if ask(
             "Approve this devcontainer's host commands and build? [y/N] "
         ).lower() not in ("y", "yes"):
             raise ValueError("Devcontainer not approved")
         record.write_text(digest)
+        return True
 
     def terminal_binds(self) -> list[Mount]:
         """Shell settings read-only and a per-project history, if replaced."""
