@@ -45,15 +45,15 @@ restricts projects that otherwise allow all public hosts. Use absolute or
 
 ## Confirmation
 
-On first launch and when access changes, review the workspace, mounts,
-system privileges, network access, provider credentials and environment
-file. Approval saves these settings for future launches. Declining stops
+The first prompt shows the workspace, shared or temporary agent settings,
+any environment file, extra mounts and network rules. Later prompts flag
+changes. Approval saves these settings for future launches. Declining stops
 the launch. `--yes` accepts the settings without asking. Devcontainer host
 commands and additional GitHub grants have separate approval rules.
 
-Unchanged launches skip the summary. Run `t3-pod --show-access` to see it
-again when starting a session with your saved options. This still launches
-the session. Set `NO_COLOR` for plain prompts and errors.
+Unchanged launches skip the summary. Run `t3-pod --show-access` for the
+full summary, including container privileges and default HTTPS access.
+This still launches the session. Set `NO_COLOR` for plain prompts and errors.
 
 ## Keep live grants
 
