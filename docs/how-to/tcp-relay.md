@@ -122,7 +122,7 @@ Run these commands on the host in the project directory.
 ```bash
 t3-pod forward 15064
 EPICS_CA_AUTO_ADDR_LIST=NO EPICS_CA_ADDR_LIST='' \
-  EPICS_CA_NAME_SERVERS=127.0.0.1:15064 caget T3:TEST
+  EPICS_CA_NAME_SERVERS=127.0.0.1:15064 caget -w 10 T3:TEST
 t3-pod forward --revoke 15064
 ```
 
@@ -154,7 +154,7 @@ T3_TEST_EPICS=1 uv run --locked --with aioca python -m pytest tests/test_epics.p
 
 This reads a synthetic PV through both relay directions using an EPICS
 Base soft IOC and aioca (libca). Two loopback addresses stand in for
-Podman namespaces. It does not test the CLI tools, a gateway, private
+Podman namespaces. It does not test `caget`, the launcher CLI, a gateway, private
 networks or Phoebus. PV Access and X11 remain outside this example
 ([t3-pod#33](https://github.com/DiamondLightSource/t3-pod/issues/33)).
 
