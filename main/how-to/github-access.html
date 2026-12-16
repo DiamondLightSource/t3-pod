@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Give a workspace GitHub access &#8212; t3-pod 0.1.0b8.dev22+g93f3dba6e documentation</title>
+    <title>Give a workspace GitHub access &#8212; t3-pod 0.1.0b9.dev3+g5e430e3c6 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=457b3a17"></script>
+    <script src="../_static/documentation_options.js?v=b99c26f4"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -682,10 +682,14 @@ the secret. T3 makes its own requests to <code class="docutils literal notransla
 <p>To use this fallback, clear any saved GitHub token in T3 Settings under
 Source control &amp; issues and remove both environment overrides from the
 pod’s environment file. Start a fresh session with the updated image.
-Try opening issues and PRs in an isolated project with the grant active.
-T3 Settings may still report GitHub CLI unavailable. Its <code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">--version</span></code>
-and <code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">auth</span> <span class="pre">status</span> <span class="pre">--json</span> <span class="pre">hosts</span></code> probes are unsupported and independent
-of the token lookup for issues and PRs.</p>
+Try opening issues and PRs in an isolated project with the grant active.</p>
+<p>For Settings discovery, <code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">--version</span></code> identifies the restricted t3-pod shim.
+<code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">auth</span> <span class="pre">status</span> <span class="pre">--json</span> <span class="pre">hosts</span></code> reports the shared account’s login from
+<code class="docutils literal notranslate"><span class="pre">api.github.com/user</span></code> without printing the PAT. If T3 selects an account
+with <code class="docutils literal notranslate"><span class="pre">--user</span></code>, the shim checks that login. On a mismatch, T3 retries
+without <code class="docutils literal notranslate"><span class="pre">--user</span></code> and can use the shared PAT as its owner. Both checks need
+live API access and an active shared grant. Broker-only profiles remain
+available through <code class="docutils literal notranslate"><span class="pre">gh-auth</span></code> and do not appear in discovery.</p>
 <p>On the host, <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">gh-auth</span> <span class="pre">--remove</span> <span class="pre">readonly</span></code> stops future lookups for
 that session. Use <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">gh-auth</span> <span class="pre">readonly</span></code> to grant it again. T3 may cache
 a result, so restart the session if it still shows the previous state.
