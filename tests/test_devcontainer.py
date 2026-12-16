@@ -497,7 +497,8 @@ def test_approval_is_remembered_until_inputs_change(
             plan.approve(False)
         out = capsys.readouterr().out
         assert "ON THIS HOST" in out and "initializeCommand" in out
-        assert "copies: DISPLAY" in out
+        assert out.startswith("\n\nt3-pod: Devcontainer host access\n")
+        assert "copies: DISPLAY\nApprove this devcontainer" in out
         assert str(project / "Dockerfile") in out
         ask.return_value = "y"
         plan.approve(False)

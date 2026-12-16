@@ -27,6 +27,7 @@ def desktop(project: Path, mode: str) -> int:
     options = settings.LaunchOptions(isolated=mode == "devcontainer")
     prepared = cli.Prepared(options, None, (), None, None, (), [], [])
     if mode == "devcontainer":
+        prepared.profiles = ["readonly", "sandboxes"]
         space.devcontainer = MagicMock(home="/root", folder_in_pod=space.folder)
         space.devcontainer.container.return_value = contextlib.nullcontext(CID)
 
@@ -66,6 +67,7 @@ def desktop(project: Path, mode: str) -> int:
         raise TimeoutError
 
     with (
+        patch.object(github, "credential", return_value="fixture-secret"),
         patch.object(space, "container", return_value=contextlib.nullcontext(CID)),
         patch.object(space, "current", return_value=CID),
         patch.object(Endpoint, "state", return_value=b"started"),
@@ -115,6 +117,14 @@ def test_desktop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str):
                 assert "browser exited with status 2" in result.stderr
         else:
             assert result.returncode == 0, result.stderr
+            grants = (
+                "Granted readonly\nGranted sandboxes\n"
+                if mode == "devcontainer"
+                else ""
+            )
+            assert result.stdout.endswith(
+                f"\n\n{grants}T3 is ready. Run t3-pod stop to end the session.\n"
+            )
             assert int((project / "supervisor").read_text()) != os.getsid(0)
             assert (folder / "devcontainer").exists() == (mode == "devcontainer")
             with (
@@ -126,7 +136,12 @@ def test_desktop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str):
                     cli.main(["gh-auth", "--project", str(project), "--grant", "edit"])
                     == 0
                 )
-            assert github.active_profiles(folder) == ["edit"]
+            expected = (
+                ["edit", "readonly", "sandboxes"]
+                if mode == "devcontainer"
+                else ["edit"]
+            )
+            assert github.active_profiles(folder) == expected
             assert control.command(folder, "set", []) == set()
             assert relay.request(folder, "list").startswith("TCP grants:")
             with contextlib.ExitStack() as window:

@@ -40,7 +40,7 @@ from .runtime import (
     provider_mounts,
     workspace_image,
 )
-from .terminal import ask, display
+from .terminal import ask, display, heading
 from .tls import tls_context
 
 if TYPE_CHECKING:
@@ -468,10 +468,9 @@ class Plan:
         digest, reason = self.approval_inputs()
         previous = record.read_text() if record.exists() else ""
         if reason:
-            message = f"{reason}. Interactive approval is required on every launch."
+            reason = f"{reason}. Interactive approval is required on every launch."
             if yes:
-                raise ValueError(f"{message} Launch without --yes.")
-            print(message)
+                raise ValueError(f"{reason} Launch without --yes.")
         elif previous == digest:
             return False
         if yes:
@@ -483,6 +482,9 @@ class Plan:
                 else "The first launch of a devcontainer must be approved "
                 "interactively once. Launch without --yes."
             )
+        heading("Devcontainer host access")
+        if reason:
+            print(reason)
         self.summary()
         # A review-only record can flag config edits but never authorises a launch.
         if reason:
@@ -507,7 +509,7 @@ class Plan:
         if names:
             print("  Host environment values it copies:", ", ".join(names))
         if ask(
-            "Approve this devcontainer's host commands and build? [y/N] "
+            "Approve this devcontainer's host commands and build? [y/N] ", grouped=True
         ).lower() not in ("y", "yes"):
             raise ValueError("Devcontainer not approved")
         record.write_text(digest)

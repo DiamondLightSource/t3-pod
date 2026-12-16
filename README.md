@@ -25,7 +25,7 @@ The published image needs **x86-64 Linux**, local rootless Podman,
 iproute2 and [uv](https://docs.astral.sh/uv/). The T3 window also needs
 Chrome or Chromium. ARM64 requires an experimental local build.
 
-**Experimental. Choose a trusted project.** Agents can change your files,
+**Choose a trusted project.** Agents can change your files,
 Git metadata and shared provider settings. They can read credentials,
 history and any `.env` in `~/.config/terminal-config`. Keep secrets out of reach.
 

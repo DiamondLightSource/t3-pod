@@ -34,7 +34,7 @@ from .runtime import (
 )
 from .settings import LaunchOptions, confirm, hosts, keep, resolve_launch
 from .settings import access as access_summary
-from .terminal import ask, display, report_error
+from .terminal import ask, display, report_error, report_ready, style
 
 
 def open_window(workspace: Workspace, ready: Callable[[], None] | None = None) -> int:
@@ -300,7 +300,7 @@ def desktop_session(log: Path, run: Callable[[Callable[[], None]], int]) -> int:
         os.close(write)
         try:
             if os.read(read, 1):
-                print("T3 is ready. Run t3-pod stop to end the session.")
+                report_ready("Run t3-pod stop to end the session.")
                 return 0
         except BaseException:
             try:
@@ -367,6 +367,8 @@ def supervise(
         broker,
         tcp,
     ):
+        # Separate the grant results and readiness message from build output.
+        print("\n")
         for name in p.profiles:
             try:
                 grant_profiles(workspace.state / cid, [name])
@@ -387,14 +389,11 @@ def supervise(
             return status
         where = " in the devcontainer" if workspace.devcontainer else ""
         if command:
-            print(
-                f"T3 is ready{where}. The session stops when this command exits.",
-                flush=True,
-            )
+            report_ready("The session stops when this command exits.", where)
         elif workspace.devcontainer:
-            print("T3 is ready in the devcontainer. Exit this shell to stop.")
+            report_ready("Exit this shell to stop.", where)
         else:
-            print("T3 is ready. Run verify-sandbox here. Exit this shell to stop.")
+            report_ready("Run verify-sandbox here. Exit this shell to stop.")
         status = subprocess.call(in_pod(workspace, cid, command))
         release(workspace)
         rules = broker.policy.rules
@@ -458,6 +457,31 @@ def mount_path(value: str) -> Path:
     return Path(value)
 
 
+COMMANDS = {
+    "Launch": {
+        "start": "Open T3 in this folder (default)",
+        "claude": "Run Claude Code in the terminal",
+        "codex": "Run Codex in the terminal",
+        "shell": "Open a shell in the workspace",
+        "exec": "Run a command, e.g. t3-pod exec -- git status",
+    },
+    "Workspace": {
+        "window": "Open a window for a running session",
+        "verify": "Check sandbox isolation and network access",
+        "stop": "End the session",
+        "reset": "Remove the container and saved launch options",
+        "build": "Build the dedicated image locally",
+    },
+    "Access (use COMMAND --help for details)": {
+        "https": "View or change HTTPS rules",
+        "tcp": "Manage outbound TCP grants",
+        "forward": "Publish a pod port on host loopback",
+        "gh-auth": "Manage GitHub credentials and grants",
+        "glab-auth": "Manage GitLab credentials and grants",
+    },
+}
+
+
 class LauncherParser(argparse.ArgumentParser):
     def error(self, message: str) -> NoReturn:
         self.print_usage(sys.stderr)
@@ -476,7 +500,7 @@ def main(args: Sequence[str] | None = None) -> int:
         "--project",
         type=Path,
         default=Path.cwd(),
-        help="trusted directory to mount read/write (default: current directory)",
+        help="trusted read/write folder (default: current directory)",
     )
     if args[:1] == ["https"]:
         parser.prog += " https"
@@ -546,46 +570,46 @@ def main(args: Sequence[str] | None = None) -> int:
         if opts.grant and not (opts.profiles or opts.add):
             parser.error("--grant takes profile names or --add")
     else:
+        parser.usage = "%(prog)s [OPTIONS] [COMMAND] [ARGS...]"
+        parser.formatter_class = argparse.RawDescriptionHelpFormatter
+        parser.description = "\n\n".join(
+            style(title, sys.stdout)
+            + "\n"
+            + "\n".join(f"  {cmd:<12}{desc}" for cmd, desc in group.items())
+            for title, group in COMMANDS.items()
+        )
+        parser.epilog = (
+            "Put launch options before claude, codex or exec.\n"
+            "Example: t3-pod --isolated claude"
+        )
         parser.add_argument(
             "command",
             nargs="?",
             default="start",
-            choices=[
-                "start",
-                "shell",
-                *PASSTHROUGH,
-                "build",
-                "reset",
-                "window",
-                "verify",
-                "stop",
-                "https",
-                "gh-auth",
-                "glab-auth",
-                "tcp",
-                "forward",
-            ],
+            choices=[cmd for group in COMMANDS.values() for cmd in group],
+            help=argparse.SUPPRESS,
         )
-        parser.add_argument(
+        network = parser.add_argument_group("Network at launch")
+        network.add_argument(
             "--allow",
             nargs="+",
             metavar="DOMAIN",
-            help="restrict HTTPS tunnels to names, exact host:port or *.suffix rules",
+            help="limit HTTPS to names, host:port or *.suffix rules",
         )
-        parser.add_argument(
+        network.add_argument(
             "--forward",
             action="append",
             default=[],
             metavar="PORT[:HOSTPORT]",
             help="publish a pod port on host loopback (repeatable)",
         )
-        parser.add_argument(
+        network.add_argument(
             "--allow-ip",
             action="append",
             default=[],
             metavar="HOST[:PORTS]",
-            help="transparent TCP to an IPv4 address, CIDR or host name, "
-            "optionally only these comma-separated ports (repeatable)",
+            help="TCP to IPv4, CIDR or hostname (repeatable). "
+            "Separate ports with commas",
         )
         parser.add_argument(
             "-y",
@@ -603,37 +627,39 @@ def main(args: Sequence[str] | None = None) -> int:
             action="store_true",
             help="skip all GitHub grants at startup",
         )
+        container = parser.add_argument_group("Container and files")
         for flag, access in (("--mount", "read-only"), ("--mount-rw", "read/write")):
-            parser.add_argument(
+            container.add_argument(
                 flag,
                 action="append",
                 default=[],
                 type=mount_path,
                 metavar="PATH",
-                help=f"mount a file or directory {access} at /mnt/<name> (repeatable)",
+                help=f"mount {access} at /mnt/<name> (repeatable)",
             )
-        image = parser.add_mutually_exclusive_group()
+        image = container.add_mutually_exclusive_group()
         image.add_argument(
             "--devcontainer",
             action="store_true",
-            help="launch the project's .devcontainer/devcontainer.json without asking",
+            help="select the project devcontainer without asking",
         )
-        parser.add_argument(
+        container.add_argument(
             "--strict",
             action="store_true",
             help="run as uid 1000 with a read-only system and no capabilities or apt",
         )
-        parser.add_argument(
+        container.add_argument(
             "--writable-parent",
             action="store_true",
-            help="let the agent write a devcontainer's parent workspace mount",
+            help="allow writes to the devcontainer parent workspace",
         )
         image.add_argument(
             "--dedicated",
             action="store_true",
             help="use the dedicated t3-pod image without asking",
         )
-        profiles = parser.add_mutually_exclusive_group()
+        provider = parser.add_argument_group("Provider settings")
+        profiles = provider.add_mutually_exclusive_group()
         profiles.add_argument(
             "--isolated",
             action="store_true",
@@ -644,7 +670,7 @@ def main(args: Sequence[str] | None = None) -> int:
             metavar="NAME",
             help="use a separate persistent provider profile",
         )
-        env = parser.add_mutually_exclusive_group()
+        env = provider.add_mutually_exclusive_group()
         env.add_argument(
             "--env-file",
             type=Path,

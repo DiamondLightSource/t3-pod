@@ -25,7 +25,7 @@ from .forge import (
 )
 from .forge import active_profiles as active_profiles
 from .forge import keyring as keyring
-from .terminal import ask
+from .terminal import ask, format_profile, heading, style
 from .tls import tls_context
 
 if TYPE_CHECKING:
@@ -52,6 +52,7 @@ def credential(profile: str, *, shared: bool = False) -> str:
 
 
 def confirm_sharing(token: str, scopes: str | None) -> bool:
+    heading("GitHub token sharing")
     print(
         "Use a short-lived public read-only PAT. Sharing lets every process in "
         "every pod with a readonly grant, including isolated projects, copy the "
@@ -69,7 +70,7 @@ def confirm_sharing(token: str, scopes: str | None) -> bool:
         )
     else:
         print("Classic PAT has no scopes (public read access).")
-    answer = ask("Share this PAT globally with T3 and agents? [y/N] ")
+    answer = ask("Share this PAT globally with T3 and agents? [y/N] ", grouped=True)
     return answer.strip().lower() in ("y", "yes")
 
 
@@ -151,7 +152,7 @@ def grant(folder: Path, profiles: list[str]):
         credential(profile)
     for profile in profiles:
         (folder / (profile + ".grant")).touch(mode=0o600)
-        print(f"Granted {profile}")
+        print(style(f"Granted {profile}", sys.stdout, "32"))
 
 
 def manage(workspace: "Workspace", cid: str, opts: argparse.Namespace):
@@ -195,11 +196,14 @@ def proposed(options: settings.LaunchOptions, automatic: bool, yes: bool) -> lis
         with contextlib.suppress(OSError, ValueError, subprocess.SubprocessError):
             if "readonly" in keyring("status").splitlines():
                 grants.append("readonly")
-                print("GitHub access: readonly (automatic)")
     names = [name for name in options.gh_auth if name != "readonly"]
+    if names:
+        heading("GitHub access for t3-pod")
+    if grants:
+        prefix = "  " if names else "GitHub access: "
+        print(prefix + format_profile("readonly", "automatic", automatic=True))
     if not names:
         return grants
-    print("Additional GitHub access for t3-pod")
     for name in names:
         if not re.fullmatch(NAME, name):
             raise ValueError("invalid GitHub profile name")
@@ -208,13 +212,15 @@ def proposed(options: settings.LaunchOptions, automatic: bool, yes: bool) -> lis
             sources.append("global default")
         if name in (options.own or options).gh_auth:
             sources.append("project")
-        print(f"  {name} ({', '.join(sources)})")
+        print("  " + format_profile(name, ", ".join(sources)))
     if yes:
         return grants + names
     if not sys.stdin.isatty():
         print("Skipping additional GitHub grants without a terminal or --yes.")
         return grants
-    answer = ask("Grant these additional profiles to this session? [Y/n] ")
+    answer = ask(
+        "Grant these additional profiles to this session? [Y/n] ", grouped=True
+    )
     return grants + names if answer.lower() in ("", "y", "yes") else grants
 
 

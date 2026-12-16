@@ -135,7 +135,9 @@ def test_keep_live_grants(
         keep(space, options, live, ["Dedicated image"])
         ask.assert_called_once_with()
     out = capsys.readouterr().out
-    assert out.endswith("\n\nt3-pod: Keep these for next time? [y/N] ")
+    assert out.startswith("\n\nt3-pod: Grants changed during this session\n")
+    assert out.endswith("\nKeep these for next time? [y/N] ")
+    assert "\n\n" not in out[2:]
     assert "Added HTTPS host example.org" in out and "github.com" not in out
     # The host defaults are not copied into the project's options.
     record = settings.load(space) or {}
@@ -181,7 +183,9 @@ def test_plain_launch_reuses_saved_options(
         assert mounts() == ((tmp_path / "data", False),)
         out = capsys.readouterr().out
         assert "Writable project including Git metadata" in out
-        assert "\n\nt3-pod: Start the dedicated image as root" in out
+        assert out.startswith("\n\nt3-pod: Workspace access\n")
+        assert "\nStart the dedicated image as root" in out
+        assert "\n\n" not in out[2:]
         space = Workspace(Path("repo"))
         record = settings.load(space) or {}
         # No devcontainer: asked once there is one.

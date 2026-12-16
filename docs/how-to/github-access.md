@@ -54,8 +54,8 @@ no substitute if it is unavailable. Only additional profiles from
 [host defaults](remember-launch-options.md) and the project need confirmation.
 
 ```text
-GitHub access: readonly (automatic)
-Additional GitHub access for t3-pod
+t3-pod: GitHub access for t3-pod
+  readonly (automatic)
   edit (project)
 Grant these additional profiles to this session? [Y/n]
 ```

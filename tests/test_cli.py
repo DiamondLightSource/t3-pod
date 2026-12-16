@@ -19,6 +19,23 @@ def test_cli_version():
     assert subprocess.check_output(cmd).decode().strip() == __version__
 
 
+def test_grouped_help(capsys: pytest.CaptureFixture[str]):
+    with pytest.raises(SystemExit) as exit_info:
+        cli.main(["--help"])
+    assert exit_info.value.code == 0
+    help_text = capsys.readouterr().out
+    assert "[OPTIONS] [COMMAND] [ARGS...]" in help_text
+    assert "{start,shell" not in help_text
+    assert "Launch\n  start" in help_text
+    assert "Workspace\n  window" in help_text
+    assert "COMMAND --help for details)\n  https" in help_text
+    assert "Network at launch:" in help_text
+    assert "Container and files:" in help_text
+    assert "Provider settings:" in help_text
+    assert "t3-pod --isolated claude" in help_text
+    assert "\033" not in help_text
+
+
 @pytest.fixture
 def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(runtime, "STATE", tmp_path / "state")
@@ -205,7 +222,7 @@ def test_launcher_messages(
     assert terminal.ask("Launch? [y/N] ") == "y"
     terminal.report_error("Failed")
     out, err = capsys.readouterr()
-    assert "done\n\n" in out and out.endswith(" Launch? [y/N] ")
+    assert "done\n\n" in out and "t3-pod: Launch? [y/N] " in out
     assert err.startswith("\n\n") and "t3-pod: error:" in err
     assert ("\033[" in out) == (tty and not plain)
     assert ("\033[" in err) == (not tty and not plain)
@@ -248,7 +265,7 @@ def test_question_stays_on_terminal_with_redirected_stderr():
             timeout=5,
         )
         assert result.returncode == 0 and not result.stderr
-        assert b"\033[1;36mt3-pod:\033[0m Proceed? " in os.read(master, 4096)
+        assert b"\033[1;36mt3-pod: Proceed? \033[0m" in os.read(master, 4096)
     finally:
         os.close(slave)
         os.close(master)
