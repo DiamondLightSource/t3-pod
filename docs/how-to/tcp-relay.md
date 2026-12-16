@@ -115,9 +115,17 @@ read-only access and PV restrictions at the IOC or CA gateway before
 sharing it. Any local host process can use a forward and any workspace
 process can use a grant.
 
-For a host client, start the test IOC inside the workspace with
-`EPICS_CAS_INTF_ADDR_LIST=127.0.0.1` and `EPICS_CAS_SERVER_PORT=15064`.
-Run these commands on the host in the project directory.
+For either direction, start the test IOC in a separate shell with these
+settings so it listens on loopback and sends no beacons to site addresses.
+
+```bash
+export EPICS_CAS_INTF_ADDR_LIST=127.0.0.1 EPICS_CAS_SERVER_PORT=15064
+export EPICS_CAS_AUTO_BEACON_ADDR_LIST=NO EPICS_CAS_BEACON_ADDR_LIST=''
+export EPICS_CA_AUTO_ADDR_LIST=NO EPICS_CA_ADDR_LIST=''
+```
+
+For a host client, run the IOC inside the workspace. Run these commands
+on the host in the project directory.
 
 ```bash
 t3-pod forward 15064
