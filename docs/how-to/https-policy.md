@@ -1,12 +1,13 @@
 # Control outbound HTTPS
 
+Run these commands on the host in your project folder.
 The container has loopback only. Applications that support `HTTPS_PROXY`
 can request a tunnel to a public IPv4 destination on port 443 by default. To narrow
 this to specific DNS names at launch, use an allowlist. Loopback is in
 `NO_PROXY`, so local servers such as T3's own are reached directly.
 
 ```bash
-t3-pod shell --project "$project" \
+t3-pod shell \
   --allow github.com pypi.org files.pythonhosted.org
 ```
 
@@ -28,11 +29,11 @@ From another host terminal, inspect or change a running workspace without
 restarting T3. Each command prints the resulting policy.
 
 ```bash
-t3-pod https --project "$project" --list
-t3-pod https --project "$project" --set github.com api.github.com '*.example.org' dev.example.org:8443
-t3-pod https --project "$project" --remove '*.example.org'
-t3-pod https --project "$project" --deny-all
-t3-pod https --project "$project" --reset
+t3-pod https --list
+t3-pod https --set github.com api.github.com '*.example.org' dev.example.org:8443
+t3-pod https --remove '*.example.org'
+t3-pod https --deny-all
+t3-pod https --reset
 ```
 
 `--set` replaces the entire list and can widen access. Use ASCII DNS names.
@@ -66,8 +67,8 @@ From the host, replace the running workspace's HTTPS rules and check the
 exact names in effect.
 
 ```bash
-t3-pod https --project "$project" --agents-only
-t3-pod https --project "$project" --list
+t3-pod https --agents-only
+t3-pod https --list
 ```
 
 | Signed-in client | Model requests | OAuth refresh |
@@ -88,8 +89,8 @@ the broker. Separate TCP grants are unaffected by all HTTPS controls.
 Launch `--allow` and live `--set` grant only the rules you supply. Include
 the names above explicitly if you need them alongside other hosts.
 
-Use `t3-pod https --project "$project" --deny-all` as an emergency stop
+Use `t3-pod https --deny-all` as an emergency stop
 for all brokered HTTPS, including both agents. If agents lose access,
-run `t3-pod https --project "$project" --agents-only` from the host and
+run `t3-pod https --agents-only` from the host and
 retry the prompt. Use `--reset` instead to restore the launch policy,
 which may block the agents or allow unrestricted public access.

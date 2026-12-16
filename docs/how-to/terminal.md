@@ -65,3 +65,16 @@ Stopping the session cuts off 1 attached terminal(s). Stop now? [y/N]
 
 Answer `n` to keep the session up until they exit; Ctrl-C then stops it at
 once. A closed owner terminal stops the session without asking.
+
+## Open desktop links
+
+Set `T3_POD_BROWSER` on the host to select a Chromium-based browser for
+the T3 window. Its first pairing URL can appear in browser process
+arguments. Keep it private.
+
+Web links in replies and supported PR, sign-in and terminal controls
+open via `xdg-open` in your usual desktop browser, outside the workspace
+network policy. Check the destination before using your desktop logins.
+If a link fails, copy its address or right-click a Linked Item and choose
+**Open in desktop browser**. To open a workspace server on the host,
+[forward its port](tcp-relay.md).

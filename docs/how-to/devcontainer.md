@@ -11,7 +11,9 @@ container is kept for the next launch. `--strict` runs it as the image's
 uid-1000 user with a read-only system instead (see [Profiles](#profiles)).
 
 Install t3-pod as a package and provide the workspace image for its version
-first (see [](../tutorials/installation.md)).
+first (see [](installation.md)). The first use downloads the pinned
+devcontainer CLI from npm, checks its SHA-256 digest and caches it
+in `~/.cache/t3-pod`.
 
 ## Choose the devcontainer
 
