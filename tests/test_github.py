@@ -838,6 +838,84 @@ def test_share_prompt(
         assert token not in out + err
 
 
+def test_gh_discovery(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    gh = tmp_path / "gh"
+    gh.symlink_to(Path(github.__file__).parent / "image/gh-auth")
+    token = "github_pat_fixture"
+    status = ["auth", "status", "--json", "hosts"]
+    selected = ["auth", "token", "--hostname", "github.com", "--user"]
+
+    def probe(args: list[str], success: bool = False):
+        with (
+            patch.object(sys, "argv", ["gh", *args]),
+            pytest.raises(SystemExit) as exit,
+        ):
+            runpy.run_path(str(gh))
+        out, err = capsys.readouterr()
+        assert (exit.value.code == 0) == success
+        assert token not in err + str(exit.value)
+        if not success:
+            assert not out
+        return out
+
+    with (
+        patch("http.client.HTTPConnection") as broker,
+        patch("http.client.HTTPSConnection") as https,
+    ):
+        assert "restricted gh shim" in probe(["--version"], True)
+        broker.assert_not_called()
+        shared = broker.return_value.getresponse.return_value.__enter__.return_value
+        shared.status = 403
+        probe(status)
+        probe([*selected, "Octo"])
+        https.assert_not_called()
+
+        shared.status = 200
+        shared.read.return_value = token.encode()
+        api = https.return_value
+        response = api.getresponse.return_value.__enter__.return_value
+        response.status = 200
+        response.read.return_value = b'{"login":"Octo","private":"github_pat_fixture"}'
+        account = {
+            "host": "github.com",
+            "login": "Octo",
+            "active": True,
+            "state": "success",
+        }
+        assert json.loads(probe(status, True)) == {"hosts": {"github.com": [account]}}
+        broker.return_value.request.assert_called_with("GET", "/readonly/token")
+        https.assert_called_once_with("127.0.0.1", 8181, timeout=4)
+        api.set_tunnel.assert_called_once_with("api.github.com", 443)
+        assert api.request.call_args.args == ("GET", "/user")
+        assert (
+            api.request.call_args.kwargs["headers"]["Authorization"]
+            == "Bearer " + token
+        )
+        assert probe([*selected, "octo"], True) == token + "\n"
+        probe([*selected, "another"])
+
+        # Revocation or replacement during /user must invalidate the lookup.
+        shared.read.side_effect = [token.encode(), b"github_pat_changed"]
+        probe(status)
+        shared.read.side_effect = [token.encode(), OSError(token)]
+        probe([*selected, "Octo"])
+        shared.read.side_effect = None
+        for code in (301, 401, 503):
+            response.status = code
+            probe(status)
+        response.status = 200
+        for payload in (
+            b"invalid",
+            b"[]",
+            b'{"login":""}',
+            b'{"login":"github_pat_fixture"}',
+        ):
+            response.read.return_value = payload
+            probe(status)
+        api.request.side_effect = TimeoutError(token)
+        probe(status)
+
+
 def test_shared_lookup(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
     path = tmp_path / "broker"
     gh = tmp_path / "gh"

@@ -207,9 +207,13 @@ To use this fallback, clear any saved GitHub token in T3 Settings under
 Source control & issues and remove both environment overrides from the
 pod's environment file. Start a fresh session with the updated image.
 Try opening issues and PRs in an isolated project with the grant active.
-T3 Settings may still report GitHub CLI unavailable. Its `gh --version`
-and `gh auth status --json hosts` probes are unsupported and independent
-of the token lookup for issues and PRs.
+
+For Settings discovery, `gh --version` identifies the restricted t3-pod shim.
+`gh auth status --json hosts` reports the shared account's login from
+`api.github.com/user` without printing the PAT. If T3 selects an account
+with `--user`, the token lookup also checks that login. Both checks need
+live API access and an active shared grant. Broker-only profiles remain
+available through `gh-auth` and do not appear in discovery.
 
 On the host, `t3-pod gh-auth --remove readonly` stops future lookups for
 that session. Use `t3-pod gh-auth readonly` to grant it again. T3 may cache
