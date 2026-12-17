@@ -131,8 +131,8 @@ def container_storage() -> list[Path]:
         # programs share. Protect only what Podman keeps there.
         driver = store["graphDriverName"]
         names = [driver, *(f"{driver}-{n}" for n in ("containers", "layers", "locks"))]
-        names += [f"{driver}-images", "containers", "crun", "libpod", "netns"]
-        paths += [run / name for name in (*names, "networks", "podman", "runc")]
+        names += ["containers", "crun", "libpod", "netns", "networks", "podman", "runc"]
+        paths += [run / name for name in names]
     else:
         paths.append(run)
     return [*paths, Path.home() / ".config/containers"]

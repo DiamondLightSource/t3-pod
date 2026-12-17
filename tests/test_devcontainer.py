@@ -1207,6 +1207,19 @@ def test_runtime_folder_as_podman_run_root(
             make_plan(project, data)
 
 
+@pytest.mark.parametrize("name", ["gnupg", "keyring", "systemd", "t3-pod/x"])
+def test_runtime_socket_folders_are_refused(
+    project: Path, monkeypatch: pytest.MonkeyPatch, name: str
+):
+    run = project.parent.parent / "run"
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(run))
+    data = configuration(project)
+    mount = data["configuration"]["mounts"][0]
+    mount |= {"source": str(run / name), "readonly": True}
+    with pytest.raises(ValueError, match="exposes sockets"):
+        make_plan(project, data)
+
+
 def test_mounts_overlapping_podman_storage_are_refused(project: Path):
     data = configuration(project)
     storage = devcontainer.container_storage()[0]
