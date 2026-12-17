@@ -33,7 +33,7 @@ t3-pod
 
 The first launch downloads the workspace image. Then answer the questions:
 
-1. If asked about a devcontainer, type `n` to use the standard image. You can
+1. If asked about a devcontainer, type `n` to use the dedicated image. You can
    [switch to the devcontainer](../how-to/devcontainer.md) later.
 2. Read the access summary, then type `y` to start. Pressing Enter cancels.
 
@@ -41,10 +41,11 @@ Saying yes lets agents:
 
 - change this folder, including its Git metadata
 - reach public websites over HTTPS
-- read and change the agent logins, settings and history in
-  `~/.config/terminal-config`, and read any `.env` there
+- read and change almost everything in `~/.config/terminal-config`, including
+  agent logins and shell history. They can read any `.env` there but not
+  change it
 
-To keep those logins and settings out, cancel and run
+To keep that folder out, cancel and run
 `t3-pod --isolated --no-gh-auth` instead.
 
 A T3 Code window opens and pairs with the container by itself. If it doesn't
@@ -59,6 +60,9 @@ open, the error is in the terminal.
 3. Check you're using the right account, then paste the code back into T3.
 
 Keep sign-in links and codes private.
+
+Don't log in to any site in T3's [preview panel](../how-to/preview-browser.md),
+because agents can read its cookies.
 
 ## Run a prompt
 

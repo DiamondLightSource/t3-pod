@@ -23,10 +23,11 @@ The last four join the running session, or start one if there is none. See
 | Command | What it does |
 | --- | --- |
 | `t3-pod window` | Reopen the T3 window of a running session |
+| `t3-pod status` | [Show what the project can reach](project-status): network, mounts and grants. Without a session, shows what the next launch would use |
 | `t3-pod verify` | [Check the isolation](../how-to/verify-workspace.md) of a running session |
 | `t3-pod stop` | End the session, even with terminals attached |
 | `t3-pod reset` | Remove the stopped container and saved launch options. Keeps files, T3 threads and agent logins |
-| `t3-pod build` | [Build the standard image](../how-to/installation.md) on this host |
+| `t3-pod build` | [Build the dedicated image](../how-to/installation.md) on this host |
 | `t3-pod --version` | Show the installed version |
 
 ## Change access while running
@@ -54,7 +55,7 @@ tokens in the host keyring. See
 | `t3-pod gh-auth --grant NAME ...` | Grant saved profiles and remember them for this project |
 | `t3-pod gh-auth --list` | List granted GitHub profiles |
 | `t3-pod gh-auth --remove NAME` | Withdraw one grant. `--clear` withdraws them all |
-| `t3-pod glab-auth ...` | Takes `--add`, `--saved`, `--delete`, `--grant`, `--list` and `--remove` for GitLab, with `--host HOST` for a self-managed server. `--internal-ip IP` pins a private address with `--grant` |
+| `t3-pod glab-auth ...` | Takes `--add`, `--saved`, `--delete`, `--grant`, `--list` and `--remove` for GitLab, with `--host HOST` for a self-managed server. With `--grant`, `--internal` finds and pins a private address, or `--internal-ip IP` pins one you give |
 
 ## Launch options
 
@@ -69,10 +70,10 @@ project.
 | `--allow-ip HOST[:PORTS]` | Grant TCP to an IPv4 address, CIDR range or host name. Repeatable |
 | `--forward PORT[:HOSTPORT]` | Publish a workspace port on host loopback. Repeatable |
 | `--mount PATH`, `--mount-rw PATH` | [Mount extra files](../how-to/mount-extra-paths.md) at `/mnt/<name>`, read-only or writable. Repeatable |
-| `--devcontainer`, `--dedicated` | Use the [project's devcontainer](../how-to/devcontainer.md) or the standard image without asking |
+| `--devcontainer`, `--dedicated` | Use the [project's devcontainer](../how-to/devcontainer.md) or the dedicated image without asking |
 | `--writable-parent` | Let agents write to the devcontainer's parent workspace |
 | `--strict` | Run as uid 1000 with a read-only system and no `apt`. Removes the container at exit |
-| `--isolated` | Use temporary agent logins and settings |
+| `--isolated` | Use temporary agent logins and settings, without your terminal-config folder |
 | `--config-profile NAME` | Use a separate, persistent [provider profile](../how-to/provider-profiles.md) |
 | `--env-file PATH`, `--no-env-file` | Choose another environment file, or none |
 | `--no-gh-auth` | Skip all GitHub grants at startup |

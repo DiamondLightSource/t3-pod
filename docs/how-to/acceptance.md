@@ -45,6 +45,22 @@ becoming a failure. Mark a missing or skipped case as unverified. Add a
 dated section below for each release, including any manual results. Keep
 raw logs, tokens, sign-in links and account names out of this page.
 
+## 0.2.1 — 17 December 2026
+
+Manual check of the prebuilt image on RHEL 8 before release. It passed in
+default and strict modes. The automated host suite was not repeated for 0.2.0
+or 0.2.1.
+
+| Check | Result | Evidence or remaining gap |
+| --- | --- | --- |
+| Preview browser in the dedicated image | Pass | On an earlier build, the panel opened, reopened, took typing and loaded a workspace server and `https://example.com`. Chrome ran as uid 1000 with its sandbox on. Downloads worked in the release. |
+| GitHub broker against browser requests | Pass | On the earlier build, `gh` and Git reads worked and requests with a browser's `Origin` header were refused. |
+| Preview browser in devcontainers | Unverified | Not supported yet, see [issue 66](https://github.com/DiamondLightSource/t3-pod/issues/66). |
+| `glab-auth --internal` with a real private GitLab | Unverified | Tested only with mocked DNS and keyring. |
+
+The record doesn't list which other 0.2.0 and 0.2.1 features were tried by
+hand.
+
 ## 0.1.2 — 17 December 2026
 
 Manual checks for tag `0.1.2` (`0cfe6cc`) on a DLS RHEL 8 workstation with
@@ -66,7 +82,7 @@ enforcing SELinux. The automated host suite was not repeated for this release.
 | Claude and Codex delegating to each other | Pass | A Claude thread started a Codex child, which started a Claude child, in Auto mode with no approval prompts or blocked commands. |
 | Chart in a T3 thread | Pass | Rendered in the window. |
 | Shared appearance | Pass | Two dedicated projects and a devcontainer followed the shared defaults. A project's own theme took priority until removed. The record doesn't give the version for the devcontainer check. |
-| Embedded preview browser | Unverified | Unavailable, see [issue 66](https://github.com/DiamondLightSource/t3-pod/issues/66). |
+| Embedded preview browser | Unverified | Unavailable in this version. |
 | First run by a new user | Unverified | Not yet done. |
 
 ## 0.1.1 — 17 December 2026
@@ -128,5 +144,5 @@ A pass here does not establish coverage on another OS or architecture.
 | External links | Pass | PR and issue panels, host handoff, terminal and sign-in links, Linked Items right-click. |
 | Claude and Codex login | Partial | Individual sign-ins worked. Cancelling one Claude attempt left the other usable. With overlapping Codex attempts the first failed and the second succeeded. Cause unknown. |
 | GitHub | Partial | Native issue and PR reads worked. Withdrawal blocked new shim token lookups. Native reads continued until a restart without grants. Live re-grant worked. Settings still reported GitHub unavailable. |
-| Embedded preview | Unverified | [Issue 66](https://github.com/DiamondLightSource/t3-pod/issues/66) remains open. The external browser is separate. |
+| Embedded preview | Unverified | [Issue 66](https://github.com/DiamondLightSource/t3-pod/issues/66) was open. The external browser is separate. Fixed in 0.2.1 for the prebuilt image, not for devcontainers. |
 | DLS deployment | Unverified | Not tested on b8. See the 0.1.1 site results above. |

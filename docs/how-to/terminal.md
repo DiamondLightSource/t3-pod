@@ -139,5 +139,4 @@ If a link fails, copy its address or right-click a Linked Item and choose
 **Open in desktop browser**. To open a workspace server on the host,
 [forward its port](tcp-relay.md).
 
-T3's own preview browser works in the prebuilt image. Public pages must use
-HTTPS. T3's separate HTML render check may not load scripts from public sites.
+T3 also has its own [preview browser](preview-browser.md).

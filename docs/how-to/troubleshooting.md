@@ -26,7 +26,7 @@ The grant is usually missing or withdrawn. See what is granted, then
 grant a saved profile:
 
 ```bash
-t3-pod gh-auth --list
+t3-pod status
 t3-pod gh-auth --saved
 t3-pod gh-auth --grant NAME
 ```
@@ -45,13 +45,9 @@ host, then close and reopen the window.
 
 ## Accented text garbles the prompt
 
-In 0.1.2 and earlier, accented or other non-ASCII text makes the standard
-image's terminals draw the prompt wrongly. Commands still run correctly. This
-is fixed for the next release. Until then, run this in the terminal:
-
-```bash
-export LANG=C.UTF-8
-```
+In 0.1.2 and earlier, accented or other non-ASCII text makes the dedicated
+image's terminals draw the prompt wrongly. Commands still run correctly.
+[Upgrade](upgrade.md) to 0.2.0 or later.
 
 ## Saved GitHub profiles are missing on RHEL 8
 
@@ -65,13 +61,12 @@ Devcontainer mount '/run/user/UID/...' overlaps Podman's storage or configuratio
 ```
 
 Some hosts, including DLS RHEL 8 workstations, keep Podman's files directly in
-`/run/user/UID`, so t3-pod refuses every devcontainer mount from there. A
-[fix](https://github.com/DiamondLightSource/t3-pod/pull/99) is in review. Until
-it is released, use the standard image with `t3-pod --dedicated`.
+`/run/user/UID`. In 0.1.2 and earlier, t3-pod refused every devcontainer mount
+from there. [Upgrade](upgrade.md) to 0.2.0 or later. t3-pod still refuses the
+[folders Podman itself uses](devcontainer-refused).
 
-## An agent can't open the preview browser
+## The preview browser doesn't open
 
-T3's built-in preview browser is unavailable in t3-pod
-([issue 66](https://github.com/DiamondLightSource/t3-pod/issues/66)). To see a
-web server running in the workspace, [forward its port](tcp-relay.md) and
-open it in your own browser.
+The [preview browser](preview-browser.md) needs t3-pod 0.2.1 or later and the
+dedicated image. In a devcontainer, [forward the port](tcp-relay.md) and use
+your own browser.

@@ -10,6 +10,7 @@ how-to/use-at-dls
 how-to/terminal
 how-to/remember-launch-options
 how-to/appearance
+how-to/preview-browser
 how-to/verify-workspace
 how-to/upgrade
 how-to/troubleshooting

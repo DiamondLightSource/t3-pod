@@ -22,3 +22,34 @@ release.
 
 For a wheel or checkout, see
 [Build and install from source](upgrade-from-source).
+
+## What to expect in 0.2.1
+
+The first launch of each project that uses the dedicated image:
+
+- **recreates the container** once, so reinstall any `apt` packages
+- **asks you to approve access again**, because agents can now read and change
+  [almost everything in your terminal-config folder](provider-profiles.md),
+  including shell history
+- downloads a larger image, by about 550 MB unpacked, mostly for the preview
+  browser
+
+New in the dedicated image:
+
+- [your own shell, prompt and shared history](shell-settings) in T3's
+  terminals and `t3-pod shell`
+- T3's [preview browser](preview-browser.md)
+
+## What to expect in 0.2.0
+
+- `t3-pod status` [shows everything a project can reach](project-status).
+- `glab-auth --internal` [finds and pins a private GitLab address](self-managed-gitlab).
+- `appearance.toml` can share [many more T3 settings](appearance.md).
+- Devcontainers can mount folders from `/run/user/UID` on hosts where Podman
+  keeps its files there, such as DLS RHEL 8 workstations.
+- Accented text no longer garbles the prompt in the dedicated image.
+- `gh pr` and other commands missing from the bundled `gh` say what to use
+  instead.
+- `t3-pod https` prints `Fully open: any public host on port 443` and
+  `All destinations denied`. Update any script that matches the old
+  `Public IPv4 hosts` or `Deny all`.

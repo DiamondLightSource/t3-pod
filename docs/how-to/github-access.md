@@ -88,7 +88,8 @@ terminal.
 
 Git fetch and push work, up to 32 MiB per request and without Git LFS. The
 bundled `gh` supports only `gh api`, with the paths below and string fields
-from `-f`. `gh pr`, `gh issue` and arbitrary GraphQL are unavailable.
+from `-f`. `gh pr`, `gh issue` and other commands only print what to use
+instead, and arbitrary GraphQL is unavailable.
 
 Paths start with `repos/OWNER/REPO/`. `N`, `ID` and `SHA` are placeholders,
 and every `SHA` is the full 40 characters.

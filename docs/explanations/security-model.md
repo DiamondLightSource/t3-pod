@@ -68,6 +68,9 @@ without a login, any server you run there and host services opened to the
 pod with `t3-pod tcp --grant`. The GitHub and GitLab brokers refuse requests
 that come from a browser.
 
+Agents can read the preview browser's cookies, so don't log in to anything
+there. Agent control of the browser is locked off.
+
 In the default profile T3 cannot force-stop a Chrome that hangs. Restart the
 session instead. Browser data, including logins, is kept in the container
 and lost when it is recreated.
