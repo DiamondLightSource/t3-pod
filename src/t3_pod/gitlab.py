@@ -10,7 +10,16 @@ import threading
 from pathlib import Path
 
 from . import control, proxy, relay
-from .forge import NAME, Broker, Grant, Upstream, git_route, keyring, prompt_token
+from .forge import (
+    NAME,
+    Broker,
+    Grant,
+    Upstream,
+    confirm_replace,
+    git_route,
+    keyring,
+    prompt_token,
+)
 from .proxy import Policy, destination
 
 PART = r"[A-Za-z0-9_][A-Za-z0-9_.-]*"
@@ -57,6 +66,8 @@ def manage_profiles(opts: argparse.Namespace) -> bool:
     if opts.saved:
         print(keyring("status", gitlab=host).strip() or "No saved profiles.")
     elif opts.add is not None:
+        if opts.add in keyring("status", gitlab=host).splitlines():
+            confirm_replace(opts.add, f" for {host}")
         token = pat(prompt_token(opts.add, f"GitLab PAT for {host}"))
         keyring("put", opts.add, token, gitlab=host)
         print(f"Saved {opts.add} for {host}.")

@@ -403,10 +403,11 @@ def test_keyring_verbs(capsys: pytest.CaptureFixture[str]):
         conn.return_value.getresponse.return_value.status = 401
         assert main(["gh-auth", "--add", "edit"]) == 1
         assert secret.call_args.args[0].startswith("\n\nt3-pod: ")
-        store.assert_not_called()
+        store.assert_called_once_with("status")
         conn.return_value.getresponse.return_value.status = 200
+        store.reset_mock()
         assert main(["gh-auth", "--add", "edit", "--add", "edit"]) == 0
-        assert store.call_count == 2
+        assert store.call_count == 2  # One listing and one save.
         store.assert_called_with("put", "edit", "github_pat_fixture")
         assert main(["gh-auth", "--saved"]) == 0
         store.assert_called_with("status")
@@ -415,6 +416,39 @@ def test_keyring_verbs(capsys: pytest.CaptureFixture[str]):
         engine.assert_not_called()
         out, err = capsys.readouterr()
         assert "github_pat_fixture" not in out + err
+
+
+def test_confirm_replace(capsys: pytest.CaptureFixture[str]):
+    from t3_pod.cli import main
+
+    with (
+        patch.object(github, "keyring", return_value="edit\nother\n") as store,
+        patch.object(github, "add_profile") as add,
+        patch("sys.stdin.isatty", return_value=True) as tty,
+        patch("builtins.input") as answer,
+    ):
+        args = ["gh-auth", "--add", "new", "--add", "edit", "--add", "other"]
+        for replies in (["n"], ["y", ""]):
+            answer.side_effect = replies
+            assert main(args) == 1
+            out, err = capsys.readouterr()
+            assert "t3-pod: edit is already saved. Replace its token? This" in out
+            assert "Nothing changed." in err
+        add.assert_not_called()
+        answer.side_effect = ["y", "yes"]
+        assert main(args) == 0
+        assert [item.args[0] for item in add.call_args_list] == ["new", "edit", "other"]
+        add.reset_mock()
+        answer.reset_mock()
+        tty.return_value = False
+        assert main(args) == 1
+        assert "interactive terminal" in capsys.readouterr().err
+        tty.return_value = True
+        store.side_effect = ValueError("Keyring unavailable")
+        assert main(args) == 1
+        assert "Keyring unavailable" in capsys.readouterr().err
+        answer.assert_not_called()
+        add.assert_not_called()
 
 
 def test_add_and_grant(capsys: pytest.CaptureFixture[str]):
@@ -429,6 +463,7 @@ def test_add_and_grant(capsys: pytest.CaptureFixture[str]):
     with (
         patch("t3_pod.cli.podman", return_value="true"),
         patch("t3_pod.cli.Workspace") as workspace,
+        patch.object(github, "keyring", return_value=""),
         patch.object(github, "add_profile") as add,
         patch("t3_pod.cli.manage") as manage,
     ):

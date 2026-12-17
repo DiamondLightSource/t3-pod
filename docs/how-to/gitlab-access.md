@@ -66,4 +66,5 @@ t3-pod glab-auth --delete readonly
 
 Removal closes the grant's connections. All grants expire at session end.
 Deleting a keyring entry is separate. Saving the same host and profile again
-replaces its token for all active grants. Revoke the token separately in GitLab.
+asks first, then replaces its token for all active grants. Press Enter to keep
+the saved token. Revoke the token separately in GitLab.

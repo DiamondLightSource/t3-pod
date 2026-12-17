@@ -20,6 +20,7 @@ from .forge import (
     Grant,
     InvalidBodyError,
     Upstream,
+    confirm_replace,
     git_route,
     prompt_token,
 )
@@ -105,7 +106,13 @@ def manage_profiles(opts: argparse.Namespace):
         keyring("delete", opts.delete)
         print(f"Removed {opts.delete} locally. Revoke it separately on GitHub.")
     else:
-        for profile in opts.add:
+        profiles = list(dict.fromkeys(opts.add))
+        saved = keyring("status").splitlines()
+        # Ask about every name first, so declining one changes nothing.
+        for profile in profiles:
+            if profile in saved:
+                confirm_replace(profile)
+        for profile in profiles:
             add_profile(profile)
 
 

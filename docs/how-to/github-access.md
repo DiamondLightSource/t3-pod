@@ -34,10 +34,13 @@ permissions directly, including private reads or writes.** The broker
 blocks writes through `readonly`, but cannot restrict a copied PAT. Keep
 write access in separate broker profiles.
 
-Adding a profile again replaces its PAT after validation. For `readonly`
-you choose sharing again. To disable sharing, add it again and press Enter
-at the prompt. `--saved` lists names. `t3-pod gh-auth --delete NAME` deletes
-a local entry. Revoke the PAT separately on GitHub to invalidate copies.
+Adding a saved profile again asks before replacing its PAT, which affects
+every session using it. Press Enter to keep the saved PAT and change nothing.
+Answer `y` to enter a new one, which is saved after validation. For `readonly`
+you then choose sharing again. To disable sharing, replace it and press
+Enter at the sharing prompt. `--saved` lists names.
+`t3-pod gh-auth --delete NAME` deletes a local entry. Revoke the PAT
+separately on GitHub to invalidate copies.
 
 The shared `gh-auth` keyring entry remains a bare PAT. Older launchers
 may only accept fine-grained PATs. t3-pod stores consent separately as a
