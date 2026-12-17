@@ -26,7 +26,11 @@ are refused.
 ## Change the policy of a running workspace
 
 From another host terminal, inspect or change a running workspace without
-restarting T3. Each command prints the resulting policy.
+restarting T3. Each command prints the resulting policy. An unrestricted
+policy prints `Fully open: any public host on port 443`.
+
+For the policy together with TCP grants, forwards, mounts and forge grants,
+run [`t3-pod status`](#project-status).
 
 ```bash
 t3-pod https --list

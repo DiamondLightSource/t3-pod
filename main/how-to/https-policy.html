@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Control outbound HTTPS &#8212; t3-pod 0.1.3.dev11+gd1551abde documentation</title>
+    <title>Control outbound HTTPS &#8212; t3-pod 0.1.3.dev14+g811bd9b90 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=8449ef1a"></script>
+    <script src="../_static/documentation_options.js?v=c0f58245"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -526,7 +526,10 @@ are refused.</p>
 <section id="change-the-policy-of-a-running-workspace">
 <h2>Change the policy of a running workspace<a class="headerlink" href="#change-the-policy-of-a-running-workspace" title="Link to this heading">#</a></h2>
 <p>From another host terminal, inspect or change a running workspace without
-restarting T3. Each command prints the resulting policy.</p>
+restarting T3. Each command prints the resulting policy. An unrestricted
+policy prints <code class="docutils literal notranslate"><span class="pre">Fully</span> <span class="pre">open:</span> <span class="pre">any</span> <span class="pre">public</span> <span class="pre">host</span> <span class="pre">on</span> <span class="pre">port</span> <span class="pre">443</span></code>.</p>
+<p>For the policy together with TCP grants, forwards, mounts and forge grants,
+run <a class="reference internal" href="terminal.html#project-status"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">status</span></code></span></a>.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>https<span class="w"> </span>--list
 t3-pod<span class="w"> </span>https<span class="w"> </span>--set<span class="w"> </span>github.com<span class="w"> </span>api.github.com<span class="w"> </span><span class="s1">'*.example.org'</span><span class="w"> </span>dev.example.org:8443
 t3-pod<span class="w"> </span>https<span class="w"> </span>--remove<span class="w"> </span><span class="s1">'*.example.org'</span>

@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Remember launch options &#8212; t3-pod 0.1.3.dev11+gd1551abde documentation</title>
+    <title>Remember launch options &#8212; t3-pod 0.1.3.dev14+g811bd9b90 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=8449ef1a"></script>
+    <script src="../_static/documentation_options.js?v=c0f58245"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -551,8 +551,9 @@ changes. Approval saves these settings for future launches. Declining stops
 the launch. <code class="docutils literal notranslate"><span class="pre">--yes</span></code> accepts the settings without asking. Devcontainer host
 commands and additional GitHub grants have separate approval rules.</p>
 <p>Unchanged launches skip the summary. Run <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">--show-access</span></code> for the
-full summary, including container privileges and default HTTPS access.
-This still launches the session. Set <code class="docutils literal notranslate"><span class="pre">NO_COLOR</span></code> for plain prompts and errors.</p>
+full summary, including container privileges. This still launches the
+session. With no session running, <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">status</span></code> shows the saved options
+without launching. Set <code class="docutils literal notranslate"><span class="pre">NO_COLOR</span></code> for plain prompts and errors.</p>
 </section>
 <section id="keep-live-grants">
 <h2>Keep live grants<a class="headerlink" href="#keep-live-grants" title="Link to this heading">#</a></h2>
