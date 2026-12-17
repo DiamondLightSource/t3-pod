@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Security model and limits &#8212; t3-pod 0.1.3.dev16+gdd503a1d3 documentation</title>
+    <title>Security model and limits &#8212; t3-pod 0.2.1.dev2+gb1eadfba5 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=64645f85"></script>
+    <script src="../_static/documentation_options.js?v=1980abf3"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -574,6 +574,25 @@ It gains no mount, network, ptrace or device access.</p></li>
 default profile verification checks the configuration, not an adversary.
 Only a <code class="docutils literal notranslate"><span class="pre">--strict</span></code> verification can be trusted against a malicious agent.</p></li>
 </ul>
+<p>The dedicated image uses your host’s own Podman seccomp profile with one
+change: it always allows <code class="docutils literal notranslate"><span class="pre">chroot</span></code>. The sandbox of T3’s preview browser calls
+<code class="docutils literal notranslate"><span class="pre">chroot</span></code> in its own user namespace, and Podman otherwise ties the call to
+<code class="docutils literal notranslate"><span class="pre">SYS_CHROOT</span></code>, which neither profile has. The kernel still checks for that
+capability in the caller’s own user namespace, so <code class="docutils literal notranslate"><span class="pre">chroot</span></code> gives a process
+nothing in the container itself. The launcher writes the profile outside the
+pod, recreates a kept container if the rules have changed and refuses one
+that names another profile. Devcontainers keep Podman’s unmodified profile.</p>
+<p>T3 starts Chrome with its sandbox on, as uid 1000. In the default profile
+that is a separate account without capabilities, which cannot enter <code class="docutils literal notranslate"><span class="pre">/root</span></code>.
+Under <code class="docutils literal notranslate"><span class="pre">--strict</span></code> it is T3’s own account, so a page that escaped Chrome’s
+sandbox could read the provider logins. Pages can connect to the pod’s
+loopback ports. These include T3’s server, which gives its version details
+without a login, any server you run there and host services opened to the
+pod with <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">tcp</span> <span class="pre">--grant</span></code>. The GitHub and GitLab brokers refuse requests
+that come from a browser.</p>
+<p>In the default profile T3 cannot force-stop a Chrome that hangs. Restart the
+session instead. Browser data, including logins, is kept in the container
+and lost when it is recreated.</p>
 <p><code class="docutils literal notranslate"><span class="pre">SETFCAP</span></code> lets root write file capabilities. With <code class="docutils literal notranslate"><span class="pre">no-new-privileges</span></code> they
 cannot raise privileges in the pod, and the host ignores them. Another of
 your rootless containers that mounts the same folder without
@@ -740,7 +759,8 @@ container, the launcher (for devcontainers, its Podman wrapper) inspects it
 and refuses to start it unless all of these hold:</p>
 <ul class="simple">
 <li><p>no network, private PID and IPC namespaces, no privileges or devices;</p></li>
-<li><p>security options exactly <code class="docutils literal notranslate"><span class="pre">no-new-privileges</span></code> and <code class="docutils literal notranslate"><span class="pre">label=disable</span></code>;</p></li>
+<li><p>security options exactly <code class="docutils literal notranslate"><span class="pre">no-new-privileges</span></code> and <code class="docutils literal notranslate"><span class="pre">label=disable</span></code>, plus the
+seccomp profile above for the dedicated image;</p></li>
 <li><p>for the default profile: root in the default rootless mapping, a writable
 root filesystem, effective and bounding capabilities exactly the six
 above, and no tmpfs mounts;</p></li>

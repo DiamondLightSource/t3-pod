@@ -102,7 +102,7 @@ A pass here does not establish coverage on another OS or architecture.
 | External links | Pass | PR and issue panels, host handoff, terminal and sign-in links, Linked Items right-click. |
 | Claude and Codex login | Partial | Individual sign-ins worked. Cancelling one Claude attempt left the other usable. With overlapping Codex attempts the first failed and the second succeeded. Cause unknown. |
 | GitHub | Partial | Native issue and PR reads worked. Withdrawal blocked new shim token lookups. Native reads continued until a restart without grants. Live re-grant worked. Settings still reported GitHub unavailable. |
-| Embedded preview | Unverified | [Issue 66](https://github.com/DiamondLightSource/t3-pod/issues/66) remains open. The external browser is separate. |
+| Embedded preview | Unverified | [Issue 66](https://github.com/DiamondLightSource/t3-pod/issues/66) remains open. The external browser is separate. Fixed after 0.1.2 for the prebuilt image, not for devcontainers. |
 | DLS deployment | Unverified | Real private LAN SSH and Telnet, GitLab, EPICS and RHEL with enforcing SELinux still need site evidence. |
 
 Keep [issue 51](https://github.com/DiamondLightSource/t3-pod/issues/51) open for the outstanding site checks.
