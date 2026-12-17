@@ -239,8 +239,9 @@ def prepare(workspace: Workspace, opts: object, yes: bool) -> Prepared | None:
         ]
     else:
         context.append("Dedicated image")
-        if profile:
-            context.append(f"Writable terminal-config folder {profile}")
+    folder = profile if not dev or dev.replaced else None
+    if folder:
+        context.append(f"Writable terminal-config folder {folder}")
 
     full = getattr(opts, "show_access", False)
 
@@ -272,7 +273,7 @@ def prepare(workspace: Workspace, opts: object, yes: bool) -> Prepared | None:
             )
         if profile:
             detail(f"Agent settings: Shared with host ({display_path(profile)})")
-            if not dev:
+            if folder:
                 detail(
                     "Agents can read and change files in that terminal-config folder."
                 )

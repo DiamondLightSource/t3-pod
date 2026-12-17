@@ -91,6 +91,7 @@ class Project:
         self.path.mkdir(parents=True)
         subprocess.run(["git", "init", "-q", self.path], check=True)
         self.workspace = Workspace(self.path)
+        self.profile = root / "profiles/default"
 
     def dev(self) -> None:
         config = self.path / devcontainer.CONFIG
@@ -104,6 +105,10 @@ class Project:
                         f"type=bind,source={self.path.parent},target=/workspaces"
                     ),
                     "workspaceFolder": "/workspaces/project",
+                    # As python-copier-template projects do.
+                    "mounts": [
+                        f"type=bind,source={self.profile},target=/user-terminal-config"
+                    ],
                     "postCreateCommand": "echo created >> .creates",
                 }
             )
@@ -129,7 +134,9 @@ class Project:
         )
 
     @contextlib.contextmanager
-    def session(self, *flags: str, stop: bool = False) -> Generator[None]:
+    def session(
+        self, *flags: str, stop: bool = False, isolated: bool = True
+    ) -> Generator[None]:
         # A real foreground owner. A file written by exec proves the brokers and
         # T3 are ready. Avoid a pipe that could fill with build output.
         done = self.path / ".done"
@@ -138,7 +145,7 @@ class Project:
             tempfile.TemporaryFile("w+") as log,
             process(
                 self.command(
-                    *FLAGS,
+                    *(FLAGS if isolated else FLAGS[1:]),
                     *flags,
                     "exec",
                     "--",
@@ -224,6 +231,47 @@ def test_verify(project: Project, kind: str, strict: bool):
         assert project.workspace.saved() is None
     else:
         assert project.workspace.kept()
+
+
+@pytest.mark.parametrize("strict", [False, True], ids=["default", "strict"])
+def test_terminal_config(project: Project, strict: bool):
+    project.dev()
+    profile = project.profile
+    profile.mkdir(parents=True)
+    (profile / "bashrc").write_text("source ~/terminal-config/bashrc-default\n")
+    (profile / ".env").write_text("FIXTURE=visible\n")
+    flags = ("--devcontainer", "--strict") if strict else ("--devcontainer",)
+    with project.session(*flags, isolated=False):
+        project.execute("""
+            cd /user-terminal-config
+            for name in bashrc .env; do
+                if echo change >> $name; then exit 1; fi
+                if rm -f $name; then exit 1; fi
+            done
+            grep -qx FIXTURE=visible ~/.env
+            test ~/.config/terminal-config/bashrc -ef bashrc
+            bash -ic 'history -s echo bash-fixture; history -a'
+            zsh -ic 'print -s echo zsh-fixture; fc -W'
+        """)
+        report = project.run("verify")
+        assert "INCOMPLETE" not in report, report
+        assert "PASS read-only /user-terminal-config/bashrc" in report
+    assert "bash-fixture" in (profile / ".bash_eternal_history").read_text()
+    assert "zsh-fixture" in (profile / ".zsh_eternal_history").read_text()
+    assert (profile / "zshrc").is_file()  # The image's script added its template.
+    project.execute(
+        """
+        cd /user-terminal-config
+        test ! -e .env
+        if grep -qs fixture .*_eternal_history; then exit 1; fi
+        bash -ic 'history -s echo isolated; history -a'
+        grep -q isolated .bash_eternal_history
+        """,
+        *FLAGS,
+        *flags,
+        answers="y\ny\n",
+    )
+    assert "isolated" not in (profile / ".bash_eternal_history").read_text()
 
 
 @pytest.mark.skipif(
@@ -461,6 +509,6 @@ if __name__ == "__main__":
     def profile(name: str | None) -> Path:
         return root / "profiles" / (name or "default")
 
-    runtime.profile_path = profile
+    runtime.profile_path = devcontainer.profile_path = profile
     os.chdir(root / "work/project")
     sys.exit(cli.main(sys.argv[2:]))

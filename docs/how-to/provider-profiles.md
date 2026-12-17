@@ -3,8 +3,9 @@
 For trusted projects, launch normally with `t3-pod`. The default profile
 is `~/.config/terminal-config`. The launcher creates missing provider
 directories and a minimal Claude settings file. The dedicated image
-mounts the whole profile folder. Devcontainers get
-[selected files](devcontainer.md) instead.
+mounts the whole profile folder, as do devcontainers whose project mounts
+terminal-config. [Other devcontainers](devcontainer.md) get only the provider
+files and `.env`.
 
 | Host entry | In the workspace | Access |
 | --- | --- | --- |
@@ -16,12 +17,15 @@ mounts the whole profile folder. Devcontainers get
 | `.env` if present | `/user-terminal-config/.env` | Read-only |
 
 In the dedicated image, `/user-terminal-config` is a link to
-`/root/.user-terminal-config`, the path that `t3-pod status` shows.
+`/root/.user-terminal-config`, the path that `t3-pod status` shows. In a
+devcontainer it is the path the project chose, and `/root` is `/home/ubuntu`
+with `--strict`.
 
 **Agents can read and change everything else in the folder**, including
 [shell history](shell-settings), files you
 add later and any of the three shell files or `.env` that didn't exist at
-launch. Keep unrelated files elsewhere.
+launch. The read-only files guard against accidental edits, not against a
+hostile agent. Keep unrelated files elsewhere.
 
 Existing provider logins, transcripts, hooks and skills are shared across
 projects using this profile. The home directories on two different
@@ -36,7 +40,7 @@ An `--env-file` is then available at `~/.env`. If it is another file in the
 profile folder, it is also read-only at its own path there.
 
 Restart after replacing a mounted file on the host. Many editors replace a
-file when they save it. In a running dedicated image, that makes a shell file
+file when they save it. In a running session, that makes a shell file
 or `.env` writable, and shows a `.env` hidden by `--no-env-file`.
 
 ```bash
@@ -64,11 +68,10 @@ sharing sessions after a host-side file replacement.
 Logins you make with `--isolated` stay in the container until it is recreated
 or reset. Add `--strict` for a temporary home that is removed at exit.
 
-`--isolated` leaves out the shared provider files and the profile `.env`. In
-the dedicated image it also leaves out your shell settings and shared
-history. It does not erase the project, T3 volume or browser profile. Data
-already copied into those locations may still be visible. Use a fresh project
-path for a clean test.
+`--isolated` leaves out the shared provider files, the profile `.env`, your
+shell settings and shared history. It does not erase the project, T3 volume or
+browser profile. Data already copied into those locations may still be visible.
+Use a fresh project path for a clean test.
 
 ## Sign in from the confined window
 

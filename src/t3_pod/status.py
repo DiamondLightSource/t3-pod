@@ -174,10 +174,16 @@ def planned(workspace: "Workspace") -> Rows:
         for source, path, rw in folder_mounts(folder, env_file):
             row = bound(source, path) + (" (dedicated image only)" if either else "")
             (writable if rw else readonly).append(row)
-    if env_file and dev:
-        row = bound(env_file, f"{TERMINAL_CONFIG}/.env")
-        readonly.append(row + (" (devcontainer only)" if either else ""))
     if dev:
+        # Only a launch can tell whether the project mounts terminal-config.
+        if folder:
+            writable.append(
+                f"{display_path(folder)} (if the devcontainer mounts terminal-config; "
+                "shell settings read-only)"
+            )
+        if env_file:
+            row = bound(env_file, f"{TERMINAL_CONFIG}/.env")
+            readonly.append(row + (" (devcontainer only)" if either else ""))
         if options.writable_parent:
             writable.append("Any parent workspace the devcontainer mounts")
         for binds in (writable, readonly):

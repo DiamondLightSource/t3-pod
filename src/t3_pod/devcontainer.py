@@ -15,6 +15,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import stat
@@ -33,12 +34,13 @@ from typing import TYPE_CHECKING, Any, cast
 from . import engine, hardening
 from .runtime import (
     STATE,
+    TERMINAL_CONFIG,
     Mount,
     container_storage,
     extra_mounts,
+    profile_mounts,
     profile_path,
     provider_mounts,
-    shell_mounts,
     workspace_image,
 )
 from .terminal import ask, detail, display, heading
@@ -61,7 +63,6 @@ HOOKS = (
     "postStartCommand",
 )
 SKILLS = "/t3pod/etc/codex/skills"
-HISTORIES = (".bash_eternal_history", ".zsh_eternal_history")
 
 
 def config_file(project: Path) -> Path | None:
@@ -278,6 +279,7 @@ class Plan:
     )
     dropped: list[str] = field(default_factory=list[str])
     env: dict[str, str] = field(default_factory=dict[str, str])
+    # Where the project mounts terminal-config, which the profile replaces.
     replaced: str | None = None
     strict: bool = False
     folder: Path = Path()
@@ -294,6 +296,10 @@ class Plan:
     @property
     def home(self) -> str:
         return HOME if self.strict else "/root"
+
+    @property
+    def terminal_config(self) -> str:
+        return self.replaced or TERMINAL_CONFIG
 
     @property
     def label(self) -> str:
@@ -434,8 +440,8 @@ class Plan:
             )
         if self.replaced:
             detail(
-                f"Replaced {display(self.replaced)}: read-only shell settings, "
-                "separate project history and t3-pod agent settings."
+                f"Terminal-config mount {display(self.replaced)}: your provider "
+                "profile's folder, read/write, or nothing with --isolated."
             )
         for source, target, writable in self.binds:
             access = "read/write" if writable else "read-only"
@@ -508,24 +514,13 @@ class Plan:
         record.write_text(digest)
         return True
 
-    def terminal_binds(self) -> list[Mount]:
-        """Shell settings read-only and a per-project history, if replaced."""
-        if not self.replaced:
-            return []
-        login = profile_path(None)
-        # Beside the shell settings, not in the state directory: Podman's
-        # runtime cannot reach a keep-id bind source under an NFS home's
-        # private folders, as on DLS workstations.
-        folder = login / "t3-pod-history" / self.state.name
-        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-        binds = shell_mounts(login, self.replaced)
-        for name in HISTORIES:
-            path = folder / name
-            if path.is_symlink():
-                raise ValueError(f"Refusing symlink in terminal config: {path}")
-            path.touch()
-            binds.append((path, f"{self.replaced}/{name}", True))
-        return binds
+    def tmpfs(self, profile: Path | None) -> dict[str, int]:
+        """The strict profile's tmpfs mounts and modes: its system is read-only."""
+        if not self.strict:
+            return {}
+        # Without the user's folder, shells still need to write their history.
+        empty = {self.replaced: 700} if self.replaced and not profile else {}
+        return {self.home: 700, "/var/devcontainer": 755, **empty}
 
     def override(self, run: list[str]) -> dict[str, Any]:
         config = dict(self.config)
@@ -596,12 +591,14 @@ class Plan:
     ) -> Generator[str]:
         image = workspace_image()
         binds = extra_mounts(mounts, self.workspace[0], profile, env_file)
-        # As in the dedicated image: provider homes, .env read-only.
-        for source, target, writable in provider_mounts(
-            profile, self.workspace[0], env_file
-        ):
-            target = target.replace("/root/", self.home + "/", 1)
-            binds.append((source, target, writable))
+        # As in the dedicated image, but the whole profile folder only where
+        # the project mounts terminal-config.
+        if self.replaced:
+            binds += profile_mounts(
+                profile, self.workspace[0], env_file, self.replaced, self.home
+            )
+        else:
+            binds += provider_mounts(profile, self.workspace[0], env_file, self.home)
         if profile:
             # Claude's managed skills, without writing to the shared ~/.claude.
             skill = bridge / "verify-sandbox"
@@ -610,7 +607,6 @@ class Plan:
             binds.append(
                 (skill, "/etc/claude-code/.claude/skills/verify-sandbox", False)
             )
-        binds.extend(self.terminal_binds())
         policy = bridge / "policy.json"
         settings = json.loads((Path(__file__).parent / "image/policy.json").read_text())
         instances = settings["limits"]["providers"]["instances"]
@@ -620,11 +616,8 @@ class Plan:
         volume = workspace.name + "-devcontainer-threads"
         home = self.home
         run = [f"--name={self.name}", *hardening.run_args(self.strict)]
-        if self.strict:
-            run += [
-                f"--tmpfs={home}:rw,mode=700,U",
-                "--tmpfs=/var/devcontainer:rw,mode=755,U",
-            ]
+        tmpfs = self.tmpfs(profile)
+        run += [f"--tmpfs={path}:rw,mode={mode},U" for path, mode in tmpfs.items()]
         run += [
             f"--mount=type=image,src={image},dst=/t3pod",
             f"--mount=type=bind,src={bridge},dst=/egress,ro,bind-nonrecursive",
@@ -653,6 +646,7 @@ class Plan:
                     "home": home,
                     "user": self.user,
                     "strict": self.strict,
+                    "tmpfs": list(tmpfs),
                     "mounts": expected,
                 }
             )
@@ -681,12 +675,15 @@ class Plan:
                 start += (
                     f"mkdir -p ~/.claude/skills; ln -sfn {sources} ~/.claude/skills/; "
                 )
+            config = shlex.quote(self.terminal_config)
             if env_file:
-                start += "ln -sfn /user-terminal-config/.env ~/.env; "
+                # With --env-file, ~/.env can be the mount itself.
+                start += f"[ ! -e {config}/.env ] || ln -sfn {config}/.env ~/.env; "
             if profile or env_file:
+                # A project can mount the folder here itself.
                 start += (
-                    "mkdir -p ~/.config; "
-                    "ln -sfn /user-terminal-config ~/.config/terminal-config; "
+                    "mkdir -p ~/.config; [ -d ~/.config/terminal-config ] || "
+                    f"ln -sfn {config} ~/.config/terminal-config; "
                 )
             # Opt Node's fetch into HTTPS_PROXY even on a kept container.
             start += (
@@ -800,8 +797,8 @@ def plan(workspace: "Workspace", writable_parent: bool = False) -> Plan:
         if source.is_absolute() and engine_socket(source):
             raise ValueError(f"Mount {str(source)!r} exposes {SOCKETS}")
         if source == login:
-            # The whole folder would expose host Claude Code settings and
-            # defeat --isolated and --config-profile.
+            # Mounted at launch from the profile in use, with its shell
+            # settings and .env read-only, or not at all with --isolated.
             result_plan.replaced = target
         elif source.is_absolute():
             result_plan.binds.append((source, target, writable))

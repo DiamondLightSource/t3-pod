@@ -26,7 +26,7 @@
 diff review, or claude-sandbox if you need its VS Code workflow or device access.</p>
 <table>
 <thead>
-<tr><th scope="col">Task</th><th scope="col">claude-sandbox 5.5.0-beta.1</th><th scope="col">t3-pod 0.2.1</th></tr>
+<tr><th scope="col">Task</th><th scope="col">claude-sandbox 5.5.0-beta.1</th><th scope="col">t3-pod, next release</th></tr>
 </thead>
 <tbody>
 <tr>
@@ -42,7 +42,7 @@ diff review, or claude-sandbox if you need its VS Code workflow or device access
 <tr>
   <th scope="row">Use your shell</th>
   <td><code>claude-sandbox shell</code> follows your launching shell and loads your shared terminal configuration.</td>
-  <td>The dedicated image starts zsh if terminal-config has a <code>zshrc</code>, otherwise bash, with your settings and shared history. Supported devcontainers start bash with your settings and a separate history for each project.</td>
+  <td>The dedicated image starts zsh if terminal-config has a <code>zshrc</code>, otherwise bash, with your settings and shared history. Supported devcontainers start bash with the same settings and history if the project mounts terminal-config.</td>
 </tr>
 <tr>
   <th scope="row">Share files</th>
@@ -52,7 +52,7 @@ diff review, or claude-sandbox if you need its VS Code workflow or device access
 <tr>
   <th scope="row">Sign in</th>
   <td>Provider homes are separated inside the agent jail.</td>
-  <td>Sign in through the CLI or T3 Providers. Supported PR, sign-in and terminal links open in your desktop browser with its usual logins. Check destinations. All workspace processes can read shared provider files and the profile’s optional <code>.env</code>. In the dedicated image they can read and change almost everything else in terminal-config, including shell history. <code>--isolated</code> leaves it all out of the dedicated image. A devcontainer that mounts terminal-config still gets your shell settings and its per-project history.</td>
+  <td>Sign in through the CLI or T3 Providers. Supported PR, sign-in and terminal links open in your desktop browser with its usual logins. Check destinations. All workspace processes can read shared provider files and the profile’s optional <code>.env</code>. In the dedicated image, and in devcontainers that mount terminal-config, they can read and change almost everything else in that folder, including shell history. Use <code>--isolated</code> to leave it all out.</td>
 </tr>
 <tr>
   <th scope="row">Use GitHub or GitLab</th>

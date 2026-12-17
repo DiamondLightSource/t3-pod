@@ -360,6 +360,29 @@ def test_first_launch_summary(
         assert "HTTPS destinations: example.org" in out and "Note:" not in out
 
 
+@pytest.mark.parametrize("replaced", [None, "/user-terminal-config"])
+def test_devcontainer_summary(
+    tmp_path: Path,
+    home: Path,
+    capsys: pytest.CaptureFixture[str],
+    replaced: str | None,
+):
+    space = workspace(tmp_path)
+    space.project = home / "code"
+    plan = MagicMock(workspace=(space.project, "/w", True), binds=[], replaced=replaced)
+    plan.file = space.project / ".devcontainer/devcontainer.json"
+    with (
+        patch.object(cli, "workspace_image"),
+        patch.object(cli.devcontainer, "config_file", return_value=plan.file),
+        patch.object(cli.devcontainer, "plan", return_value=plan),
+        patch("builtins.input", return_value="y"),
+    ):
+        assert cli.prepare(space, flags(devcontainer=True, no_gh_auth=True), False)
+    shown = "that terminal-config folder" in capsys.readouterr().out
+    approved = str((settings.load(space) or {})["approved"])
+    assert shown == ("Writable terminal-config" in approved) == bool(replaced)
+
+
 def test_summary_escapes_paths(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
     space = workspace(tmp_path)
     space.project = tmp_path

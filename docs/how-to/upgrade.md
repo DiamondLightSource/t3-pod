@@ -24,6 +24,20 @@ release.
 For a wheel or checkout, see
 [Build and install from source](upgrade-from-source).
 
+## What to expect in the next release
+
+Devcontainers whose project mounts terminal-config, as python-copier-template
+projects do, now [share that folder](devcontainer.md) and its shell history, as
+the dedicated image does. Their first launch:
+
+- **asks you to approve access again**, because agents can now read and change
+  almost everything in the folder
+- **recreates the container**, so reinstall any `apt` packages. This can happen
+  once more if the image adds shell files you don't have
+
+Old per-project history isn't merged. It stays in `t3-pod-history/<key>` in
+`~/.config/terminal-config`.
+
 ## What to expect in 0.2.1
 
 The first launch of each project that uses the dedicated image:

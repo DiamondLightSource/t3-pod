@@ -209,7 +209,10 @@ def extra_mounts(
 
 
 def provider_mounts(
-    profile: Path | None, project: Path, env_file: Path | None = None
+    profile: Path | None,
+    project: Path,
+    env_file: Path | None = None,
+    home: str = "/root",
 ) -> list[Mount]:
     mounts: list[Mount] = []
     if env_file is not None:
@@ -253,7 +256,7 @@ def provider_mounts(
                     raise ValueError(f"Expected a regular provider file: {name}")
             finally:
                 os.close(fd)
-        mounts.append((source, "/root/" + name, True))
+        mounts.append((source, f"{home}/{name}", True))
     return mounts
 
 
@@ -269,41 +272,50 @@ def shell_mounts(folder: Path, target: str) -> list[Mount]:
     return mounts
 
 
-def folder_mounts(profile: Path | None, env_file: Path | None) -> list[Mount]:
-    """The dedicated image's whole profile folder, with its shell settings and
-    the environment file read-only on top. The folder is shared, not only its
-    history files, because zsh replaces its history file when a shell exits."""
-    target = f"{DEDICATED_CONFIG}/.env"
+def folder_mounts(
+    profile: Path | None,
+    env_file: Path | None,
+    folder: str = DEDICATED_CONFIG,
+    home: str = "/root",
+) -> list[Mount]:
+    """The whole profile folder, with its shell settings and the environment
+    file read-only on top. The folder is shared, not only its history files,
+    because zsh replaces its history file when a shell exits."""
+    target = f"{folder}/.env"
     if profile is None:
         return [(env_file, target, False)] if env_file else []
     hidden = profile / ".env"
     if hidden.is_symlink():
         raise ValueError(f"Refusing symlink in terminal config: {hidden}")
     mounts = [
-        (profile, DEDICATED_CONFIG, True),
-        *shell_mounts(profile, DEDICATED_CONFIG),
+        (profile, folder, True),
+        *shell_mounts(profile, folder),
     ]
     if env_file is None:
         if hidden.exists():
             mounts.append((Path("/dev/null"), target, False))
         return mounts
     # Mounting inside the folder would create a missing .env on the host.
-    mounts.append((env_file, target if hidden.exists() else "/root/.env", False))
+    mounts.append((env_file, target if hidden.exists() else f"{home}/.env", False))
     if env_file.is_relative_to(profile):
         # Another file in the folder is also visible at its own path.
-        path = f"{DEDICATED_CONFIG}/{env_file.relative_to(profile)}"
+        path = f"{folder}/{env_file.relative_to(profile)}"
         if path not in [target for _, target, _ in mounts]:
             mounts.append((env_file, path, False))
     return mounts
 
 
-def dedicated_mounts(
-    profile: Path | None, project: Path, env_file: Path | None
+def profile_mounts(
+    profile: Path | None,
+    project: Path,
+    env_file: Path | None,
+    folder: str = DEDICATED_CONFIG,
+    home: str = "/root",
 ) -> list[Mount]:
     """Provider files and, with a profile, its whole folder."""
-    mounts = provider_mounts(profile, project, env_file)
+    mounts = provider_mounts(profile, project, env_file, home)
     providers = [mount for mount in mounts if mount[0] != env_file]
-    return [*folder_mounts(profile, env_file), *providers]
+    return [*folder_mounts(profile, env_file, folder, home), *providers]
 
 
 def validate(
@@ -500,12 +512,20 @@ class Workspace:
             scratch = next(
                 dst for src, dst, rw in plan.binds if src == self.project and rw
             )
-        folder = folder_mounts(profile, env_file) if profile and not plan else []
+        home = plan.home if plan else "/root"
+        config = plan.terminal_config if plan else DEDICATED_CONFIG
+        folder: list[Mount] = []
+        if profile and (not plan or plan.replaced):
+            folder = folder_mounts(profile, env_file, config, home)
         sentinel = self.state / "host-only"
         sentinel.touch()
         settings = {
             "strict": self.strict,
-            "home": plan.home if plan else "/root",
+            "home": home,
+            "config": config,
+            # The shared folder, or --strict --isolated's temporary one.
+            "config_mounted": bool(folder)
+            or (plan is not None and config in plan.tmpfs(profile)),
             "shared": profile is not None,
             "env": env_file is not None,
             # Not a .env hidden under /dev/null, which the checker allows for.
@@ -577,7 +597,7 @@ class Workspace:
     ):
         image = workspace_image()
         binds = extra_mounts(mounts, self.project, profile, env_file)
-        binds.extend(dedicated_mounts(profile, self.project, env_file))
+        binds.extend(profile_mounts(profile, self.project, env_file))
         # Podman copies the rules into the container at create. The pod cannot
         # write the state directory.
         seccomp = self.state / "seccomp.json"

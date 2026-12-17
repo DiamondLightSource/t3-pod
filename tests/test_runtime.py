@@ -14,7 +14,7 @@ from t3_pod.runtime import (
     ROOT,
     STATE,
     check_project,
-    dedicated_mounts,
+    profile_mounts,
     profile_path,
     provider_mounts,
     validate,
@@ -403,14 +403,14 @@ def test_provider_mounts(tmp_path: Path):
         provider_mounts(profile, project)
 
 
-def test_dedicated_mounts(tmp_path: Path):
+def test_profile_mounts(tmp_path: Path):
     profile = tmp_path / "profile"
     project = tmp_path / "project"
     # In /root, so that the preview browser cannot reach it.
     target = "/root/.user-terminal-config"
 
     def mounts(env_file: Path | None = None, folder: Path | None = profile):
-        found = dedicated_mounts(folder, project, env_file)
+        found = profile_mounts(folder, project, env_file)
         return [m for m in found if not m[1].startswith("/root/.c")]
 
     other = tmp_path / "other.env"

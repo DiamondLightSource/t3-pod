@@ -47,9 +47,8 @@ def check(info: dict[str, Any], expected: dict[str, Any]) -> None:
     """Refuse anything outside the profile's hardening and the approved mounts."""
     labels: dict[str, str] = info["Config"].get("Labels") or {}
     strict = expected["strict"]
-    tmpfs = {expected["home"], "/var/devcontainer"} if strict else set[str]()
     if not (
-        hardening.check(info, strict, tmpfs)
+        hardening.check(info, strict, set(expected["tmpfs"]))
         and info["Name"] == expected["name"]
         and labels.get(LABEL) == expected["name"]
         and "devcontainer.metadata" in labels

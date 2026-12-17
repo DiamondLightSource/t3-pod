@@ -138,23 +138,23 @@ If you launch with `--allow`, include `archive.ubuntu.com`,
   unavailable. For Channel Access, use [TCP name servers](epics-ca-tcp).
 - **User:** always `root`, or `ubuntu` with `--strict`.
 - **Terminal config:** python-copier-template projects mount your whole
-  `~/.config/terminal-config` at `/user-terminal-config`. t3-pod replaces that
-  mount with:
-  - its `bashrc`, `zshrc` and `inputrc`, read-only, so your prompt and
-    settings load;
-  - a per-project shell history (`.bash_eternal_history` and
-    `.zsh_eternal_history`, kept in `t3-pod-history/<key>` in your
-    terminal-config folder) instead of the shared one;
-  - t3-pod's provider profile mounts, as in the dedicated image: `.codex`,
-    `.claude` and `.claude.json` in the home (`/root`, or `/home/ubuntu` with
-    `--strict`), and the profile's `.env` read-only at
-    `/user-terminal-config/.env`.
+  `~/.config/terminal-config` at `/user-terminal-config`. t3-pod mounts your
+  [provider profile](provider-profiles.md)'s folder there instead, as in the
+  dedicated image. It is the same folder unless you use `--config-profile`.
+  - The folder is read/write, even if the project asks for read-only, and
+    includes the shell history your VS Code devcontainers use. **Agents can
+    read and change everything in it** except `bashrc`, `zshrc`, `inputrc` and
+    `.env`, which are read-only if they exist at launch.
+  - As in VS Code, the image creates any missing shell file there when the
+    first shell starts. The next launch makes it read-only and recreates the
+    container.
+  - Starting bash inside another shell can cut the shared history to 2,000
+    lines. This happens in VS Code too, but not in the dedicated image.
+  - `--isolated` mounts none of this. History then stays in the container, or
+    is lost at exit with `--strict`.
 
-  The replacement contains nothing else from that folder, but any other mounts
-  you declare from inside it still apply. `--isolated` leaves out the provider
-  files, not the shell settings or per-project history, and `--config-profile` uses the named profile. The summary says when
-  the replacement happens. No other writable mount may contain the
-  terminal-config folder.
+  Projects that don't mount terminal-config get only the provider files and
+  `.env`. No other writable mount may contain the terminal-config folder.
 - **Named volumes** are renamed for each project, so an agent can't tamper with
   caches that your VS Code containers use. The first launch downloads their
   contents again.
