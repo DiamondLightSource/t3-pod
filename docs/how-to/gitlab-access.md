@@ -41,17 +41,24 @@ redirects. Native T3 integrations use their own authentication.
 Specify the exact DNS name on each host command and use `--hostname` in
 the pod. The [live HTTPS policy](https-policy.md) must permit the name.
 Public destinations use the usual public IPv4 and route checks. For a
-private instance, confirm its address independently and pin it explicitly
-when granting access. Replace both example values below.
+private instance, add `--internal` when granting access. Replace the example
+name below.
 
 ```bash
 t3-pod glab-auth --host git.example.org --add readonly
-t3-pod glab-auth --host git.example.org --grant readonly --internal-ip 10.20.30.40
+t3-pod glab-auth --host git.example.org --grant readonly --internal
 # In the pod
 glab --hostname git.example.org api projects/123/issues
 ```
 
-Every IPv4 answer must match that one RFC 1918 address on every request.
+`--internal` looks the name up on the host, then prints and pins its address.
+It needs a single RFC 1918 IPv4 address, and refuses a public one because that
+needs no pin. This trusts the host's DNS when you grant. To be stricter, confirm
+the address independently and replace `--internal` with
+`--internal-ip 10.20.30.40`, using your own address.
+
+Every IPv4 answer must match the pinned address on every request. If the
+address changes, requests fail until you grant again.
 The pin permits a private network route but excludes the host's own
 addresses and individual /32 routes. The host must trust the certificate
 for the DNS name on port 443. This grants no general CONNECT or TCP access.

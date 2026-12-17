@@ -321,7 +321,7 @@ def test_reset(project: Project):
 def test_policy_isolation(project: Project):
     with disposable() as other, project.session(), other.session():
         original = other.run("https", "--list")
-        assert original == "Public IPv4 hosts"
+        assert original == "Fully open: any public host on port 443"
         assert set(project.run("https", "--agents-only").splitlines()) == {
             "api.anthropic.com",
             "platform.claude.com",
@@ -329,7 +329,7 @@ def test_policy_isolation(project: Project):
             "auth.openai.com",
         }
         project.run("verify")
-        assert project.run("https", "--deny-all") == "Deny all"
+        assert project.run("https", "--deny-all") == "All destinations denied"
         assert other.run("https", "--list") == original
         project.run("verify")
         other.run("verify")
@@ -461,6 +461,6 @@ if __name__ == "__main__":
     def profile(name: str | None) -> Path:
         return root / "profiles" / (name or "default")
 
-    cli.profile_path = profile
+    runtime.profile_path = profile
     os.chdir(root / "work/project")
     sys.exit(cli.main(sys.argv[2:]))

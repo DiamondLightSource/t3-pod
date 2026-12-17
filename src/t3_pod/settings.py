@@ -11,7 +11,7 @@ import fcntl
 import json
 import sys
 import tomllib
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional, cast
 
@@ -176,8 +176,22 @@ def resolve_launch(opts: object, workspace: "Workspace") -> LaunchOptions:
     return options
 
 
+OPEN = "Fully open: any public host on port 443"
+DENIED = "All destinations denied"
+# Saved approvals compare these lines, so their text stays as first stored.
+STORED = {
+    "HTTPS destinations: public IPv4 hosts": f"HTTPS destinations: {OPEN}",
+    "HTTPS destinations: none": f"HTTPS destinations: {DENIED}",
+}
+
+
+def https(rules: Collection[str] | None) -> list[str]:
+    """The HTTPS policy as every command words it, one line per rule."""
+    return [OPEN] if rules is None else sorted(rules) or [DENIED]
+
+
 def hosts(allow: list[str] | None) -> str:
-    return "public IPv4 hosts" if allow is None else ", ".join(allow) or "none"
+    return ", ".join(https(allow))
 
 
 def access(options: LaunchOptions, context: list[str]) -> list[str]:
@@ -186,8 +200,10 @@ def access(options: LaunchOptions, context: list[str]) -> list[str]:
     ``context`` has the lines the launch derived from the options, such as
     the provider profile and the devcontainer's workspace mount.
     """
+    allow = options.allow
+    stored = "public IPv4 hosts" if allow is None else ", ".join(allow) or "none"
     lines = [
-        f"HTTPS destinations: {hosts(options.allow)}",
+        f"HTTPS destinations: {stored}",
         "Strict" if options.strict else "Root with a kept writable system",
         *context,
     ]
@@ -230,10 +246,10 @@ def confirm(
                 heading("Access changed")
             for line in previous:
                 if line not in summary:
-                    detail(f"Removed: {display(line)}")
+                    detail(f"Removed: {display(STORED.get(line, line))}")
             for line in summary:
                 if line not in previous:
-                    detail(f"Added: {display(line)}")
+                    detail(f"Added: {display(STORED.get(line, line))}")
         elif changed and not yes:
             heading("Start workspace")
         show()
@@ -273,7 +289,8 @@ def keep(
     changes: list[str] = []
     for name, label in GRANTS.items():
         before, after = getattr(options, name), live[name]
-        if before is None or after is None:
+        denied = name == "allow" and not (before and after)
+        if before is None or after is None or denied:
             if before != after:
                 changes.append(f"HTTPS destinations: {hosts(before)} -> {hosts(after)}")
             continue

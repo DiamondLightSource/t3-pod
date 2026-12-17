@@ -141,6 +141,37 @@ def test_defaults_added_after_onboarding(tmp_path: Path):
     assert json.loads(a[CLIENT])["diffLayout"] == "stacked"
 
 
+@pytest.mark.parametrize(
+    "key, factory, default, other",
+    [
+        ("sidebarWorkingShelfEnabled", True, False, True),
+        ("confirmThreadArchive", False, True, False),
+        ("timestampFormat", "locale", "24-hour", "12-hour"),
+        ("panelAnimationDurationMs", 0, 200, 400),
+    ],
+)
+def test_each_kind_of_field(
+    tmp_path: Path, key: str, factory: object, default: object, other: object
+):
+    path = tmp_path / "appearance.toml"
+    config = f"[defaults]\n{key} = {json.dumps(default)}\n"
+
+    def value(config: str, profile: dict[str, str]) -> object:
+        profile.update(launch(path, config, profile))
+        return json.loads(profile[CLIENT])[key]
+
+    assert value(config, {}) == default
+    assert value(config, {CLIENT: json.dumps({key: factory})}) == default
+    # A later UI edit stays local until the folder pins or resets the field.
+    profile: dict[str, str] = {}
+    value(config, profile)
+    profile[CLIENT] = json.dumps({key: other})
+    assert value(config, profile) == other
+    project = config + f'[projects."/one"]\n{key} = '
+    assert value(project + '"inherit"', profile) == default
+    assert value(project + json.dumps(other), profile) == other
+
+
 def test_upgrade_pins_and_independent_reset(tmp_path: Path):
     path = tmp_path / "appearance.toml"
     halves = "t3code:theme-halves:v1"
@@ -272,6 +303,24 @@ variants.light = {terminalCursor="#abcdef"}
 def test_reject_non_cosmetic_or_invalid_config(tmp_path: Path, bad: str):
     with pytest.raises(ValueError, match="appearance.toml"):
         launch_script(tmp_path / "appearance.toml", "[defaults]\n" + bad)
+
+
+@pytest.mark.parametrize(
+    "key, bad",
+    [
+        ("wordWrap", "1"),
+        ("wordWrap", '"true"'),
+        ("wordWrap", '"inherit"'),
+        ("timestampFormat", '"24h"'),
+        ("timestampFormat", "true"),
+        ("glassOpacity", "39"),
+        ("glassOpacity", "80.0"),
+        ("confirmQuit", '"hold"'),
+    ],
+)
+def test_error_names_field(tmp_path: Path, key: str, bad: str):
+    with pytest.raises(ValueError, match=f"appearance.toml: .*{key}"):
+        launch_script(tmp_path / "appearance.toml", f"[defaults]\n{key} = {bad}")
 
 
 def test_private_pipe_without_opener(monkeypatch: pytest.MonkeyPatch):

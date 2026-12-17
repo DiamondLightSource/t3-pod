@@ -6,6 +6,7 @@ writable root filesystem, six capabilities and apt, kept between launches.
 no capabilities, removed at exit.
 """
 
+import json
 import platform
 import subprocess
 from pathlib import Path
@@ -49,18 +50,40 @@ BASE = (
 )
 
 
-def run_args(strict: bool) -> list[str]:
+def seccomp_profile() -> str:
+    """The host's own Podman seccomp profile, with chroot always allowed.
+
+    Chrome's sandbox calls chroot in its own user namespace. Podman allows the
+    call only with CAP_SYS_CHROOT in the container, which neither profile has.
+    The kernel still requires that capability in the caller's user namespace.
+    """
+    source = subprocess.check_output(
+        ["podman", "info", "--format", "{{.Host.Security.SECCOMPProfilePath}}"],
+        text=True,
+    ).strip()
+    if not source:
+        raise ValueError("Podman has no seccomp profile. Install containers-common.")
+    profile = json.loads(Path(source).read_text())
+    for rule in profile["syscalls"]:
+        rule["names"] = [name for name in rule["names"] if name != "chroot"]
+    rules = [rule for rule in profile["syscalls"] if rule["names"]]
+    allow = {"names": ["chroot"], "action": "SCMP_ACT_ALLOW"}
+    return json.dumps(profile | {"syscalls": [*rules, allow]})
+
+
+def run_args(strict: bool, seccomp: Path | None = None) -> list[str]:
     """Podman options that check() expects for the profile."""
+    base = [*BASE, f"--security-opt=seccomp={seccomp}"] if seccomp else BASE
     if strict:
         return [
-            *BASE,
+            *base,
             "--read-only",
             "--userns=keep-id:uid=1000,gid=1000",
             "--user=1000:1000",
         ]
     # Claude Code refuses full access as root outside a sandbox.
     return [
-        *BASE,
+        *base,
         "--user=0:0",
         "--cap-add=" + ",".join(CAPS),
         "-e",
@@ -68,7 +91,9 @@ def run_args(strict: bool) -> list[str]:
     ]
 
 
-def check(info: dict[str, Any], strict: bool, tmpfs: set[str]) -> bool:
+def check(
+    info: dict[str, Any], strict: bool, tmpfs: set[str], seccomp: Path | None = None
+) -> bool:
     """Whether an inspected container has exactly the profile's hardening."""
     host = info["HostConfig"]
     config = info["Config"]
@@ -102,7 +127,9 @@ def check(info: dict[str, Any], strict: bool, tmpfs: set[str]) -> bool:
         and not host["Privileged"]
         and not host["Devices"]
         # The devcontainer CLI adds its own label=disable, joined with ours.
-        and options == {"no-new-privileges", "label=disable"}
+        and options
+        == {"no-new-privileges", "label=disable"}
+        | ({f"seccomp={seccomp}"} if seccomp else set())
     )
 
 

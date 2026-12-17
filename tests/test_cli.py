@@ -186,8 +186,12 @@ def test_in_pod_uses_the_validated_container(workspace: Any):
     )
 
 
-def test_shell_prompt_tag(tmp_path: Path):
-    command = cli.shell("a $(touch x) b")
+@pytest.mark.parametrize("dedicated", [False, True])
+def test_shell_prompt_tag(
+    tmp_path: Path, dedicated: bool, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(cli, "TERMINAL_CONFIG", tmp_path / "config")
+    command = cli.shell("a $(touch x) b", dedicated)
     shell = subprocess.run(
         command,
         input='echo "${PS1@P}"\n',
@@ -198,6 +202,20 @@ def test_shell_prompt_tag(tmp_path: Path):
     )
     assert "[t3-pod a $(touch x) b]" in shell.stdout
     assert not (tmp_path / "x").exists()
+
+
+def test_shell_uses_zsh_with_a_zshrc(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(cli, "TERMINAL_CONFIG", tmp_path)
+    (tmp_path / "zshrc").touch()
+    zsh = tmp_path / "zsh"
+    zsh.write_text('#!/bin/sh\necho "$*|$SHELL|$T3_POD_TAG"\n')
+    zsh.chmod(0o755)
+    output = subprocess.check_output(
+        cli.shell("a $(touch x) b", True),
+        text=True,
+        env={"PATH": f"{tmp_path}:/usr/bin:/bin"},
+    )
+    assert output == "-i|/usr/bin/zsh|[t3-pod a $(touch x) b]\n"
 
 
 @pytest.mark.parametrize(

@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from t3_pod import cli, settings
+from t3_pod import cli, runtime, settings
 from t3_pod.runtime import Workspace
 from t3_pod.settings import LaunchOptions, access, confirm, keep, resolve_launch
 
@@ -94,9 +94,17 @@ def test_confirm_only_when_access_changes(
             assert approve(space, resolve_launch(flags(**change), space))
             out = capsys.readouterr().out
             assert "Access changed" in out and "Added:" in out
+        # Shown in the shared wording, though stored as first approved.
+        assert approve(space, resolve_launch(flags(allow=["a.org"]), space))
+        out = capsys.readouterr().out
+        assert f"Removed: HTTPS destinations: {settings.OPEN}\n" in out
+        assert approve(space, resolve_launch(flags(mount_rw=["/x"]), space))
+        assert (
+            f"Added: HTTPS destinations: {settings.OPEN}\n" in capsys.readouterr().out
+        )
         # A plain launch reuses the saved, approved options.
         assert approve(space, resolve_launch(flags(), space))
-        assert ask.call_count == 5
+        assert ask.call_count == 7
     record = settings.load(space) or {}
     assert record["options"]["mount_rw"] == ["/x"]
     assert record["approved"] == [
@@ -155,6 +163,12 @@ def test_keep_live_grants(
     ):
         keep(space, kept, unchanged, ["Dedicated image"])
         ask.assert_not_called()
+    with (
+        patch("sys.stdin.isatty", return_value=True),
+        patch("builtins.input", return_value="n"),
+    ):
+        keep(space, kept, {**live, "allow": []}, ["Dedicated image"])
+    assert "pypi.org -> All destinations denied" in capsys.readouterr().out
 
 
 def test_plain_launch_reuses_saved_options(
@@ -196,7 +210,7 @@ def test_plain_launch_reuses_saved_options(
         assert ask.call_count == 1
         assert mounts() == ((tmp_path / "data", False),)
         out = capsys.readouterr().out
-        assert "HTTPS destinations: public IPv4 hosts" in out
+        assert "HTTPS destinations: Fully open: any public host" in out
         assert "'/mnt/data' (read-only)" in out
         # A saved devcontainer whose config was removed: asked again later.
         record["options"]["devcontainer"] = True
@@ -328,14 +342,18 @@ def test_first_launch_summary(
         assert capsys.readouterr().out == (
             "\n\nt3-pod: Start workspace\n\n"
             "  Dedicated container in ~/code\n"
-            "  Agent settings: Shared with host (~/.config/terminal-config)\n\n"
+            "  HTTPS destinations: Fully open: any public host on port 443\n"
+            "  Agent settings: Shared with host (~/.config/terminal-config)\n"
+            "  Agents can read and change files in that terminal-config folder.\n\n"
             "  Note: Agents can read all values in ~/.config/terminal-config/.env.\n\n"
             "Start and remember these settings? [y/N] "
         )
         assert cli.prepare(space, flags(show_access=True), False)
         out = capsys.readouterr().out
         assert "root with six capabilities" in out and "shared credentials" in out
-        assert "Git metadata" in out
+        assert "Git metadata" in out and "that terminal-config folder" in out
+        approved = (settings.load(space) or {})["approved"]
+        assert f"Writable terminal-config folder {profile}" in approved
         assert "hidden" not in out
         assert cli.prepare(space, flags(allow=["example.org"], no_env_file=True), False)
         out = capsys.readouterr().out
@@ -349,11 +367,11 @@ def test_summary_escapes_paths(tmp_path: Path, capsys: pytest.CaptureFixture[str
     path = tmp_path / "café\033[2J\r.env"
     with (
         patch.object(cli, "workspace_image"),
-        patch.object(cli, "profile_path", return_value=path),
+        patch.object(runtime, "profile_path", return_value=path),
     ):
         assert cli.prepare(space, flags(env_file=path, no_gh_auth=True), True)
         assert f"Environment file {path}" in (settings.load(space) or {})["approved"]
         assert cli.prepare(space, flags(isolated=True, no_gh_auth=True), True)
     out = capsys.readouterr().out
     assert "\033" not in out and "\r" not in out
-    assert out.count(r"café\x1b[2J\r.env") == 4
+    assert out.count(r"café\x1b[2J\r.env") == 5

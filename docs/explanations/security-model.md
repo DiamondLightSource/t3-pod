@@ -2,8 +2,8 @@
 
 Treat the mounted folder, Git metadata,
 terminals, T3 state and shared provider files as accessible to the agent.
-By default this includes credentials, history, settings and any `.env` in
-`~/.config/terminal-config`. Do not use it to isolate untrusted code on a
+By default this includes credentials, history, settings and everything else
+in `~/.config/terminal-config`. Do not use it to isolate untrusted code on a
 sensitive workstation.
 
 ## Agent permissions
@@ -49,6 +49,29 @@ What the default profile gives up compared with `--strict`:
   default profile verification checks the configuration, not an adversary.
   Only a `--strict` verification can be trusted against a malicious agent.
 
+The dedicated image uses your host's own Podman seccomp profile with one
+change: it always allows `chroot`. The sandbox of T3's preview browser calls
+`chroot` in its own user namespace, and Podman otherwise ties the call to
+`SYS_CHROOT`, which neither profile has. The kernel still checks for that
+capability in the caller's own user namespace, so `chroot` gives a process
+nothing in the container itself. The launcher writes the profile outside the
+pod, recreates a kept container if the rules have changed and refuses one
+that names another profile. Devcontainers keep Podman's unmodified profile.
+
+T3 starts Chrome with its sandbox on, as uid 1000. In the default profile
+that is a separate account without capabilities, which cannot enter `/root`.
+The provider files and your terminal-config folder are mounted inside it.
+Under `--strict` it is T3's own account, so a page that escaped Chrome's
+sandbox could read the provider logins. Pages can connect to the pod's
+loopback ports. These include T3's server, which gives its version details
+without a login, any server you run there and host services opened to the
+pod with `t3-pod tcp --grant`. The GitHub and GitLab brokers refuse requests
+that come from a browser.
+
+In the default profile T3 cannot force-stop a Chrome that hangs. Restart the
+session instead. Browser data, including logins, is kept in the container
+and lost when it is recreated.
+
 `SETFCAP` lets root write file capabilities. With `no-new-privileges` they
 cannot raise privileges in the pod, and the host ignores them. Another of
 your rootless containers that mounts the same folder without
@@ -65,6 +88,8 @@ something you trust runs it later. Some of these run on the host:
   `pyproject.toml` build hooks;
 - the virtual environment and its entry points (`.venv`);
 - CI workflow files, once pushed;
+- shared shell history and other files in the terminal-config folder (see
+  [below](#access-and-persistence));
 - `.vscode` tasks, launch configurations and settings, and `.devcontainer`
   files, which VS Code runs on the host.
 
@@ -95,6 +120,19 @@ limit how long such a change lasts.
 - Provider files are shared through a profile. See
   [](../how-to/provider-profiles.md) for what is mounted and who must be
   trusted.
+- The dedicated image mounts the whole profile folder, by default
+  `~/.config/terminal-config`, read/write. Agents can read and change
+  everything in it except the files below. That includes shell history
+  shared with your VS Code devcontainers: they can read any secret typed into
+  a command, or plant a command that you later recall outside t3-pod.
+  `--config-profile` mounts that profile's folder instead, and `--isolated`
+  mounts neither.
+- Existing `bashrc`, `zshrc` and `inputrc` files in that folder are mounted
+  read-only on top, because VS Code devcontainers run them. This is a
+  default against accidental edits, not a guarantee against a hostile agent.
+  A missing file isn't protected, so an agent can create it. The
+  profile's `.env` is also read-only, or hidden with `--no-env-file`. These
+  mounts last until the file is replaced on the host, so restart t3-pod then.
 - [Extra mounts](../how-to/mount-extra-paths.md),
   [GitHub grants](../how-to/github-access.md) and
   [GitLab grants](../how-to/gitlab-access.md) are visible to every process
@@ -102,6 +140,9 @@ limit how long such a change lasts.
   sharing GitHub `readonly`, every process
   there can copy the raw PAT and use all its permissions outside the broker,
   including in isolated projects. Revoke it on GitHub to invalidate copies.
+
+Run [`t3-pod status`](#project-status) to
+list the mounts, network access and grants in force.
 
 ## Network boundary
 
@@ -161,9 +202,9 @@ came from t3-pod, Podman or the browser. Validation on production networks
 is still outstanding. See [](../how-to/deployment.md).
 
 A separate GitLab broker accepts a session grant for one DNS name and
-profile. An explicit private IPv4 pin allows only GitLab routes on port 443
-at that address, subject to DNS, host route checks, the live HTTPS hostname policy
-and TLS verification. CONNECT and TCP permissions stay unchanged.
+profile. A private IPv4 pin, given by the user or looked up on the host when
+granting, allows only GitLab routes on port 443 at that address, subject to
+DNS, host route checks, the live HTTPS hostname policy and TLS verification. CONNECT and TCP permissions stay unchanged.
 
 ### Explicit loopback forwarding
 
@@ -222,7 +263,8 @@ container, the launcher (for devcontainers, its Podman wrapper) inspects it
 and refuses to start it unless all of these hold:
 
 - no network, private PID and IPC namespaces, no privileges or devices;
-- security options exactly `no-new-privileges` and `label=disable`;
+- security options exactly `no-new-privileges` and `label=disable`, plus the
+  seccomp profile above for the dedicated image;
 - for the default profile: root in the default rootless mapping, a writable
   root filesystem, effective and bounding capabilities exactly the six
   above, and no tmpfs mounts;

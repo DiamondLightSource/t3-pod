@@ -89,6 +89,10 @@ class InvalidBodyError(ValueError):
     """A permitted route received invalid fields."""
 
 
+class RefusedError(ValueError):
+    """A refusal whose reason is safe to show inside the pod."""
+
+
 class Upstream(NamedTuple):
     method: str
     host: str
@@ -175,6 +179,8 @@ class Request(BaseHTTPRequestHandler):
                 502,
                 "Cannot verify server certificate. Check the host's CA certificates.",
             )
+        except RefusedError as error:
+            self.diagnostic(403, str(error))
         except (ValueError, FileNotFoundError, KeyError):
             self.send_error(403)
         except (OSError, http.client.HTTPException, subprocess.SubprocessError):
@@ -194,6 +200,15 @@ class Request(BaseHTTPRequestHandler):
         self.wfile.write((message + "\n").encode())
 
     def forward(self, server: Broker):
+        # A page in T3's preview browser can send requests to loopback. Browsers
+        # mark most of them, but not GETs to names like [::ffff:127.0.0.1]. Git
+        # and the API clients use 127.0.0.1 and never send these headers.
+        if (
+            "Origin" in self.headers
+            or "Sec-Fetch-Site" in self.headers
+            or not self.headers.get("Host", "").startswith("127.0.0.1:")
+        ):
+            raise ValueError
         alias, _, target = self.path[1:].partition("/")
         if not re.fullmatch(NAME, alias):
             raise ValueError

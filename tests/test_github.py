@@ -27,6 +27,7 @@ def request(
     framing: str = "",
     *,
     body: bytes = b"",
+    host: str = "127.0.0.1:8182",
 ) -> bytes:
     if method == "POST" and not body:
         body = b'{"title":"test"}'
@@ -36,7 +37,7 @@ def request(
         client.connect(str(path))
         client.sendall(
             (
-                f"{method} /{target} HTTP/1.1\r\nHost: attacker.invalid\r\n"
+                f"{method} /{target} HTTP/1.1\r\nHost: {host}\r\n"
                 "Authorization: untrusted\r\n"
                 f"{framing}\r\n\r\n"
             ).encode()
@@ -61,6 +62,33 @@ def write_broker(path: Path) -> Generator[tuple[MagicMock, MagicMock], None, Non
         github.grant(folder, ["readonly", "edit"])
         token.reset_mock()
         yield token, conn
+
+
+@pytest.mark.parametrize(
+    "header", ["Origin: null", "Origin: https://x.example", "Sec-Fetch-Site: none"]
+)
+def test_browser_requests_are_refused(tmp_path: Path, header: str):
+    """A page in T3's preview browser must not use a GitHub grant."""
+    path = tmp_path / "github"
+    framing = f"Content-Length: 16\r\n{header}"
+    with write_broker(path) as (token, conn):
+        target = "edit/repos/example/test/issues"
+        assert b" 403 " in request(path, target, "POST", framing)
+        token.assert_not_called()
+        conn.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "host", ["[::ffff:127.0.0.1]:8182", "rebound.example:8182", "127.0.0.1.example:80"]
+)
+def test_other_host_names_are_refused(tmp_path: Path, host: str):
+    """Chrome sends these GETs without Origin or Sec-Fetch headers."""
+    path = tmp_path / "github"
+    with write_broker(path) as (token, conn):
+        target = "edit/repos/example/test/issues"
+        assert b" 403 " in request(path, target, host=host)
+        token.assert_not_called()
+        conn.assert_not_called()
 
 
 @pytest.mark.parametrize("resource", ["issues", "pulls"])
@@ -579,7 +607,10 @@ def test_withdraw_review_download(tmp_path: Path):
         client.settimeout(3)
         peer.settimeout(3)
         client.connect(str(path))
-        client.sendall(b"GET /readonly/repos/org/repo/pulls/1/reviews HTTP/1.0\r\n\r\n")
+        client.sendall(
+            b"GET /readonly/repos/org/repo/pulls/1/reviews HTTP/1.0\r\n"
+            b"Host: 127.0.0.1:8182\r\n\r\n"
+        )
         assert b"GET /repos/org/repo/pulls/1/reviews " in peer.recv(4096)
         chunk = b"x" * 65536
         peer.sendall(
@@ -958,6 +989,28 @@ def test_share_prompt(
         assert out.count("\n\nt3-pod: GitHub token sharing\n\n  Use") == 2
         assert out.count(".\n\nShare this PAT globally") == 2
         assert token not in out + err
+
+
+def test_gh_unsupported_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    gh = tmp_path / "gh"
+    gh.symlink_to(Path(github.__file__).parent / "image/gh-auth")
+    for argv in (
+        ["gh", "pr", "view", "97"],
+        ["gh", "config", "get", "http_unix_socket"],
+        ["gh-auth", "edit", "gh", "pr", "create"],
+    ):
+        with (
+            patch.object(sys, "argv", argv),
+            patch("http.client.HTTPConnection") as broker,
+            pytest.raises(SystemExit) as exit,
+        ):
+            runpy.run_path(str(gh))
+        broker.assert_not_called()
+        # T3 takes this status and empty output to mean no setting.
+        assert exit.value.code == 2
+        out, err = capsys.readouterr()
+        assert not out
+        assert "gh api repos/" in err and "gh-auth --list" in err
 
 
 def test_gh_discovery(tmp_path: Path, capsys: pytest.CaptureFixture[str]):

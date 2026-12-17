@@ -2,15 +2,26 @@
 
 For trusted projects, launch normally with `t3-pod`. The default profile
 is `~/.config/terminal-config`. The launcher creates missing provider
-directories and a minimal Claude settings file. It mounts only these
-entries from the profile.
+directories and a minimal Claude settings file. The dedicated image
+mounts the whole profile folder. Devcontainers get
+[selected files](devcontainer.md) instead.
 
 | Host entry | In the workspace | Access |
 | --- | --- | --- |
+| The whole folder | `/user-terminal-config` | Read/write |
+| `bashrc`, `zshrc`, `inputrc` if present | `/user-terminal-config/` | Read-only |
 | `.codex/` | `/root/.codex` | Read/write |
 | `.claude/` | `/root/.claude` | Read/write |
 | `.claude.json` | `/root/.claude.json` | Read/write |
 | `.env` if present | `/user-terminal-config/.env` | Read-only |
+
+In the dedicated image, `/user-terminal-config` is a link to
+`/root/.user-terminal-config`, the path that `t3-pod status` shows.
+
+**Agents can read and change everything else in the folder**, including
+[shell history](shell-settings), files you
+add later and any of the three shell files or `.env` that didn't exist at
+launch. Keep unrelated files elsewhere.
 
 Existing provider logins, transcripts, hooks and skills are shared across
 projects using this profile. The home directories on two different
@@ -21,7 +32,12 @@ The optional file is also available at `~/.env` and
 `~/.config/terminal-config/.env` in the pod. Its contents are neither
 sourced nor exported by the launcher. The host's top-level `~/.env` is
 never selected automatically. A missing profile `.env` is left absent.
-Restart after replacing a mounted file on the host.
+An `--env-file` is then available at `~/.env`. If it is another file in the
+profile folder, it is also read-only at its own path there.
+
+Restart after replacing a mounted file on the host. Many editors replace a
+file when they save it. In a running dedicated image, that makes a shell file
+or `.env` writable, and shows a `.env` hidden by `--no-env-file`.
 
 ```bash
 t3-pod                         # shared provider profile
@@ -44,9 +60,11 @@ version falls back to writing in place. Concurrent saves can lose updates
 or corrupt the file. Avoid simultaneous settings changes and restart all
 sharing sessions after a host-side file replacement.
 
-`--isolated` affects provider files only. It does not erase the project,
-T3 volume or browser profile. Data already copied into those locations
-may still be visible. Use a fresh project path for a clean test.
+`--isolated` leaves out the shared provider files and the profile `.env`. In
+the dedicated image it also leaves out your shell settings and shared
+history. It does not erase the project, T3 volume or browser profile. Data
+already copied into those locations may still be visible. Use a fresh project
+path for a clean test.
 
 ## Sign in from the confined window
 

@@ -5,7 +5,16 @@ if [[ ${1-} == --version ]]; then
     exec t3 --version
 fi
 mkdir -p /root/.agents/skills
-if [[ ${T3_POD_ENV:-0} == 1 ]]; then
+# A new container or a temporary --strict home has no shell settings yet.
+if [[ ! -e /root/.zshrc ]]; then
+    cp -P /opt/home/.[!.]* /opt/home/* /root/
+fi
+# For T3's terminals.
+if [[ -f /user-terminal-config/zshrc ]]; then
+    export SHELL=/usr/bin/zsh
+fi
+# With --env-file, /root/.env can be the mount itself.
+if [[ ${T3_POD_ENV:-0} == 1 && -e /user-terminal-config/.env ]]; then
     ln -sfn /user-terminal-config/.env /root/.env
 fi
 if [[ ${T3_POD_SHARED:-0} == 1 || ${T3_POD_ENV:-0} == 1 ]]; then
@@ -17,6 +26,10 @@ if [[ ${T3_POD_SHARED:-0} != 1 ]]; then
     ln -sfn /etc/codex/skills/{verify-sandbox,gh-auth} /root/.claude/skills/
 fi
 ln -sfn /etc/codex/skills/{verify-sandbox,gh-auth} /root/.agents/skills/
+# T3 finds its preview browser here, so it does not download another.
+mkdir -p /root/.t3/tools
+rm -rf /root/.t3/tools/chrome-headless-shell
+ln -s /opt/t3-browser /root/.t3/tools/chrome-headless-shell
 socat TCP-LISTEN:8183,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:/egress/gitlab &
 socat TCP-LISTEN:8182,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:/egress/github &
 socat TCP-LISTEN:8181,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:/egress/proxy &

@@ -1186,6 +1186,42 @@ def test_mounts_containing_home_are_refused(
         make_plan(project, data)
 
 
+def test_runtime_folder_as_podman_run_root(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """DLS hosts set runRoot to XDG_RUNTIME_DIR, which also holds bindfs views."""
+    run = project.parent.parent / "run"
+    store = {"graphRoot": "/graph", "volumePath": "/graph/volumes"}
+    store |= {"runRoot": str(run), "graphDriverName": "overlay"}
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(run))
+    monkeypatch.setattr(runtime, "podman", MagicMock(return_value=json.dumps(store)))
+    monkeypatch.setattr(devcontainer, "container_storage", runtime.container_storage)
+    data = configuration(project)
+    mount = data["configuration"]["mounts"][0]
+    mount["source"] = str(run / "dls-ro/dls_sw")
+    _, plan = make_plan(project, data)
+    assert (run / "dls-ro/dls_sw", "/user-terminal-config", True) in plan.binds
+    for source in (run / "overlay-containers/x", run / "libpod"):
+        mount["source"] = str(source)
+        with pytest.raises(ValueError, match="Podman's storage"):
+            make_plan(project, data)
+
+
+@pytest.mark.parametrize(
+    "name", ["docker", "gcr", "gnupg", "keyring", "systemd", "t3-pod/x"]
+)
+def test_runtime_socket_folders_are_refused(
+    project: Path, monkeypatch: pytest.MonkeyPatch, name: str
+):
+    run = project.parent.parent / "run"
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(run))
+    data = configuration(project)
+    mount = data["configuration"]["mounts"][0]
+    mount |= {"source": str(run / name), "readonly": True}
+    with pytest.raises(ValueError, match="exposes sockets"):
+        make_plan(project, data)
+
+
 def test_mounts_overlapping_podman_storage_are_refused(project: Path):
     data = configuration(project)
     storage = devcontainer.container_storage()[0]
@@ -1194,28 +1230,44 @@ def test_mounts_overlapping_podman_storage_are_refused(project: Path):
         make_plan(project, data)
 
 
+@pytest.mark.parametrize("dedicated", [False, True])
 @pytest.mark.parametrize("strict", [False, True])
 def test_verifier_launch_settings(
-    project: Path, strict: bool, capsys: pytest.CaptureFixture[str]
+    project: Path, strict: bool, dedicated: bool, capsys: pytest.CaptureFixture[str]
 ):
     """Run the image script against a simulated Codex namespace."""
     workspace, plan = make_plan(project, strict=strict)
     plan.folder_in_pod = "/workspaces"
-    workspace.devcontainer = plan
+    home, profile, env_file = plan.home, None, None
+    mounts: list[str] = []
+    if dedicated:
+        home, profile = "/root", project.parent / "profile"
+        profile.mkdir()
+        for name in ("zshrc", ".env", "work.env"):
+            (profile / name).touch()
+        env_file = profile / "work.env"
+        mounts = ["/root/.user-terminal-config"]
+        mounts += [f"{mounts[0]}/{n}" for n in ("zshrc", ".env", "work.env")]
+        mounts += [f"/root/{n}" for n in (".codex", ".claude", ".claude.json")]
+    else:
+        workspace.devcontainer = plan
     bridge = project.parent / "bridge"
     verifier = runtime.ROOT / "t3_pod/image/verify-sandbox"
     uid = 1000 if strict else 0
-    with workspace.verification(bridge, runtime.Policy(set()), None, None):
+    with workspace.verification(bridge, runtime.Policy(set()), profile, env_file):
         settings = (bridge / "verify.json").read_text()
         launch = json.loads(settings)
-        assert launch["workspace"] == "/workspaces/ibek"
+        folder = project.name if dedicated else "ibek"
+        assert launch["workspace"] == f"/workspaces/{folder}"
         assert launch["pypi"] == "deny"
         assert Path(launch["sentinel"]).exists()
         files = {
             "/egress/verify.json": settings,
             "/proc/self/status": "CapEff: 0\nCapBnd: 0\nNoNewPrivs: 1\nSeccomp: 2",
-            "/proc/1/comm": "sh",
-            "/proc/self/mountinfo": f"1 0 0:1 / {plan.home}/.t3 rw",
+            "/proc/1/comm": "tini" if dedicated else "sh",
+            "/proc/self/mountinfo": "\n".join(
+                f"1 0 0:1 / {path} rw" for path in (f"{home}/.t3", *mounts)
+            ),
         }
 
         def read_text(path: Path) -> str:
@@ -1237,9 +1289,13 @@ def test_verifier_launch_settings(
             runpy.run_path(str(verifier))
         output = capsys.readouterr().out
         assert exit_code.value.code == 0, output
-        assert "PASS devcontainer init visible" in output
         assert "PASS T3 volume mounted" in output
-        assert "PASS read-only /t3pod" in output
+        if dedicated:
+            assert "PASS read-only /root/.user-terminal-config/zshrc" in output
+            assert "PASS read-only /root/.user-terminal-config/work.env" in output
+        else:
+            assert "PASS devcontainer init visible" in output
+            assert "PASS read-only /t3pod" in output
         assert "INCOMPLETE: Codex sandbox" in output
         assert "denied localhost" not in output
     with (

@@ -283,12 +283,12 @@ def test_https_cli_and_verify(
             assert https("--remove", "*.example.org") == "pypi.org"
             https("--agents-only")
             verify("deny")
-            assert https("--deny-all") == "Deny all"
+            assert https("--deny-all") == "All destinations denied"
             verify("deny")
             assert cli.main(["tcp", "--revoke", target, *args]) == 0
             assert capsys.readouterr().out.strip() == "TCP grants: none"
             assert cli.main(["https", *args, "--set", "pypi.org", "bad.local"]) == 1
-            assert https() == "Deny all"
+            assert https() == "All destinations denied"
             assert https("--reset") == "launch.example"
             assert https("--list") == "launch.example"
         assert cli.main(["verify", *args]) == 1

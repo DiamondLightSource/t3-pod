@@ -1,4 +1,4 @@
-"""Seed only cosmetic preferences in this project's T3 0.1.16 web client."""
+"""Seed only simple, portable preferences in this project's T3 0.1.16 web client."""
 
 import hashlib
 import json
@@ -9,12 +9,17 @@ from typing import Any, cast
 
 from . import settings
 
-SIZES = {
-    "fontSizeInterface": (12, 20),
-    "fontSizePrompt": (12, 20),
-    "fontSizeCode": (10, 18),
-    "fontSizeTerminal": (8, 20),
+# Low, high and T3's factory value.
+NUMBERS = {
+    "fontSizeInterface": (12, 20, 16),
+    "fontSizePrompt": (12, 20, 14),
+    "fontSizeCode": (10, 18, 13),
+    "fontSizeTerminal": (8, 20, 12),
+    "appearanceContrast": (50, 200, 100),
+    "glassOpacity": (40, 100, 80),
+    "panelAnimationDurationMs": (0, 400, 0),
 }
+# T3's factory value comes first, except for theme and appearance.
 CHOICES = {
     "theme": ("t3-chat", "grove", "ocean", "ember", "iris"),
     "appearance": ("system", "light", "dark"),
@@ -22,6 +27,48 @@ CHOICES = {
     "htmlPreviewWidth": ("chat", "wide", "full"),
     "diffLayout": ("stacked", "split"),
     "diffColorScheme": ("red-green", "blue-orange"),
+    "sidebarProjectGroupingMode": ("repository", "repository_path", "separate"),
+    "sidebarProjectSortOrder": ("updated_at", "created_at", "manual"),
+    "sidebarThreadSortOrder": ("updated_at", "created_at"),
+    "sideThreadOpenTarget": ("panel", "main"),
+    "sendShortcut": ("enter", "mod-enter-multiline", "mod-enter"),
+    "followUpBehavior": ("steer", "queue"),
+    "toolCallVisibility": ("showAll", "hideSuccessful", "hideAll", "zen"),
+    "effortDisplay": ("label", "bars"),
+    "timestampFormat": ("locale", "12-hour", "24-hour"),
+    "notificationMode": ("off", "notifications", "sound", "notifications-and-sound"),
+    "screenReaderAnnouncements": ("status", "messages", "everything"),
+}
+# T3's factory value.
+TOGGLES = {
+    "sidebarWorkingShelfEnabled": True,
+    "boringSidebarEnabled": False,
+    "boringSidebarMultilineRows": False,
+    "threadDetailsUsageEnabled": False,
+    "composerRichTextEnabled": True,
+    "persistComposerContextStrip": False,
+    "showSkillsInSlashMenu": True,
+    "proactivePanelsEnabled": False,
+    "usageLimitsShowUsed": False,
+    "mathRenderingEnabled": False,
+    "diffFilesCollapsed": True,
+    "diffIgnoreWhitespace": True,
+    "wordWrap": True,
+    "pullRequestLinksOpenInApp": True,
+    "confirmThreadArchive": False,
+    "confirmTerminalClose": True,
+    "confirmThreadDelete": True,
+    "confirmThreadUnpin": False,
+    "inAppNotificationsEnabled": False,
+    "screenReaderWindowTitle": False,
+}
+# T3 0.1.16 writes all these values when onboarding saves client settings.
+# It stores theme and appearance elsewhere.
+FACTORY: dict[str, Any] = {
+    "fontFamilyTerminal": "",
+    **{key: factory for key, (_, _, factory) in NUMBERS.items()},
+    **{k: v[0] for k, v in CHOICES.items() if k not in ("theme", "appearance")},
+    **TOGGLES,
 }
 COLORS = {
     "canvas",
@@ -83,25 +130,28 @@ def custom_theme(value: object) -> dict[str, Any]:
 
 def validate(values: dict[str, Any], project: bool = False) -> None:
     for key, value in values.items():
-        if key not in SIZES and key not in CHOICES and key != "fontFamilyTerminal":
-            raise ValueError(f"unknown appearance setting {key!r}")
+        if key not in FACTORY and key not in CHOICES:
+            raise ValueError(f"unknown setting {key!r}")
         if value == "inherit":
             if not project:
-                raise ValueError("inherit is only valid for project settings")
+                raise ValueError(f"{key}: inherit is only valid for project settings")
             continue
         if key == "theme" and isinstance(value, dict):
             values[key] = custom_theme(cast(dict[str, Any], value))
-        elif key in SIZES:
-            low, high = SIZES[key]
+        elif key in NUMBERS:
+            low, high, _ = NUMBERS[key]
             if type(value) is not int or not low <= value <= high:
                 raise ValueError(f"{key} must be an integer from {low} to {high}")
         elif key in CHOICES:
             if value not in CHOICES[key]:
                 raise ValueError(f"{key} must be one of {', '.join(CHOICES[key])}")
+        elif key in TOGGLES:
+            if not isinstance(value, bool):
+                raise ValueError(f"{key} must be true or false")
         elif not isinstance(value, str) or not re.fullmatch(
             r"[A-Za-z0-9][A-Za-z0-9 _-]{0,199}", value
         ):
-            raise ValueError("expected a terminal font family name")
+            raise ValueError(f"{key} must be a font family name")
 
 
 def script(project: Path) -> str:
@@ -124,23 +174,18 @@ def script(project: Path) -> str:
         raise ValueError(f"{path}: {exc}") from exc
     if not defaults and not own:
         return ""
-    args = json.dumps([defaults, own], sort_keys=True)
+    args = json.dumps([FACTORY, defaults, own], sort_keys=True)
     return APPLY + f"(...{args});"
 
 
 # Runs before T3 reads localStorage, in an isolated world without host bindings.
 # Keep provenance beside the client data. Nothing is read back over the pipe.
 APPLY = """
-((defaults, own) => {
+((factory, defaults, own) => {
   if (window !== top || location.origin !== "http://127.0.0.1:3773") return;
   if (location.search?.startsWith("?t3-pod-launch="))
     history.replaceState(history.state, "", location.pathname + location.hash);
   const storage = window.localStorage;
-  // T3 0.1.16 writes all these values when onboarding saves client settings.
-  const factory = {fontSizeInterface:16, fontSizePrompt:14, fontSizeCode:13,
-                   fontSizeTerminal:12, fontFamilyTerminal:"",
-                   chatWidth:"comfortable", htmlPreviewWidth:"chat",
-                   diffLayout:"stacked", diffColorScheme:"red-green"};
   const record = "t3-pod:appearance:v1";
   const settings = "t3code:client-settings:v1";
   const theme = "t3code:theme";

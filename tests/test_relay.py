@@ -628,7 +628,7 @@ def test_launch_summary(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
         assert cli.main(grants) == 0
         assert not capsys.readouterr().out
         assert cli.main([*grants, "--show-access"]) == 0
-        assert "HTTPS destinations: public IPv4 hosts" in capsys.readouterr().out
+        assert "HTTPS destinations: Fully open" in capsys.readouterr().out
         with patch.object(relay.socket, "getaddrinfo", side_effect=OSError):
             assert cli.main(grants) == 1
             assert "Cannot resolve" in capsys.readouterr().err

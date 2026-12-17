@@ -61,9 +61,9 @@ approved lowercase GitLab DNS name in both. In the first start
 
 1. In the pod run `python3 -I gitlab_smoke.py denied "$host" "$repo"`.
 2. In the second terminal follow [self-managed GitLab](gitlab-access.md)
-   to add and grant only `readonly` for that host. Use the independently
-   confirmed private IP pin and a short-lived fixture-only token with
-   `read_api` and `read_repository`. Enter it only at the hidden host prompt.
+   to add and grant only `readonly` for that host. Use `--internal-ip` with
+   the independently confirmed private address and a short-lived
+   fixture-only token with `read_api` and `read_repository`. Enter it only at the hidden host prompt.
 3. In the pod run `python3 -I gitlab_smoke.py granted "$host" "$repo"`.
    Require the ungranted profile to receive HTTP 403 and both reads to pass.
 4. On the host run `t3-pod glab-auth --host "$host" --remove readonly`.

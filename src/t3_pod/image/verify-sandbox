@@ -93,6 +93,7 @@ try:
     workspace = launch["workspace"]
     sentinel = launch["sentinel"]
     env = launch["env"]
+    files = launch["readonly"]
     pypi = os.getenv("T3_POD_PYPI", launch["pypi"])
     if pypi not in ("allow", "deny"):
         raise ValueError
@@ -143,11 +144,15 @@ check(
 mounts = {
     line.split()[4] for line in Path("/proc/self/mountinfo").read_text().splitlines()
 }
-env_file = "/user-terminal-config/.env"
+config = "/user-terminal-config" if devcontainer else "/root/.user-terminal-config"
+env_file = config + "/.env"
+if "/root/.env" in mounts:  # --env-file, for a profile without its own.
+    env_file = "/root/.env"
 check(
     "shared provider mounts" if shared else "temporary provider homes",
     lambda: (
-        "/user-terminal-config" not in mounts
+        # The dedicated image shares the whole folder, a devcontainer does not.
+        (config in mounts) == (shared and not devcontainer)
         and all(
             (p in mounts) == shared
             for p in (f"{home}/.codex", f"{home}/.claude", f"{home}/.claude.json")
@@ -159,9 +164,12 @@ check(
     lambda: (
         (env_file in mounts and readonly(env_file))
         if env
-        else not Path(env_file).exists()
+        # --no-env-file hides the profile's own under /dev/null.
+        else not Path(env_file).exists() or Path(env_file).is_char_device()
     ),
 )
+for p in files:
+    check("read-only " + p, lambda: p in mounts and readonly(p))
 check("host sentinel absent", lambda: not Path(sentinel).exists())
 protected = ["/egress"]
 if devcontainer:

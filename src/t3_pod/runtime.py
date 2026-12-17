@@ -24,6 +24,7 @@ from .proxy import Broker, Policy, destination
 
 if TYPE_CHECKING:
     from .devcontainer import Plan
+    from .settings import LaunchOptions
 
 ROOT = Path(__file__).resolve().parent.parent
 IMAGE_TAG = __version__.replace("+", "_")
@@ -31,6 +32,12 @@ IMAGE = "localhost/t3-pod:" + IMAGE_TAG
 REGISTRY = "ghcr.io/diamondlightsource/t3-pod"
 VERSION_LABEL = "org.opencontainers.image.version"
 STATE = Path.home() / ".local/share/t3-pod"
+TERMINAL_CONFIG = "/user-terminal-config"
+# The dedicated image links TERMINAL_CONFIG here. T3's preview browser runs as
+# uid 1000, which cannot enter /root whatever the host's file permissions.
+DEDICATED_CONFIG = "/root/.user-terminal-config"
+# From the host terminal-config: shell settings, never credentials.
+SHELL_FILES = ("bashrc", "zshrc", "inputrc")
 
 
 def podman(*args: str) -> str:
@@ -104,7 +111,19 @@ def profile_path(name: str | None) -> Path:
     return (config / "t3-pod/profiles" / name).resolve()
 
 
+def provider_sources(options: "LaunchOptions") -> tuple[Path | None, Path | None]:
+    """The provider profile and environment file that a launch mounts."""
+    profile = None if options.isolated else profile_path(options.config_profile)
+    if options.env_file is not None:
+        return profile, Path(options.env_file)
+    if profile and not options.no_env_file and (profile / ".env").exists():
+        return profile, profile / ".env"
+    return profile, None
+
+
 Mount = tuple[Path, str, bool]
+# Shared read/write from the provider profile into the pod's home.
+PROVIDER_FILES = (".codex", ".claude", ".claude.json")
 
 
 def check_tree(path: Path) -> None:
@@ -123,7 +142,18 @@ def check_tree(path: Path) -> None:
 def container_storage() -> list[Path]:
     """Podman's storage and configuration, which no mount may overlap."""
     store = json.loads(podman("info", "--format", "{{json .Store}}"))
-    paths = [Path(store[key]) for key in ("graphRoot", "runRoot", "volumePath")]
+    run = Path(store["runRoot"])
+    paths = [Path(store[key]) for key in ("graphRoot", "volumePath")]
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    if run.resolve() == Path(runtime).resolve():
+        # Some hosts set runRoot to the whole runtime folder, which other
+        # programs share. Protect only what Podman keeps there.
+        driver = store["graphDriverName"]
+        names = [driver, *(f"{driver}-{n}" for n in ("containers", "layers", "locks"))]
+        names += ["containers", "crun", "libpod", "netns", "networks", "podman", "runc"]
+        paths += [run / name for name in names]
+    else:
+        paths.append(run)
     return [*paths, Path.home() / ".config/containers"]
 
 
@@ -190,7 +220,7 @@ def provider_mounts(
             or any(c in str(env_file) for c in ',\n"')
         ):
             raise ValueError("Use a regular environment file without symlinks")
-        mounts.append((env_file, "/user-terminal-config/.env", False))
+        mounts.append((env_file, f"{TERMINAL_CONFIG}/.env", False))
     if profile is None:
         return mounts
     if (
@@ -201,7 +231,7 @@ def provider_mounts(
     ):
         raise ValueError("Use a real profile directory separate from the project")
     profile.mkdir(mode=0o700, parents=True, exist_ok=True)
-    for name in (".codex", ".claude", ".claude.json"):
+    for name in PROVIDER_FILES:
         source = profile / name
         if source.is_symlink():
             raise ValueError(f"Refusing symlink in provider profile: {name}")
@@ -227,6 +257,55 @@ def provider_mounts(
     return mounts
 
 
+def shell_mounts(folder: Path, target: str) -> list[Mount]:
+    """The shell settings that exist in a terminal-config folder, read-only."""
+    mounts: list[Mount] = []
+    for name in SHELL_FILES:
+        path = folder / name
+        if path.is_symlink():
+            raise ValueError(f"Refusing symlink in terminal config: {path}")
+        if path.is_file():
+            mounts.append((path, f"{target}/{name}", False))
+    return mounts
+
+
+def folder_mounts(profile: Path | None, env_file: Path | None) -> list[Mount]:
+    """The dedicated image's whole profile folder, with its shell settings and
+    the environment file read-only on top. The folder is shared, not only its
+    history files, because zsh replaces its history file when a shell exits."""
+    target = f"{DEDICATED_CONFIG}/.env"
+    if profile is None:
+        return [(env_file, target, False)] if env_file else []
+    hidden = profile / ".env"
+    if hidden.is_symlink():
+        raise ValueError(f"Refusing symlink in terminal config: {hidden}")
+    mounts = [
+        (profile, DEDICATED_CONFIG, True),
+        *shell_mounts(profile, DEDICATED_CONFIG),
+    ]
+    if env_file is None:
+        if hidden.exists():
+            mounts.append((Path("/dev/null"), target, False))
+        return mounts
+    # Mounting inside the folder would create a missing .env on the host.
+    mounts.append((env_file, target if hidden.exists() else "/root/.env", False))
+    if env_file.is_relative_to(profile):
+        # Another file in the folder is also visible at its own path.
+        path = f"{DEDICATED_CONFIG}/{env_file.relative_to(profile)}"
+        if path not in [target for _, target, _ in mounts]:
+            mounts.append((env_file, path, False))
+    return mounts
+
+
+def dedicated_mounts(
+    profile: Path | None, project: Path, env_file: Path | None
+) -> list[Mount]:
+    """Provider files and, with a profile, its whole folder."""
+    mounts = provider_mounts(profile, project, env_file)
+    providers = [mount for mount in mounts if mount[0] != env_file]
+    return [*folder_mounts(profile, env_file), *providers]
+
+
 def validate(
     info: dict[str, Any],
     project: Path,
@@ -235,10 +314,11 @@ def validate(
     image: str,
     binds: list[Mount] | None = None,
     strict: bool = True,
+    seccomp: Path | None = None,
 ):
     if not (
         info["Image"] == image
-        and hardening.check(info, strict, {"/root"} if strict else set())
+        and hardening.check(info, strict, {"/root"} if strict else set(), seccomp)
     ):
         raise ValueError("Unsafe container configuration")
     expected = {
@@ -271,7 +351,7 @@ def grant_directory(folder: Path):
 
 
 class Workspace:
-    def __init__(self, project: Path):
+    def __init__(self, project: Path, create: bool = True):
         self.project = project.resolve()
         check_project(self.project)
         key = hashlib.sha256(os.fsencode(self.project)).hexdigest()[:20]
@@ -283,7 +363,8 @@ class Workspace:
         # As in VS Code: same-named clones share T3 and provider history.
         self.folder = f"/workspaces/{self.project.name}"
         self.state = STATE / key
-        self.state.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if create:
+            self.state.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.record = self.state / "container"
 
     def current(self):
@@ -355,11 +436,14 @@ class Workspace:
 
     def running(self) -> bool:
         """Whether a launch holds this project's session lock."""
-        with (self.state / "lock").open("w") as lock:
-            try:
+        try:
+            # NFS requires a writable descriptor for an exclusive lock.
+            with (self.state / "lock").open("r+") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                return True
+        except BlockingIOError:
+            return True
+        except FileNotFoundError:
+            pass
         return False
 
     @contextlib.contextmanager
@@ -416,6 +500,7 @@ class Workspace:
             scratch = next(
                 dst for src, dst, rw in plan.binds if src == self.project and rw
             )
+        folder = folder_mounts(profile, env_file) if profile and not plan else []
         sentinel = self.state / "host-only"
         sentinel.touch()
         settings = {
@@ -423,6 +508,8 @@ class Workspace:
             "home": plan.home if plan else "/root",
             "shared": profile is not None,
             "env": env_file is not None,
+            # Not a .env hidden under /dev/null, which the checker allows for.
+            "readonly": [d for s, d, rw in folder if not rw and s != Path("/dev/null")],
             "sentinel": str(sentinel),
             "devcontainer": plan is not None,
             "workspace": scratch,
@@ -490,8 +577,13 @@ class Workspace:
     ):
         image = workspace_image()
         binds = extra_mounts(mounts, self.project, profile, env_file)
-        binds.extend(provider_mounts(profile, self.project, env_file))
-        extra = hardening.run_args(self.strict)
+        binds.extend(dedicated_mounts(profile, self.project, env_file))
+        # Podman copies the rules into the container at create. The pod cannot
+        # write the state directory.
+        seccomp = self.state / "seccomp.json"
+        rules = hardening.seccomp_profile()
+        seccomp.write_text(rules)
+        extra = hardening.run_args(self.strict, seccomp)
         for name, value in self.git.items():
             extra += ["-e", f"{name}={value}"]
         if self.strict:
@@ -506,7 +598,8 @@ class Workspace:
             )
         mounted = [[str(s), d, w] for s, d, w in binds]
         launch = {"workspace": "dedicated", "image": image, "profile": self.strict}
-        if self.reuse(launch | {"mounts": mounted}):
+        digest = hashlib.sha256(rules.encode()).hexdigest()
+        if self.reuse(launch | {"mounts": mounted, "seccomp profile": digest}):
             cid = podman(
                 *hardening.QUIET, "container", "inspect", "-f", "{{.Id}}", self.name
             )
@@ -543,6 +636,7 @@ class Workspace:
                 image,
                 binds,
                 self.strict,
+                seccomp,
             )
             podman("start", cid)
             self.record.write_text(cid)

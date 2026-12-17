@@ -107,6 +107,15 @@ parser.add_argument("-X", "--method", choices=["GET", "POST", "PATCH", "PUT"])
 parser.add_argument(
     "-f", "--raw-field", action="append", default=[], metavar="KEY=VALUE"
 )
+if args and args[0] != "api" and not args[0].startswith("-"):
+    # Exit 2, as argparse would: T3 probes commands such as "gh config get".
+    parser.exit(
+        2,
+        f"gh {args[0]} is unavailable: this is t3-pod's small gh, with only gh api.\n"
+        "Read with: gh api repos/OWNER/REPO/pulls (or issues, and /NUMBER for one)\n"
+        "Write with: gh-auth NAME gh api ... (gh-auth --list shows active profiles)\n"
+        "See the gh-auth skill for more.\n",
+    )
 opts = parser.parse_args(args)
 fields = {}
 for pair in opts.raw_field:

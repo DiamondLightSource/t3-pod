@@ -8,7 +8,7 @@ environment when the project uses one. Arguments pass through unchanged.
 ```bash
 t3-pod claude              # Claude Code, e.g. t3-pod claude --resume
 t3-pod codex               # Codex, e.g. t3-pod codex resume
-t3-pod shell               # bash, tagged [t3-pod <name>]
+t3-pod shell               # bash or zsh, tagged [t3-pod <name>]
 t3-pod exec -- tox -p      # any command
 ```
 
@@ -19,18 +19,51 @@ sandboxed mode. The default profile sets `IS_SANDBOX=1`, so
 `t3-pod shell` shows a `[t3-pod <name>]` tag before the prompt. Its
 settings depend on the mode:
 
-- **Devcontainer:** your `bashrc` and per-project shell history from
+- **Devcontainer:** bash, with your `bashrc` and per-project shell history from
   terminal-config, as the devcontainer's own terminals have them (see
   [](devcontainer.md)).
-- **Dedicated image:** the image's root `.bashrc`, which the agent can
-  change, and no shared history.
-- **`--strict` dedicated image:** only the image's `/etc/bash.bashrc`.
+- **Dedicated image:** zsh if your terminal-config folder has a `zshrc`,
+  otherwise bash, with your settings and shared history (see
+  [below](shell-settings)).
+- **Dedicated image with `--isolated`:** plain bash with the image's settings
+  and no shared history.
 
 T3 threads and `t3-pod claude` share the same Claude Code history, but the
 `t3-pod claude --resume` picker lists only terminal sessions: T3 runs Claude
 Code through the Agent SDK, and the picker leaves those sessions out. Resume
 one by its session ID instead, `t3-pod claude --resume <session-id>`. The IDs
 are the file names in `~/.claude/projects/-workspaces-<name>/` in the pod.
+
+(shell-settings)=
+## Shell settings in the dedicated image
+
+`t3-pod shell` and T3's terminals use the same files in
+`~/.config/terminal-config` as python-copier-template devcontainers do in
+VS Code:
+
+- `bashrc`, `zshrc` and `inputrc` hold your settings. T3 and its agents also
+  get `SHELL=/usr/bin/zsh` if you have a `zshrc`, and `SHELL=/bin/bash` if not.
+- `.bash_eternal_history` and `.zsh_eternal_history` hold your history,
+  shared with those devcontainers and every project on the same profile.
+
+The image has the template's default settings and Oh My Zsh with all its
+themes but only the `git` plugin. Set a theme in your `zshrc`, above the line
+that loads the defaults:
+
+```bash
+ZSH_THEME=dst
+source ~/terminal-config/zshrc-default
+```
+
+A few themes rebuild the prompt before every command and hide the
+`[t3-pod <name>]` tag.
+
+If one of the three files is missing, its settings are skipped and t3-pod
+doesn't create it. Without a `bashrc`, bash keeps its history in the
+container only. Restart t3-pod after adding or editing one of these files
+on the host. With `--config-profile`, the files come from that profile's
+folder. Agents can read and change the rest of the folder, including your
+history. See [](provider-profiles.md).
 
 ## Sessions
 
@@ -66,6 +99,33 @@ t3-pod: Stop now and disconnect 1 attached terminal? [y/N]
 Answer `n` to keep the session up until they exit; Ctrl-C then stops it at
 once. A closed owner terminal stops the session without asking.
 
+(project-status)=
+
+## See what a project can reach
+
+Run `t3-pod status` on the host, in the project folder or with
+`--project PATH`:
+
+```text
+Project       ~/code/demo
+Session       Running. This is the access in force now.
+Image         Dedicated t3-pod image
+Profile       Default (root with six capabilities, writable system)
+HTTPS         Fully open: any public host on port 443
+TCP           plc-01:22,23 (192.0.2.10)
+Port forwards Pod 127.0.0.1:8000 -> host 127.0.0.1:18000 (all host users)
+Read/write    ~/code/demo -> /workspaces/demo
+Read-only     ~/data -> /mnt/data
+t3-pod's own  /egress, /t3pod (read-only); /root/.t3 (read/write)
+GitHub        none
+GitLab        none
+```
+
+For a running session this comes from the live brokers and the container's
+real mounts, so it includes grants changed since launch. Otherwise it shows
+what the next plain `t3-pod` would use, from saved options and host defaults,
+and marks what only a launch can settle. It starts and changes nothing.
+
 ## Open desktop links
 
 Set `T3_POD_BROWSER` on the host to select a Chromium-based browser for
@@ -78,3 +138,6 @@ network policy. Check the destination before using your desktop logins.
 If a link fails, copy its address or right-click a Linked Item and choose
 **Open in desktop browser**. To open a workspace server on the host,
 [forward its port](tcp-relay.md).
+
+T3's own preview browser works in the prebuilt image. Public pages must use
+HTTPS. T3's separate HTML render check may not load scripts from public sites.
