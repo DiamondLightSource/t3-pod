@@ -175,6 +175,10 @@ These are refused:
 - a mount of a host Podman or Docker socket, or of a folder containing one
   (such as `$XDG_RUNTIME_DIR`), and `DOCKER_HOST` or `CONTAINER_HOST`: they
   would give the agent full control of your account;
+- a mount that overlaps Podman's storage or configuration, or is inside
+  `docker`, `gcr`, `gnupg`, `keyring`, `systemd` or `t3-pod` in
+  `$XDG_RUNTIME_DIR`, whose sockets control your host session or other t3-pod
+  sessions. Other folders there, such as a read-only `bindfs` view, are allowed;
 - `HOME`, `HTTPS_PROXY`, `https_proxy`, `IS_SANDBOX` or `T3_POD_*` in
   `containerEnv` or a `runArgs` `-e`, because t3-pod sets them;
 - mount types other than bind and named volume;
