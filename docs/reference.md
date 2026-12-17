@@ -1,11 +1,11 @@
 # Reference
 
-Technical reference material including APIs and release notes.
+Commands, the Python API and release notes.
 
 ```{toctree}
 :maxdepth: 1
-:glob:
 
+reference/commands
 API <_api/t3_pod>
 genindex
 Release Notes <https://github.com/DiamondLightSource/t3-pod/releases>

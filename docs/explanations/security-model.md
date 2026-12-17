@@ -156,8 +156,9 @@ network confinement does not protect a desktop against another process
 running as the same user. SELinux does not confine the containers:
 labelling is disabled so they can reach the host broker sockets. The
 host acceptance suite and deployment probe passed on a DLS RHEL 8
-workstation with enforcing SELinux, but the SELinux denial review and
-validation on production networks are still outstanding. See [](../how-to/deployment.md).
+workstation with enforcing SELinux, and none of that day's SELinux denials
+came from t3-pod, Podman or the browser. Validation on production networks
+is still outstanding. See [](../how-to/deployment.md).
 
 A separate GitLab broker accepts a session grant for one DNS name and
 profile. An explicit private IPv4 pin allows only GitLab routes on port 443

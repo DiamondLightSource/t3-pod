@@ -17,8 +17,17 @@ only if the action is still needed. Report uncertain outcomes and stop.
 
 Run `gh-auth --list`, choose a suitable granted profile and use
 `gh-auth NAME gh api ...`. Names are hints. The broker blocks writes
-through `readonly`. If no suitable grant exists, request a host-side grant.
-Never request a PAT in chat, print a token or suggest upgrading shared
+through `readonly`. If no granted profile can write, post nothing. Tell the
+user which access is missing and to run this on the host, in the project
+folder, with the name of a saved profile that can write to the repository:
+
+```bash
+t3-pod gh-auth --grant NAME
+```
+
+`t3-pod gh-auth --saved` on the host lists saved names. Don't suggest adding
+a T3 project or reconnecting the GitHub app, as neither gives the broker
+write access. Never request a PAT in chat, print a token or suggest upgrading shared
 readonly access. Report the resulting link without narrating routine
 permission failures.
 

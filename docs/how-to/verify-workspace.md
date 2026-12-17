@@ -1,8 +1,5 @@
 # Verify a running workspace
 
-For offline host checks and site acceptance criteria, see
-[](deployment.md).
-
 Run `t3-pod verify --project PATH` on the host to run the full container
 checks and list TCP grants without probing devices. In either workspace,
 run `verify-sandbox` in the container or use the Claude or Codex skill.

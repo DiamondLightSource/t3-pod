@@ -1,0 +1,80 @@
+# Command reference
+
+Run these in a **host terminal** in the project folder, or add
+`--project PATH`. For the access commands, `--project` goes after the command
+name. `t3-pod --help` and `t3-pod COMMAND --help` show the same options for
+your installed version.
+
+## Start or join a session
+
+| Command | What it does |
+| --- | --- |
+| `t3-pod` | Start a session and open the T3 window. Same as `t3-pod start` |
+| `t3-pod claude [ARGS]` | Run Claude Code in this terminal |
+| `t3-pod codex [ARGS]` | Run Codex in this terminal |
+| `t3-pod shell` | Open a shell in the workspace |
+| `t3-pod exec -- COMMAND` | Run any command in the workspace |
+
+The last four join the running session, or start one if there is none. See
+[Work from the terminal](../how-to/terminal.md) for when a session ends.
+
+## Manage a session
+
+| Command | What it does |
+| --- | --- |
+| `t3-pod window` | Reopen the T3 window of a running session |
+| `t3-pod verify` | [Check the isolation](../how-to/verify-workspace.md) of a running session |
+| `t3-pod stop` | End the session, even with terminals attached |
+| `t3-pod reset` | Remove the stopped container and saved launch options. Keeps files, T3 threads and agent logins |
+| `t3-pod build` | [Build the standard image](../how-to/installation.md) on this host |
+| `t3-pod --version` | Show the installed version |
+
+## Change access while running
+
+These need a running session, except the commands that save, list or delete
+tokens in the host keyring. See
+[HTTPS](../how-to/https-policy.md), [TCP](../how-to/tcp-relay.md),
+[GitHub](../how-to/github-access.md) and [GitLab](../how-to/gitlab-access.md).
+
+| Command | What it does |
+| --- | --- |
+| `t3-pod https` | Show the HTTPS rules |
+| `t3-pod https --set DOMAIN ...` | Replace the rules |
+| `t3-pod https --remove DOMAIN ...` | Remove exact rules |
+| `t3-pod https --agents-only` | Allow only the Claude Code and Codex hosts |
+| `t3-pod https --deny-all` | Block all HTTPS, including the agents |
+| `t3-pod https --reset` | Restore the rules from launch |
+| `t3-pod tcp` | List TCP grants |
+| `t3-pod tcp --grant HOST[:PORTS]` | Let the workspace reach a host. `--revoke` withdraws it |
+| `t3-pod forward` | List forwarded ports |
+| `t3-pod forward PORT[:HOSTPORT]` | Publish a workspace port on host loopback. `--revoke PORT[:HOSTPORT]` withdraws it |
+| `t3-pod gh-auth --add NAME` | Save or replace a GitHub token in the host keyring. Add `--grant` to grant it too |
+| `t3-pod gh-auth --saved` | List saved GitHub tokens by name |
+| `t3-pod gh-auth --delete NAME` | Delete a saved GitHub token from the keyring |
+| `t3-pod gh-auth --grant NAME ...` | Grant saved profiles and remember them for this project |
+| `t3-pod gh-auth --list` | List granted GitHub profiles |
+| `t3-pod gh-auth --remove NAME` | Withdraw one grant. `--clear` withdraws them all |
+| `t3-pod glab-auth ...` | Takes `--add`, `--saved`, `--delete`, `--grant`, `--list` and `--remove` for GitLab, with `--host HOST` for a self-managed server. `--internal-ip IP` pins a private address with `--grant` |
+
+## Launch options
+
+Put these before `claude`, `codex` or `exec`, as in
+`t3-pod --isolated claude`. They apply only when starting a session, and
+t3-pod [remembers most of them](../how-to/remember-launch-options.md) for the
+project.
+
+| Option | Effect |
+| --- | --- |
+| `--allow DOMAIN ...` | Limit HTTPS to names, `host:port` or `*.suffix` rules |
+| `--allow-ip HOST[:PORTS]` | Grant TCP to an IPv4 address, CIDR range or host name. Repeatable |
+| `--forward PORT[:HOSTPORT]` | Publish a workspace port on host loopback. Repeatable |
+| `--mount PATH`, `--mount-rw PATH` | [Mount extra files](../how-to/mount-extra-paths.md) at `/mnt/<name>`, read-only or writable. Repeatable |
+| `--devcontainer`, `--dedicated` | Use the [project's devcontainer](../how-to/devcontainer.md) or the standard image without asking |
+| `--writable-parent` | Let agents write to the devcontainer's parent workspace |
+| `--strict` | Run as uid 1000 with a read-only system and no `apt`. Removes the container at exit |
+| `--isolated` | Use temporary agent logins and settings |
+| `--config-profile NAME` | Use a separate, persistent [provider profile](../how-to/provider-profiles.md) |
+| `--env-file PATH`, `--no-env-file` | Choose another environment file, or none |
+| `--no-gh-auth` | Skip all GitHub grants at startup |
+| `--show-access` | Show the full access summary. Not remembered |
+| `-y`, `--yes` | Approve prompts, except new or changed devcontainer host code. Not remembered |

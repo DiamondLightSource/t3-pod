@@ -8,9 +8,11 @@ html_theme.sidebar_secondary.remove: true
 
 **[Start your first Claude session](tutorials/try-it.md)**
 
+[Use t3-pod at DLS](how-to/use-at-dls.md) ·
+[Troubleshooting](how-to/troubleshooting.md) ·
+[Commands](reference/commands.md) ·
 [Security and limits](explanations/security-model.md) ·
-[Compare with claude-sandbox](explanations/comparison.md) ·
-[Other installation options](how-to/installation.md)
+[Compare with claude-sandbox](explanations/comparison.md)
 
 ```{toctree}
 :hidden:

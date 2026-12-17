@@ -1,4 +1,4 @@
-# Check a prospective deployment
+# Test a new site or host type
 
 Run on an isolated test host as the intended ordinary user. Use local
 Podman, a trusted matching image, a Chromium browser
@@ -76,8 +76,10 @@ only.
 **Deployment record — DLS/RHEL partly verified.** On a DLS RHEL 8
 workstation with rootless Podman 4.9.4 and enforcing SELinux, the host
 acceptance suite and the deployment probe passed for 0.1.1, with containers
-using `label=disable`. See the [0.1.1 results](acceptance.md). The AVC
-review, desktop confirmation and network owner's review are outstanding.
+using `label=disable`. None of the 16 distinct SELinux denials logged that day
+came from t3-pod, Podman or the browser. The T3 window, reopening it, and copy
+and paste worked by hand with 0.1.2. See the [results](acceptance.md). The
+desktop link checks below and the network owner's review are outstanding.
 
 For each deployment keep a separate dated record with the revision, image
 digest, OS and kernel, Podman and browser versions, filesystem and mount

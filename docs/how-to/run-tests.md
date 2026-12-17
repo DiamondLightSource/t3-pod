@@ -39,5 +39,27 @@ history, optional read-only file access, and persistence after recreation.
 It requires live PyPI access and a supported local browser.
 It needs no provider login. No live model inference is tested.
 
+## EPICS Channel Access
+
+```bash
+T3_TEST_EPICS=1 uv run --locked --with aioca python -m pytest tests/test_epics.py
+```
+
+This reads a synthetic PV through both [relay directions](epics-ca-tcp) using
+an EPICS Base soft IOC and aioca (libca). Two loopback addresses stand in for
+Podman namespaces. It does not test `caget`, the launcher CLI, a gateway,
+private networks or Phoebus.
+
+## Concurrent sign-ins
+
+By hand, use two fresh project directories with
+different `--config-profile` names. Start both before finishing either.
+Cancel one and check the other can finish. Let a retry expire, then start
+again. Verify the expected account in each window, start a provider
+thread in each and check both after reopening. Projects sharing a provider
+profile still share CLI logins.
+
+## Migration
+
 For the browser-free, two-image test and manual release checks, see
 [](migration.md).

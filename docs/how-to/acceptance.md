@@ -1,4 +1,4 @@
-# Compare release acceptance results
+# Release acceptance tests and results
 
 ## Run on the host
 
@@ -45,6 +45,30 @@ becoming a failure. Mark a missing or skipped case as unverified. Add a
 dated section below for each release, including any manual results. Keep
 raw logs, tokens, sign-in links and account names out of this page.
 
+## 0.1.2 — 17 December 2026
+
+Manual checks for tag `0.1.2` (`0cfe6cc`) on a DLS RHEL 8 workstation with
+enforcing SELinux. The automated host suite was not repeated for this release.
+
+| Check | Result | Evidence or remaining gap |
+| --- | --- | --- |
+| Upgrade from 0.1.1 | Pass | The container was recreated and threads survived. `readonly` and the remembered extra profile were granted again. |
+| Launch with `SSL_CERT_FILE` unset | Pass | GitHub reads worked. The launcher listed the access changes, asked first and said why it recreated the container. |
+| Close the window, then `t3-pod window` | Pass | The session kept running, with `t3-pod shell` attached. |
+| Copy and paste with a host terminal | Pass | Both directions. |
+| `t3-pod verify`, `--dedicated` | Pass | 28 of 28 checks. |
+| `t3-pod verify`, `--dedicated --strict` | Pass | 32 of 32 checks, as uid 1000 with no capabilities. `apt-get install` was refused and the container was removed at exit. |
+| `t3-pod verify`, `--dedicated --isolated --no-gh-auth` | Pass | 28 of 28 checks. No GitHub profiles, host logins, history or settings. |
+| Withdraw and restore GitHub grants | Pass | API requests got a 403 after `--remove` and worked again after `--grant`, without a relaunch. Whether T3 kept showing cached data was not recorded. |
+| Decline extra GitHub grants | Pass | Only `readonly` was granted, T3 loaded issues and PRs, and the extra profile was offered again at relaunch. |
+| Withdraw and restore HTTPS | Pass | New connections got a 403 during `--deny-all`. After `--reset` agents replied again. Connections already open were not tested. |
+| Agents writing to GitHub | Pass | With only `readonly`, Claude and Codex posted nothing and asked for write access, but neither gave the host command. With a write grant, each posted exactly one comment. |
+| Claude and Codex delegating to each other | Pass | A Claude thread started a Codex child, which started a Claude child, in Auto mode with no approval prompts or blocked commands. |
+| Chart in a T3 thread | Pass | Rendered in the window. |
+| Shared appearance | Pass | Two dedicated projects and a devcontainer followed the shared defaults. A project's own theme took priority until removed. The record doesn't give the version for the devcontainer check. |
+| Embedded preview browser | Unverified | Unavailable, see [issue 66](https://github.com/DiamondLightSource/t3-pod/issues/66). |
+| First run by a new user | Unverified | Not yet done. |
+
 ## 0.1.1 — 17 December 2026
 
 First automated host run, for tag `0.1.1` (`9a9896e`) with the published
@@ -69,8 +93,10 @@ The b8 desktop and live account checks below were not repeated.
 | Check | Result | Evidence or remaining gap |
 | --- | --- | --- |
 | `tests.deployment --require-selinux` | Pass | SELinux enabled in Podman and enforcing. File ownership, isolated network, proxy loss and the confined headless browser passed, with the project on local scratch storage. |
-| GitHub profiles in the host keyring | Fail | `gh-auth --saved`, `gh-auth --add readonly` and the automatic `readonly` grant fail with the libsecret 0.18 in RHEL 8. `--grant` works. Fixed after 0.1.1 by [PR 92](https://github.com/DiamondLightSource/t3-pod/pull/92). |
-| SELinux audit denials | Unverified | Review the denials logged during the run, as the [DLS guide](dls.md) asks. |
+| GitHub profiles in the host keyring | Fail | `gh-auth --saved`, `gh-auth --add readonly` and the automatic `readonly` grant fail with the libsecret 0.18 in RHEL 8. `--grant` works. Fixed in 0.1.2 by [PR 92](https://github.com/DiamondLightSource/t3-pod/pull/92). |
+| SELinux audit denials | Pass | 16 distinct denials were logged that day, nearly all from snapd. None came from t3-pod, Podman or the browser. |
+| SSH to another workstation | Partial | Over `t3-pod tcp --grant`, the banner arrived, the host key matched and the login stage was reached. Ungranted ports and a neighbouring address were refused. Revoking dropped the open connection. No full login was tried. |
+| Telnet | Unverified | Neither Telnet nor the automated `test_lan` has been run on site. |
 | Site GitLab | Pass | `tests/gitlab_smoke.py` refused reads before the grant, passed all its checks during it, including refusing an ungranted profile, and refused reads again after removal. Unlike the [DLS guide](dls.md), this used a personal read-only token, the everyday host account and an existing project. |
 
 ## 0.1.0b8 — 16 December 2026
@@ -103,15 +129,4 @@ A pass here does not establish coverage on another OS or architecture.
 | Claude and Codex login | Partial | Individual sign-ins worked. Cancelling one Claude attempt left the other usable. With overlapping Codex attempts the first failed and the second succeeded. Cause unknown. |
 | GitHub | Partial | Native issue and PR reads worked. Withdrawal blocked new shim token lookups. Native reads continued until a restart without grants. Live re-grant worked. Settings still reported GitHub unavailable. |
 | Embedded preview | Unverified | [Issue 66](https://github.com/DiamondLightSource/t3-pod/issues/66) remains open. The external browser is separate. |
-| DLS deployment | Unverified | Real private LAN SSH and Telnet, GitLab, EPICS and RHEL with enforcing SELinux still need site evidence. |
-
-Keep [issue 51](https://github.com/DiamondLightSource/t3-pod/issues/51) open for the outstanding site checks.
-
-### Changes to check after b8
-
-- [PR 79](https://github.com/DiamondLightSource/t3-pod/pull/79) added
-  GitHub discovery probes. Check Settings in a rebuilt image with and
-  without an explicitly shared grant.
-- [PR 80](https://github.com/DiamondLightSource/t3-pod/pull/80) changed
-  startup output. Check unchanged launches, changed access, a refused
-  Dockerfile change and prompts following verbose build logs.
+| DLS deployment | Unverified | Not tested on b8. See the 0.1.1 site results above. |

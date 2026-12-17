@@ -26,6 +26,7 @@ t3-pod --strict   # only --strict now: no mount, and no HTTPS host list
                   # (public hosts, or only those in config.toml)
 ```
 
+(host-wide-defaults)=
 ## Host-wide defaults
 
 `~/.config/t3-pod/config.toml` adds options to every launch of every

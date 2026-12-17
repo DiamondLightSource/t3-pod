@@ -35,7 +35,8 @@ t3-pod --isolated --no-gh-auth # temporary provider homes, no startup GitHub gra
 and copy all mounted secrets, including read-only files. They can edit
 shared settings, hooks, scripts, skills and Git metadata that can run
 code on the host or in another project. Use separate profiles for
-unrelated projects. Profile paths and mounted entries must not be symlinks.
+unrelated projects. The profile folder can be a symlink, but the files and
+folders mounted from it can't.
 
 The shared `.claude.json` includes login and MCP settings. Linux prevents
 atomic replacement of an individually mounted file. The bundled Claude
@@ -67,10 +68,3 @@ Treat links, codes and redirects as secrets. Keep them out of chat,
 terminal commands, screenshots and logs. Use separate browser profiles for
 different accounts. Cancel in T3 to abandon an attempt. After cancellation, expiry
 or failure, start again with the new link and code.
-
-To check concurrent sign-ins, use two fresh project directories with
-different `--config-profile` names. Start both before finishing either.
-Cancel one and check the other can finish. Let a retry expire, then start
-again. Verify the expected account in each window, start a provider
-thread in each and check both after reopening. Projects sharing a provider
-profile still share CLI logins.

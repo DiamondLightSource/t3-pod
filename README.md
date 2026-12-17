@@ -10,6 +10,8 @@ Run Claude Code or Codex in a rootless Podman container for each project.
 - **Terminal** — Run `t3-pod claude`, `t3-pod codex`, `t3-pod shell` or
   `t3-pod exec -- COMMAND` from your project folder.
 - **Desktop** — Run `t3-pod` to open the T3 Code window.
+- **Sessions** — Closing the T3 window ends the session, unless a host command
+  such as `t3-pod shell` is attached. Files and threads persist.
 - **Projects** — Use a plain folder, a Git checkout or a supported
   python-copier-template devcontainer. t3-pod remembers launch options
   for each project.
