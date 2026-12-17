@@ -21,9 +21,10 @@ Run Claude Code or Codex in a rootless Podman container for each project.
 - **GitHub** — When GitHub is allowed, t3-pod automatically grants a saved
   `readonly` profile. Sharing the raw token requires a separate opt-in.
 
-The published image needs **x86-64 Linux**, local rootless Podman,
+The published image needs **x86-64 or ARM64 Linux**, local rootless Podman,
 iproute2 and [uv](https://docs.astral.sh/uv/). The T3 window also needs
-Chrome or Chromium. ARM64 requires an experimental local build.
+Chrome or Chromium. ARM64 is experimental: CI tests the image, but nobody
+has tested the launcher or the T3 window there.
 
 **Choose a trusted project.** Agents can change your files,
 Git metadata and shared provider settings. They can read credentials,
