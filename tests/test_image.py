@@ -34,18 +34,20 @@ def install(arch: str, failure: str = "") -> subprocess.CompletedProcess[str]:
 @pytest.mark.parametrize(
     "arch,platform,cpu,pins",
     [
-        ("amd64", "x64", "x86_64", ("f1ba7ef3", "5723c51c", "b76dfbed")),
-        ("arm64", "arm64", "aarch64", ("44663d58", "708fa553", "da5e5a2b")),
+        ("amd64", "x64", "x86_64", ("f1ba7ef3", "5723c51c", "b76dfbed", "63401333")),
+        ("arm64", "arm64", "aarch64", ("44663d58", "708fa553", "da5e5a2b", "9f89b7ef")),
     ],
 )
 def test_assets(arch: str, platform: str, cpu: str, pins: tuple[str, ...]):
     result = install(arch)
     result.check_returncode()
-    t3, first, codex, second, claude, third = result.stdout.splitlines()
+    t3, first, codex, second, claude, third, chrome, fourth = result.stdout.splitlines()
     assert t3.endswith(f"/t3-0.1.16-linux-{platform}.tar.gz")
     assert codex.endswith(f"/codex-package-{cpu}-unknown-linux-musl.tar.gz")
     assert claude.endswith(f"/linux-{platform}/claude")
-    for line, pin in zip((first, second, third), pins, strict=True):
+    name = {"amd64": "linux64", "arm64": "linux-arm64"}[arch]
+    assert chrome.endswith(f"/{name}/chrome-headless-shell-{name}.zip")
+    for line, pin in zip((first, second, third, fourth), pins, strict=True):
         assert line.startswith(pin)
         assert len(line.split()[0]) == 64
 

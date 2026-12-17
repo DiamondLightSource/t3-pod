@@ -1,0 +1,40 @@
+#!/bin/sh
+# T3 starts its headless Chrome through this script. Chrome's sandbox refuses
+# root, so in the default profile Chrome runs as uid 1000 instead.
+set -eu
+chrome=/opt/chrome-headless-shell/chrome-headless-shell
+# Chrome connects directly to loopback. A proxy that T3 sets comes later and wins.
+set -- --proxy-server=http://127.0.0.1:8181 "$@"
+[ "$(id -u)" = 0 ] || exec "$chrome" "$@"
+
+data=
+for arg; do
+    case $arg in --user-data-dir=*) data=${arg#*=} ;; esac
+done
+case $data in
+    /root/*)
+        # Uid 1000 cannot enter /root. Keep the profile outside it, and start
+        # a new one when T3 has cleared its own folder.
+        marker=$data/.t3-pod
+        data=/var/lib/t3-browser/${data##*/}
+        [ -e "$marker" ] || rm -rf "$data"
+        mkdir -p "$data"
+        touch "$marker"
+        ;;
+    ?*)
+        # A temporary profile, perhaps in a private folder of T3's.
+        mkdir -p "$data"
+        chmod o+x "${data%/*}"
+        ;;
+esac
+if [ -n "$data" ]; then
+    chown 1000:1000 "$data"
+    export HOME="$data"
+    set -- "$@" "--user-data-dir=$data"
+fi
+# Playwright made its download folders as root, for root only. A folder that
+# another browser removes meanwhile must not stop this one.
+find "${TMPDIR:-/tmp}" -maxdepth 1 -type d -name 'playwright-artifacts-*' \
+    -user 0 -exec chown -h 1000:1000 {} + || true
+cd /
+exec setpriv --reuid 1000 --regid 1000 --clear-groups "$chrome" "$@"
