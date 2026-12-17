@@ -26,6 +26,7 @@ from .forge import (
 )
 from .forge import active_profiles as active_profiles
 from .forge import keyring as keyring
+from .proxy import destination, parse_allowed
 from .terminal import ask, detail, format_profile, heading, style
 from .tls import tls_context
 
@@ -189,6 +190,14 @@ def manage(workspace: "Workspace", cid: str, opts: argparse.Namespace):
             grant(folder, opts.profiles)
             own.gh_auth = list(dict.fromkeys([*own.gh_auth, *opts.profiles]))
         settings.save(workspace, own, record["approved"])
+
+
+def auto_readonly(options: settings.LaunchOptions) -> bool:
+    """Whether a launch grants a saved readonly profile without asking."""
+    allowed = parse_allowed(options.allow)
+    return not options.no_gh_auth and any(
+        destination(host + ":443", allowed) for host in ("github.com", "api.github.com")
+    )
 
 
 def proposed(options: settings.LaunchOptions, automatic: bool, yes: bool) -> list[str]:

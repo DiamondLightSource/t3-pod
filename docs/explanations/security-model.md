@@ -103,6 +103,9 @@ limit how long such a change lasts.
   there can copy the raw PAT and use all its permissions outside the broker,
   including in isolated projects. Revoke it on GitHub to invalidate copies.
 
+Run [`t3-pod status`](#project-status) to
+list the mounts, network access and grants in force.
+
 ## Network boundary
 
 The container has loopback only. Proxy-aware clients reach public IPv4

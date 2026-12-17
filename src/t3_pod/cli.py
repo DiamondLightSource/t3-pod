@@ -19,8 +19,8 @@ from typing import NoReturn
 from . import __version__, control, devcontainer, engine, gitlab, links, relay, window
 from .appearance import script as appearance_script
 from .endpoint import Endpoint
+from .github import auto_readonly, grant_options, manage, manage_profiles, proposed
 from .github import grant as grant_profiles
-from .github import grant_options, manage, manage_profiles, proposed
 from .pairing import browser_url
 from .proxy import destination, parse_allowed
 from .runtime import (
@@ -29,11 +29,12 @@ from .runtime import (
     Workspace,
     extra_mounts,
     podman,
-    profile_path,
+    provider_sources,
     workspace_image,
 )
-from .settings import LaunchOptions, confirm, hosts, keep, resolve_launch
+from .settings import LaunchOptions, confirm, hosts, https, keep, resolve_launch
 from .settings import access as access_summary
+from .status import show as show_status
 from .terminal import ask, detail, display_path, report_error, report_ready, style
 
 
@@ -203,12 +204,7 @@ def prepare(workspace: Workspace, opts: object, yes: bool) -> Prepared | None:
             "WARNING: --strict removes this project's kept container and "
             "everything installed in it"
         )
-    profile = None if options.isolated else profile_path(options.config_profile)
-    env_file = None
-    if options.env_file is not None:
-        env_file = Path(options.env_file)
-    elif profile and not options.no_env_file and (profile / ".env").exists():
-        env_file = profile / ".env"
+    profile, env_file = provider_sources(options)
     requests = tuple(
         (Path(path), writable)
         for paths, writable in ((options.mount, False), (options.mount_rw, True))
@@ -217,9 +213,6 @@ def prepare(workspace: Workspace, opts: object, yes: bool) -> Prepared | None:
     dev = workspace.devcontainer
     writable = dev.workspace[0] if dev else workspace.project
     binds = extra_mounts(requests, writable, profile, env_file)
-    auto_auth = not options.no_gh_auth and any(
-        destination(host + ":443", allowed) for host in ("github.com", "api.github.com")
-    )
     reviewed = dev and dev.approve(yes)
     context = [f"Provider profile {profile}" if profile else "Temporary provider homes"]
     if env_file:
@@ -254,8 +247,7 @@ def prepare(workspace: Workspace, opts: object, yes: bool) -> Prepared | None:
                 detail(
                     "Installed packages and system changes persist between launches."
                 )
-        if full or options.allow is not None:
-            detail(f"HTTPS destinations: {hosts(options.allow)}")
+        detail(f"HTTPS destinations: {hosts(options.allow)}")
         for grant in tcp:
             ports = "" if grant.ports else " on all ports"
             detail(f"TCP to {grant}{ports}, connected from this host")
@@ -286,7 +278,7 @@ def prepare(workspace: Workspace, opts: object, yes: bool) -> Prepared | None:
         show_access=full,
     ):
         return None
-    profiles = proposed(options, auto_auth, yes)
+    profiles = proposed(options, auto_readonly(options), yes)
     mounts = tuple((src, rw) for src, _, rw in binds)
     return Prepared(options, allowed, tcp, profile, env_file, mounts, profiles, context)
 
@@ -469,6 +461,7 @@ COMMANDS = {
     },
     "Workspace": {
         "window": "Open a window for a running session",
+        "status": "Show all network access, mounts and grants",
         "verify": "Check sandbox isolation and network access",
         "stop": "End the session",
         "reset": "Remove the container and saved launch options",
@@ -754,6 +747,10 @@ def main(args: Sequence[str] | None = None) -> int:
             )
             workspace_image()
             return 0
+        if opts.command == "status":
+            # Reading leaves no trace, even for a project never launched.
+            show_status(Workspace(opts.project, create=False), sys.stdout)
+            return 0
         workspace = Workspace(opts.project)
         if opts.command == "glab-auth":
             gitlab.manage(workspace.state / workspace.current(), opts)
@@ -766,11 +763,7 @@ def main(args: Sequence[str] | None = None) -> int:
                 rules = control.command(folder, "remove", opts.remove)
             else:
                 rules = control.command(folder, "reset" if opts.reset else "list", [])
-            print(
-                "Public IPv4 hosts"
-                if rules is None
-                else "\n".join(sorted(rules)) or "Deny all"
-            )
+            print("\n".join(https(rules)))
             return 0
         if opts.command == "gh-auth":
             if opts.add and not workspace.record.exists():

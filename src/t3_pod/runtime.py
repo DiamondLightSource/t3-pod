@@ -24,6 +24,7 @@ from .proxy import Broker, Policy, destination
 
 if TYPE_CHECKING:
     from .devcontainer import Plan
+    from .settings import LaunchOptions
 
 ROOT = Path(__file__).resolve().parent.parent
 IMAGE_TAG = __version__.replace("+", "_")
@@ -104,7 +105,19 @@ def profile_path(name: str | None) -> Path:
     return (config / "t3-pod/profiles" / name).resolve()
 
 
+def provider_sources(options: "LaunchOptions") -> tuple[Path | None, Path | None]:
+    """The provider profile and environment file that a launch mounts."""
+    profile = None if options.isolated else profile_path(options.config_profile)
+    if options.env_file is not None:
+        return profile, Path(options.env_file)
+    if profile and not options.no_env_file and (profile / ".env").exists():
+        return profile, profile / ".env"
+    return profile, None
+
+
 Mount = tuple[Path, str, bool]
+# Shared read/write from the provider profile into the pod's home.
+PROVIDER_FILES = (".codex", ".claude", ".claude.json")
 
 
 def check_tree(path: Path) -> None:
@@ -212,7 +225,7 @@ def provider_mounts(
     ):
         raise ValueError("Use a real profile directory separate from the project")
     profile.mkdir(mode=0o700, parents=True, exist_ok=True)
-    for name in (".codex", ".claude", ".claude.json"):
+    for name in PROVIDER_FILES:
         source = profile / name
         if source.is_symlink():
             raise ValueError(f"Refusing symlink in provider profile: {name}")
@@ -282,7 +295,7 @@ def grant_directory(folder: Path):
 
 
 class Workspace:
-    def __init__(self, project: Path):
+    def __init__(self, project: Path, create: bool = True):
         self.project = project.resolve()
         check_project(self.project)
         key = hashlib.sha256(os.fsencode(self.project)).hexdigest()[:20]
@@ -294,7 +307,8 @@ class Workspace:
         # As in VS Code: same-named clones share T3 and provider history.
         self.folder = f"/workspaces/{self.project.name}"
         self.state = STATE / key
-        self.state.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if create:
+            self.state.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.record = self.state / "container"
 
     def current(self):
@@ -366,11 +380,14 @@ class Workspace:
 
     def running(self) -> bool:
         """Whether a launch holds this project's session lock."""
-        with (self.state / "lock").open("w") as lock:
-            try:
+        try:
+            # NFS requires a writable descriptor for an exclusive lock.
+            with (self.state / "lock").open("r+") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                return True
+        except BlockingIOError:
+            return True
+        except FileNotFoundError:
+            pass
         return False
 
     @contextlib.contextmanager
