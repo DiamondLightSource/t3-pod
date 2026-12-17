@@ -53,8 +53,9 @@ Also new:
 - TCP grants and port forwards are kept when Podman doesn't answer. Before, the
   session could drop them all. You can still revoke them, but
   [can't add any](tcp-live-grants) until it answers.
-- A failed launch no longer deletes a container that has worked before, so its
-  `apt` packages are kept. If it keeps failing, `t3-pod reset` removes it.
+- If restarting a kept container fails, t3-pod keeps it and its `apt` packages,
+  unless it fails the safety checks. If it keeps failing, `t3-pod reset` removes
+  it.
 - The bundled guidance now tells agents to send GitHub writes through
   [your grants](github-access.md), because T3's own tools can't use them. Claude
   now gets this guidance in devcontainers too.

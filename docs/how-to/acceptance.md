@@ -25,7 +25,7 @@ launcher and uses control sockets and attached commands. It removes its
 test workspaces and thread volumes on normal teardown. Image layers,
 download caches and build tags can remain. No desktop is required.
 
-The default host run covers 14 cases. Export either variable below before
+The default host run covers 16 cases. Export either variable below before
 running pytest to include the extra checks in the same report.
 
 - `T3_POD_TEST_APT=1` installs cowsay inside a disposable devcontainer and
