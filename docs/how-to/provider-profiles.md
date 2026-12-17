@@ -44,7 +44,7 @@ t3-pod                         # shared provider profile
 t3-pod --no-env-file           # share providers without the profile .env
 t3-pod --env-file ~/.env       # explicitly select another read-only file
 t3-pod --config-profile work   # ~/.config/t3-pod/profiles/work
-t3-pod --isolated --no-gh-auth # temporary provider homes, no startup GitHub grants
+t3-pod --isolated --no-gh-auth # separate logins, no startup GitHub grants
 ```
 
 **Trust every project that uses the same profile.** Agents can read
@@ -59,6 +59,10 @@ atomic replacement of an individually mounted file. The bundled Claude
 version falls back to writing in place. Concurrent saves can lose updates
 or corrupt the file. Avoid simultaneous settings changes and restart all
 sharing sessions after a host-side file replacement.
+
+(isolated-logins)=
+Logins you make with `--isolated` stay in the container until it is recreated
+or reset. Add `--strict` for a temporary home that is removed at exit.
 
 `--isolated` leaves out the shared provider files and the profile `.env`. In
 the dedicated image it also leaves out your shell settings and shared

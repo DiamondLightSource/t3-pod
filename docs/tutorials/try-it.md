@@ -25,6 +25,7 @@ t3-pod --version
 If the command isn't found, run `uv tool update-shell` and reopen your
 terminal in the project folder.
 
+(first-launch)=
 ## Open T3 Code
 
 ```bash
@@ -36,14 +37,16 @@ The first launch downloads the workspace image. Then answer the questions:
 1. If asked about a devcontainer, type `n` to use the dedicated image. You can
    [switch to the devcontainer](../how-to/devcontainer.md) later.
 2. Read the access summary, then type `y` to start. Pressing Enter cancels.
+3. If t3-pod offers extra GitHub profiles, type `n` for now, because pressing
+   Enter grants them. It uses a saved `readonly` profile without asking.
 
 Saying yes lets agents:
 
 - change this folder, including its Git metadata
 - reach public websites over HTTPS
 - read and change almost everything in `~/.config/terminal-config`, including
-  agent logins and shell history. They can read any `.env` there but not
-  change it
+  agent logins and shell history. An existing `.env` at the top of that folder
+  is [read-only](../how-to/provider-profiles.md)
 
 To keep that folder out, cancel and run
 `t3-pod --isolated --no-gh-auth` instead.
@@ -55,9 +58,10 @@ open, the error is in the terminal.
 
 1. In the window, go to **Settings → Providers** and sign in to Claude Code.
    Skip this if it already shows your account.
-2. Approve the sign-in in your usual browser. If the browser doesn't open,
-   choose **Copy sign-in link** and open the link yourself.
-3. Check you're using the right account, then paste the code back into T3.
+2. In your usual browser, check you're using the right account, then approve
+   the sign-in. If the browser doesn't open, choose **Copy sign-in link** and
+   open the link yourself.
+3. Paste the code back into T3.
 
 Keep sign-in links and codes private.
 
@@ -95,8 +99,8 @@ To reopen, run the same command in the same folder:
 t3-pod
 ```
 
-Your files and threads are still there. t3-pod remembers your answers, so it
-starts without asking again.
+Your files and threads are still there. t3-pod remembers your answers. It asks
+again only if the access has changed or there are extra GitHub profiles to grant.
 
 To close the window without ending the session, first run `t3-pod shell` in a
 host terminal and leave it open. Then `t3-pod window` brings the window back.

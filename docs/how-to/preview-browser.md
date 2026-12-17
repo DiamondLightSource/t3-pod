@@ -21,7 +21,8 @@ To open a workspace server in your desktop browser instead,
 
 ## Limits
 
-- Agents can't control the preview browser. t3-pod locks that setting off.
+- T3's browser-control tools for agents are turned off, and t3-pod locks that
+  setting.
 - Cookies and other browser data survive stopping and starting the session. By
   default they are lost when the container is recreated or reset. With
   `--strict` they survive that too, including `t3-pod reset`.

@@ -2,8 +2,8 @@
 
 Run these in a **host terminal** in the project folder, or add
 `--project PATH`. For the access commands, `--project` goes after the command
-name. `t3-pod --help` and `t3-pod COMMAND --help` show the same options for
-your installed version.
+name. `t3-pod --help` shows the launch options for your installed version. The
+access commands have their own help, such as `t3-pod https --help`.
 
 ## Start or join a session
 
@@ -26,7 +26,7 @@ The last four join the running session, or start one if there is none. See
 | `t3-pod status` | [Show what the project can reach](project-status): network, mounts and grants. Without a session, shows what the next launch would use |
 | `t3-pod verify` | [Check the isolation](../how-to/verify-workspace.md) of a running session |
 | `t3-pod stop` | End the session, even with terminals attached |
-| `t3-pod reset` | Remove the stopped container and saved launch options. Keeps files, T3 threads and agent logins |
+| `t3-pod reset` | Remove the stopped container and saved launch options. Keeps files, T3 threads and logins in provider profiles |
 | `t3-pod build` | [Build the dedicated image](../how-to/installation.md) on this host |
 | `t3-pod --version` | Show the installed version |
 
@@ -60,9 +60,10 @@ tokens in the host keyring. See
 ## Launch options
 
 Put these before `claude`, `codex` or `exec`, as in
-`t3-pod --isolated claude`. They apply only when starting a session, and
-t3-pod [remembers most of them](../how-to/remember-launch-options.md) for the
-project.
+`t3-pod --isolated claude`. End an `--allow` list with `--`, as in
+`t3-pod --allow example.org -- claude`. Launch options apply only when starting
+a session, and t3-pod
+[remembers most of them](../how-to/remember-launch-options.md) for the project.
 
 | Option | Effect |
 | --- | --- |
@@ -73,7 +74,7 @@ project.
 | `--devcontainer`, `--dedicated` | Use the [project's devcontainer](../how-to/devcontainer.md) or the dedicated image without asking |
 | `--writable-parent` | Let agents write to the devcontainer's parent workspace |
 | `--strict` | Run as uid 1000 with a read-only system and no `apt`. Removes the container at exit |
-| `--isolated` | Use temporary agent logins and settings, without your terminal-config folder |
+| `--isolated` | Use [separate agent logins and settings](isolated-logins), not your shared ones |
 | `--config-profile NAME` | Use a separate, persistent [provider profile](../how-to/provider-profiles.md) |
 | `--env-file PATH`, `--no-env-file` | Choose another environment file, or none |
 | `--no-gh-auth` | Skip all GitHub grants at startup |

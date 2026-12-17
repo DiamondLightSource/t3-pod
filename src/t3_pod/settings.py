@@ -182,6 +182,7 @@ DENIED = "All destinations denied"
 STORED = {
     "HTTPS destinations: public IPv4 hosts": f"HTTPS destinations: {OPEN}",
     "HTTPS destinations: none": f"HTTPS destinations: {DENIED}",
+    "Temporary provider homes": "Separate provider homes",
 }
 
 

@@ -26,7 +26,9 @@ t3-pod grants `readonly` automatically at each launch, unless you use
 `--no-gh-auth` or block GitHub with `--allow`. The broker never lets it write.
 
 To let agents push or comment, save a second token under another name, such
-as `edit`. With a session running, grant it from the project folder:
+as `edit`. It must be fine-grained. Limit it to the repositories you need, with
+write access to **Contents** to push, and to **Issues** or **Pull requests** to
+change those. With a session running, grant it from the project folder:
 
 ```bash
 t3-pod gh-auth --add edit
@@ -91,7 +93,8 @@ terminal.
 
 Git fetch and push work, up to 32 MiB per request and without Git LFS. The
 bundled `gh` supports only `gh api`, with the paths below and string fields
-from `-f`. `gh pr`, `gh issue` and other commands only print what to use
+from `-f`, plus the `gh auth` lookups T3 uses to find a
+[shared token](#let-t3-show-issues-and-pull-requests). `gh pr`, `gh issue` and other commands only print what to use
 instead, and arbitrary GraphQL is unavailable.
 
 Paths start with `repos/OWNER/REPO/`. `N`, `ID` and `SHA` are placeholders,
@@ -99,6 +102,7 @@ and every `SHA` is the full 40 characters.
 
 | To read | Path |
 | --- | --- |
+| Repository details | `repos/OWNER/REPO` itself |
 | Issues and comments | `issues`, `issues/N`, `issues/N/comments` |
 | Pull requests and reviews | `pulls`, `pulls/N`, `pulls/N/reviews`, `pulls/N/comments`, `pulls/N/threads` |
 | CI | `commits/SHA/check-runs`, `commits/SHA/status`, `actions/runs`, `actions/runs/ID/jobs` |
@@ -153,5 +157,5 @@ the sharing prompt. `--remove readonly` stops new lookups in one session, but
 T3 may show cached results until you restart it. Copies work until you revoke
 the token on GitHub.
 
-In the workspace, `gh auth token` prints the shared token, so don't run it
-where output is recorded.
+In the workspace, `gh auth token --hostname github.com` prints the shared token,
+so don't run it where output is recorded.

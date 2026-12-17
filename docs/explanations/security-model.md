@@ -69,7 +69,8 @@ pod with `t3-pod tcp --grant`. The GitHub and GitLab brokers refuse requests
 that come from a browser.
 
 **Don't log in to anything in the preview browser.** Agents can read its
-cookies in both profiles, although agent control of the browser is locked off.
+cookies in both profiles, although T3's browser-control tools for agents are
+locked off.
 Where its data, including any logins, is kept depends on the profile:
 
 - **Default:** in the container, under `/var/lib/t3-browser`. It survives

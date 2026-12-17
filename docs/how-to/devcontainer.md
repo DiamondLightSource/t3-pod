@@ -87,8 +87,9 @@ it, and says why, when any of these change:
   environment file options
 - your Git `user.name` or `user.email`
 
-`t3-pod reset` forces a rebuild. T3 threads, cache volumes and provider files
-stay. Switching to `--strict` also removes the kept container.
+Changing a build context file outside `.devcontainer/` can ask for approval
+again without rebuilding the container. `t3-pod reset` forces a rebuild. T3
+threads, cache volumes and provider profiles stay. Switching to `--strict` also removes the kept container.
 
 After switching profiles, delete virtual environments such as `.tox` and let
 the tools rebuild them. They point at a Python in the other profile's home.
@@ -149,8 +150,9 @@ If you launch with `--allow`, include `archive.ubuntu.com`,
     `--strict`), and the profile's `.env` read-only at
     `/user-terminal-config/.env`.
 
-  Nothing else from that folder is visible. `--isolated` mounts no provider
-  files, and `--config-profile` uses the named profile. The summary says when
+  The replacement contains nothing else from that folder, but any other mounts
+  you declare from inside it still apply. `--isolated` leaves out the provider
+  files, not the shell settings or per-project history, and `--config-profile` uses the named profile. The summary says when
   the replacement happens. No other writable mount may contain the
   terminal-config folder.
 - **Named volumes** are renamed for each project, so an agent can't tamper with

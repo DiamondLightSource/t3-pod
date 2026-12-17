@@ -13,8 +13,9 @@
 3. Run `t3-pod` in each project. The first launch downloads the matching image
    and recreates the project's container.
 
-Your files, T3 threads, launch options and agent logins are kept. Packages you
-installed with `apt` are not, so install them again.
+Your files, T3 threads, launch options and logins in provider profiles are
+kept. Packages you installed with `apt` and logins made with `--isolated` are
+not, so install the packages and sign in again.
 
 If you installed an exact version, such as a beta, `uv tool upgrade` stays on
 it. Run `uv tool install --force t3-pod` once to move to the latest stable

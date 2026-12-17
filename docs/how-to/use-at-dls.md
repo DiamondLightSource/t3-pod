@@ -21,13 +21,15 @@ uv tool install t3-pod
 t3-pod --version
 ```
 
-Then follow the tutorial from [Open T3 Code](../tutorials/try-it.md).
+If the command isn't found, run `uv tool update-shell` and reopen your
+terminal. Then follow the tutorial from [Open T3 Code](first-launch).
 
 ## Reach DLS systems
 
-The workspace can use public HTTPS sites but no internal machine until you
-grant access from a host terminal. Grant only what the work needs. Every
-process in the workspace can use a grant.
+The workspace can use public HTTPS sites. Private addresses are blocked until
+you grant access from a host terminal, but an internal service with a public
+address may already be reachable, so follow site policy. Grant only what the
+work needs. Every process in the workspace can use a grant.
 
 | To reach | Use |
 | --- | --- |
@@ -38,15 +40,16 @@ process in the workspace can use a grant.
 
 Run `t3-pod status` to see everything the workspace can reach.
 
-Get the owner's approval before granting access to live equipment. Your host
-SSH keys and agent aren't available in the workspace.
+Get the owner's approval before granting access to live equipment. t3-pod
+doesn't pass in your host SSH keys or agent, so don't keep keys in the project
+or in folders you mount.
 
 ## What has been tested
 
 On one DLS RHEL 8 workstation with enforcing SELinux, these worked: the T3
 window, Claude and Codex, GitHub, read-only DLS GitLab, and Phoebus with an
-IOC in the workspace. The preview browser worked in the dedicated image. SSH to another workstation reached the login stage,
-but nobody has tried a full login.
+IOC in the workspace. The preview browser worked in the dedicated image. SSH to
+another workstation reached the login stage, but nobody has tried a full login.
 
 Telnet, PV Access, CA gateways and `--internal` against the DLS GitLab are
 untested. See the

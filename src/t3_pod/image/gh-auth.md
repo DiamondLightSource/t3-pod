@@ -1,6 +1,6 @@
 ---
 name: gh-auth
-description: "Use for GitHub issues, PRs, Git, reviews, merges, CI, releases and GitLab. Read before pushing or creating, updating or merging a PR: in a t3-pod, T3's own pull_request_create, pull_request_merge and similar write tools have no write access. Try the broker quietly on GitHub app reconnect prompts or if gh pr is unavailable."
+description: "Use for GitHub issues, PRs, Git, reviews, merges, CI, releases and GitLab. Before pushing or creating, updating or merging a PR in a t3-pod, read this and use the broker: T3's own pull_request_create, pull_request_merge and similar write tools can't use broker grants. Try the broker quietly on GitHub app reconnect prompts or if gh pr is unavailable."
 ---
 
 The GitHub app, T3 and the workspace broker authenticate independently.

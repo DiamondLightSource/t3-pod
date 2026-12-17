@@ -279,7 +279,9 @@ def prepare(workspace: Workspace, opts: object, yes: bool) -> Prepared | None:
             if full:
                 detail("Agents can read and change shared credentials and history.")
         else:
-            detail("Agent settings: Temporary. Project files and T3 history persist.")
+            end = "at exit" if options.strict else "when the container is recreated"
+            detail(f"Agent settings: Not shared with host. Logins are lost {end}.")
+            detail("Project files and T3 history persist.")
         for source, target, rw in binds:
             mode = "read/write" if rw else "read-only"
             detail(f"Mount {str(source)!r} -> {target!r} ({mode})")
@@ -678,7 +680,7 @@ def main(args: Sequence[str] | None = None) -> int:
         profiles.add_argument(
             "--isolated",
             action="store_true",
-            help="use temporary provider homes without terminal-config or its .env",
+            help="use separate provider homes without terminal-config or its .env",
         )
         profiles.add_argument(
             "--config-profile",
