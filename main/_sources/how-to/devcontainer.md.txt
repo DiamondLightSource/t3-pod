@@ -140,22 +140,33 @@ These are replaced:
   (or `zshrc`). Images without
   `/root/terminal-config/ensure-user-terminal-config.sh` are left unchanged.
 - **Terminal config:** python-copier-template projects mount your whole
-  `~/.config/terminal-config` at `/user-terminal-config`. t3-pod replaces that
-  mount with:
-  - its `bashrc`, `zshrc` and `inputrc`, read-only, so your prompt and
-    settings load;
-  - a per-project shell history (`.bash_eternal_history` and
-    `.zsh_eternal_history`, kept in `t3-pod-history/<key>` in your
-    terminal-config folder) instead of the shared one;
-  - t3-pod's provider profile mounts, as in the dedicated image: `.codex`,
-    `.claude` and `.claude.json` in the home (`/root`, or `/home/ubuntu` with
-    `--strict`), and the profile's `.env` read-only at
-    `/user-terminal-config/.env`.
+  `~/.config/terminal-config` at `/user-terminal-config`. t3-pod mounts the
+  [provider profile](provider-profiles.md)'s folder there instead, as in the
+  dedicated image. That is the same folder unless you use `--config-profile`:
+  - the whole folder is read/write, even if the project asks for read-only,
+    with the shell history
+    (`.bash_eternal_history` and `.zsh_eternal_history`) that your VS Code
+    devcontainers and other t3-pod projects use. **Agents can read and change
+    everything in it** except the files below;
+  - `bashrc`, `zshrc`, `inputrc` and `.env` are read-only if they exist.
+    `--no-env-file` hides the `.env`;
+  - `.codex`, `.claude` and `.claude.json` are also in the home (`/root`, or
+    `/home/ubuntu` with `--strict`).
 
-  Nothing else from that folder is visible. `--isolated` mounts no provider
-  files, and `--config-profile` uses the named profile. The summary says when
-  the replacement happens. No other writable mount may contain the
-  terminal-config folder.
+  As in VS Code, the image creates any of the three shell files you don't have
+  in that folder, from its templates, when the first shell starts. A new file
+  stays writable until the next launch, which mounts it read-only and so
+  recreates the container.
+
+  `--isolated` mounts none of this. Shells use the image's own settings, and
+  their history stays in the container, or is lost at exit with `--strict`.
+
+  Projects that don't mount terminal-config get only the provider files and
+  `.env`. No other writable mount may contain the terminal-config folder.
+
+  Earlier versions kept a separate history for each project. Those files are
+  still in `t3-pod-history/<key>` in `~/.config/terminal-config`, and t3-pod no
+  longer uses them.
 - **Named volumes** are renamed to a t3-pod-only name per project,
   `t3-pod-<key>-cache-<name>`. The python-copier-template's
   `devcontainer-shared-cache` is shared with VS Code containers that run with

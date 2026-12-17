@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Share provider profiles &#8212; t3-pod 0.2.1.dev8+gc40c0443d documentation</title>
+    <title>Share provider profiles &#8212; t3-pod 0.2.2.dev3+g5bdc86143 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=a07d03e0"></script>
+    <script src="../_static/documentation_options.js?v=56e1fb8d"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -507,8 +507,9 @@
 <p>For trusted projects, launch normally with <code class="docutils literal notranslate"><span class="pre">t3-pod</span></code>. The default profile
 is <code class="docutils literal notranslate"><span class="pre">~/.config/terminal-config</span></code>. The launcher creates missing provider
 directories and a minimal Claude settings file. The dedicated image
-mounts the whole profile folder. Devcontainers get
-<a class="reference internal" href="devcontainer.html"><span class="std std-doc">selected files</span></a> instead.</p>
+mounts the whole profile folder, as do devcontainers whose project mounts
+terminal-config. <a class="reference internal" href="devcontainer.html"><span class="std std-doc">Other devcontainers</span></a> get only the provider
+files and <code class="docutils literal notranslate"><span class="pre">.env</span></code>.</p>
 <div class="pst-scrollable-table-container"><table class="table">
 <thead>
 <tr class="row-odd"><th class="head"><p>Host entry</p></th>
@@ -545,11 +546,14 @@ mounts the whole profile folder. Devcontainers get
 </table>
 </div>
 <p>In the dedicated image, <code class="docutils literal notranslate"><span class="pre">/user-terminal-config</span></code> is a link to
-<code class="docutils literal notranslate"><span class="pre">/root/.user-terminal-config</span></code>, the path that <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">status</span></code> shows.</p>
+<code class="docutils literal notranslate"><span class="pre">/root/.user-terminal-config</span></code>, the path that <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">status</span></code> shows. In a
+devcontainer it is the path the project chose, and <code class="docutils literal notranslate"><span class="pre">/root</span></code> is <code class="docutils literal notranslate"><span class="pre">/home/ubuntu</span></code>
+with <code class="docutils literal notranslate"><span class="pre">--strict</span></code>.</p>
 <p><strong>Agents can read and change everything else in the folder</strong>, including
 <a class="reference internal" href="terminal.html#shell-settings"><span class="std std-ref">shell history</span></a>, files you
 add later and any of the three shell files or <code class="docutils literal notranslate"><span class="pre">.env</span></code> that didn’t exist at
-launch. Keep unrelated files elsewhere.</p>
+launch. The read-only files guard against accidental edits, not against a
+hostile agent. Keep unrelated files elsewhere.</p>
 <p>Existing provider logins, transcripts, hooks and skills are shared across
 projects using this profile. The home directories on two different
 machines are independent unless your site shares them. T3 threads and
@@ -561,7 +565,7 @@ never selected automatically. A missing profile <code class="docutils literal no
 An <code class="docutils literal notranslate"><span class="pre">--env-file</span></code> is then available at <code class="docutils literal notranslate"><span class="pre">~/.env</span></code>. If it is another file in the
 profile folder, it is also read-only at its own path there.</p>
 <p>Restart after replacing a mounted file on the host. Many editors replace a
-file when they save it. In a running dedicated image, that makes a shell file
+file when they save it. In a running session, that makes a shell file
 or <code class="docutils literal notranslate"><span class="pre">.env</span></code> writable, and shows a <code class="docutils literal notranslate"><span class="pre">.env</span></code> hidden by <code class="docutils literal notranslate"><span class="pre">--no-env-file</span></code>.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w">                         </span><span class="c1"># shared provider profile</span>
 t3-pod<span class="w"> </span>--no-env-file<span class="w">           </span><span class="c1"># share providers without the profile .env</span>
@@ -580,9 +584,8 @@ atomic replacement of an individually mounted file. The bundled Claude
 version falls back to writing in place. Concurrent saves can lose updates
 or corrupt the file. Avoid simultaneous settings changes and restart all
 sharing sessions after a host-side file replacement.</p>
-<p><code class="docutils literal notranslate"><span class="pre">--isolated</span></code> leaves out the shared provider files and the profile <code class="docutils literal notranslate"><span class="pre">.env</span></code>. In
-the dedicated image it also leaves out your shell settings and shared
-history. It does not erase the project, T3 volume or browser profile. Data
+<p><code class="docutils literal notranslate"><span class="pre">--isolated</span></code> leaves out the shared provider files, the profile <code class="docutils literal notranslate"><span class="pre">.env</span></code>, your
+shell settings and shared history. It does not erase the project, T3 volume or browser profile. Data
 already copied into those locations may still be visible. Use a fresh project
 path for a clean test.</p>
 <section id="sign-in-from-the-confined-window">

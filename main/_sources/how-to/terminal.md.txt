@@ -19,9 +19,8 @@ sandboxed mode. The default profile sets `IS_SANDBOX=1`, so
 `t3-pod shell` shows a `[t3-pod <name>]` tag before the prompt. Its
 settings depend on the mode:
 
-- **Devcontainer:** bash, with your `bashrc` and per-project shell history from
-  terminal-config, as the devcontainer's own terminals have them (see
-  [](devcontainer.md)).
+- **Devcontainer:** bash, with your `bashrc` and shared history if the project
+  mounts terminal-config, as in VS Code (see [](devcontainer.md)).
 - **Dedicated image:** zsh if your terminal-config folder has a `zshrc`,
   otherwise bash, with your settings and shared history (see
   [below](shell-settings)).
@@ -39,7 +38,7 @@ are the file names in `~/.claude/projects/-workspaces-<name>/` in the pod.
 
 `t3-pod shell` and T3's terminals use the same files in
 `~/.config/terminal-config` as python-copier-template devcontainers do in
-VS Code:
+VS Code and t3-pod:
 
 - `bashrc`, `zshrc` and `inputrc` hold your settings. T3 and its agents also
   get `SHELL=/usr/bin/zsh` if you have a `zshrc`, and `SHELL=/bin/bash` if not.

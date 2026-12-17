@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Work from the terminal &#8212; t3-pod 0.2.1.dev8+gc40c0443d documentation</title>
+    <title>Work from the terminal &#8212; t3-pod 0.2.2.dev3+g5bdc86143 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=a07d03e0"></script>
+    <script src="../_static/documentation_options.js?v=56e1fb8d"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -520,9 +520,8 @@ sandboxed mode. The default profile sets <code class="docutils literal notransla
 <p><code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">shell</span></code> shows a <code class="docutils literal notranslate"><span class="pre">[t3-pod</span> <span class="pre">&lt;name&gt;]</span></code> tag before the prompt. Its
 settings depend on the mode:</p>
 <ul class="simple">
-<li><p><strong>Devcontainer:</strong> bash, with your <code class="docutils literal notranslate"><span class="pre">bashrc</span></code> and per-project shell history from
-terminal-config, as the devcontainer’s own terminals have them (see
-<a class="reference internal" href="devcontainer.html"><span class="std std-doc">Launch a project’s devcontainer</span></a>).</p></li>
+<li><p><strong>Devcontainer:</strong> bash, with your <code class="docutils literal notranslate"><span class="pre">bashrc</span></code> and shared history if the project
+mounts terminal-config, as in VS Code (see <a class="reference internal" href="devcontainer.html"><span class="std std-doc">Launch a project’s devcontainer</span></a>).</p></li>
 <li><p><strong>Dedicated image:</strong> zsh if your terminal-config folder has a <code class="docutils literal notranslate"><span class="pre">zshrc</span></code>,
 otherwise bash, with your settings and shared history (see
 <a class="reference internal" href="#shell-settings"><span class="std std-ref">below</span></a>).</p></li>
@@ -538,7 +537,7 @@ are the file names in <code class="docutils literal notranslate"><span class="pr
 <span id="shell-settings-in-the-dedicated-image"></span><h2>Shell settings in the dedicated image<a class="headerlink" href="#shell-settings" title="Link to this heading">#</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">shell</span></code> and T3’s terminals use the same files in
 <code class="docutils literal notranslate"><span class="pre">~/.config/terminal-config</span></code> as python-copier-template devcontainers do in
-VS Code:</p>
+VS Code and t3-pod:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">bashrc</span></code>, <code class="docutils literal notranslate"><span class="pre">zshrc</span></code> and <code class="docutils literal notranslate"><span class="pre">inputrc</span></code> hold your settings. T3 and its agents also
 get <code class="docutils literal notranslate"><span class="pre">SHELL=/usr/bin/zsh</span></code> if you have a <code class="docutils literal notranslate"><span class="pre">zshrc</span></code>, and <code class="docutils literal notranslate"><span class="pre">SHELL=/bin/bash</span></code> if not.</p></li>

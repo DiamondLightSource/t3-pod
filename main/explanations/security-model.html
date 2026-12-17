@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Security model and limits &#8212; t3-pod 0.2.1.dev8+gc40c0443d documentation</title>
+    <title>Security model and limits &#8212; t3-pod 0.2.2.dev3+g5bdc86143 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=a07d03e0"></script>
+    <script src="../_static/documentation_options.js?v=56e1fb8d"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -643,7 +643,8 @@ imports no SSH agent.</p></li>
 <li><p>Provider files are shared through a profile. See
 <a class="reference internal" href="../how-to/provider-profiles.html"><span class="std std-doc">Share provider profiles</span></a> for what is mounted and who must be
 trusted.</p></li>
-<li><p>The dedicated image mounts the whole profile folder, by default
+<li><p>The dedicated image, and devcontainers whose project mounts
+terminal-config, get the whole profile folder, by default
 <code class="docutils literal notranslate"><span class="pre">~/.config/terminal-config</span></code>, read/write. Agents can read and change
 everything in it except the files below. That includes shell history
 shared with your VS Code devcontainers: they can read any secret typed into
@@ -653,7 +654,8 @@ mounts neither.</p></li>
 <li><p>Existing <code class="docutils literal notranslate"><span class="pre">bashrc</span></code>, <code class="docutils literal notranslate"><span class="pre">zshrc</span></code> and <code class="docutils literal notranslate"><span class="pre">inputrc</span></code> files in that folder are mounted
 read-only on top, because VS Code devcontainers run them. This is a
 default against accidental edits, not a guarantee against a hostile agent.
-A missing file isn’t protected, so an agent can create it. The
+A missing file isn’t protected, so an agent can create it, and
+python-copier-template images add missing files from their templates. The
 profile’s <code class="docutils literal notranslate"><span class="pre">.env</span></code> is also read-only, or hidden with <code class="docutils literal notranslate"><span class="pre">--no-env-file</span></code>. These
 mounts last until the file is replaced on the host, so restart t3-pod then.</p></li>
 <li><p><a class="reference internal" href="../how-to/mount-extra-paths.html"><span class="std std-doc">Extra mounts</span></a>,

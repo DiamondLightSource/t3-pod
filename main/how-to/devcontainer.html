@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Launch a project’s devcontainer &#8212; t3-pod 0.2.1.dev8+gc40c0443d documentation</title>
+    <title>Launch a project’s devcontainer &#8212; t3-pod 0.2.2.dev3+g5bdc86143 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=a07d03e0"></script>
+    <script src="../_static/documentation_options.js?v=56e1fb8d"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -669,23 +669,31 @@ the same two lines root’s <code class="docutils literal notranslate"><span cla
 (or <code class="docutils literal notranslate"><span class="pre">zshrc</span></code>). Images without
 <code class="docutils literal notranslate"><span class="pre">/root/terminal-config/ensure-user-terminal-config.sh</span></code> are left unchanged.</p></li>
 <li><p><strong>Terminal config:</strong> python-copier-template projects mount your whole
-<code class="docutils literal notranslate"><span class="pre">~/.config/terminal-config</span></code> at <code class="docutils literal notranslate"><span class="pre">/user-terminal-config</span></code>. t3-pod replaces that
-mount with:</p>
+<code class="docutils literal notranslate"><span class="pre">~/.config/terminal-config</span></code> at <code class="docutils literal notranslate"><span class="pre">/user-terminal-config</span></code>. t3-pod mounts the
+<a class="reference internal" href="provider-profiles.html"><span class="std std-doc">provider profile</span></a>’s folder there instead, as in the
+dedicated image. That is the same folder unless you use <code class="docutils literal notranslate"><span class="pre">--config-profile</span></code>:</p>
 <ul class="simple">
-<li><p>its <code class="docutils literal notranslate"><span class="pre">bashrc</span></code>, <code class="docutils literal notranslate"><span class="pre">zshrc</span></code> and <code class="docutils literal notranslate"><span class="pre">inputrc</span></code>, read-only, so your prompt and
-settings load;</p></li>
-<li><p>a per-project shell history (<code class="docutils literal notranslate"><span class="pre">.bash_eternal_history</span></code> and
-<code class="docutils literal notranslate"><span class="pre">.zsh_eternal_history</span></code>, kept in <code class="docutils literal notranslate"><span class="pre">t3-pod-history/&lt;key&gt;</span></code> in your
-terminal-config folder) instead of the shared one;</p></li>
-<li><p>t3-pod’s provider profile mounts, as in the dedicated image: <code class="docutils literal notranslate"><span class="pre">.codex</span></code>,
-<code class="docutils literal notranslate"><span class="pre">.claude</span></code> and <code class="docutils literal notranslate"><span class="pre">.claude.json</span></code> in the home (<code class="docutils literal notranslate"><span class="pre">/root</span></code>, or <code class="docutils literal notranslate"><span class="pre">/home/ubuntu</span></code> with
-<code class="docutils literal notranslate"><span class="pre">--strict</span></code>), and the profile’s <code class="docutils literal notranslate"><span class="pre">.env</span></code> read-only at
-<code class="docutils literal notranslate"><span class="pre">/user-terminal-config/.env</span></code>.</p></li>
+<li><p>the whole folder is read/write, even if the project asks for read-only,
+with the shell history
+(<code class="docutils literal notranslate"><span class="pre">.bash_eternal_history</span></code> and <code class="docutils literal notranslate"><span class="pre">.zsh_eternal_history</span></code>) that your VS Code
+devcontainers and other t3-pod projects use. <strong>Agents can read and change
+everything in it</strong> except the files below;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">bashrc</span></code>, <code class="docutils literal notranslate"><span class="pre">zshrc</span></code>, <code class="docutils literal notranslate"><span class="pre">inputrc</span></code> and <code class="docutils literal notranslate"><span class="pre">.env</span></code> are read-only if they exist.
+<code class="docutils literal notranslate"><span class="pre">--no-env-file</span></code> hides the <code class="docutils literal notranslate"><span class="pre">.env</span></code>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">.codex</span></code>, <code class="docutils literal notranslate"><span class="pre">.claude</span></code> and <code class="docutils literal notranslate"><span class="pre">.claude.json</span></code> are also in the home (<code class="docutils literal notranslate"><span class="pre">/root</span></code>, or
+<code class="docutils literal notranslate"><span class="pre">/home/ubuntu</span></code> with <code class="docutils literal notranslate"><span class="pre">--strict</span></code>).</p></li>
 </ul>
-<p>Nothing else from that folder is visible. <code class="docutils literal notranslate"><span class="pre">--isolated</span></code> mounts no provider
-files, and <code class="docutils literal notranslate"><span class="pre">--config-profile</span></code> uses the named profile. The summary says when
-the replacement happens. No other writable mount may contain the
-terminal-config folder.</p>
+<p>As in VS Code, the image creates any of the three shell files you don’t have
+in that folder, from its templates, when the first shell starts. A new file
+stays writable until the next launch, which mounts it read-only and so
+recreates the container.</p>
+<p><code class="docutils literal notranslate"><span class="pre">--isolated</span></code> mounts none of this. Shells use the image’s own settings, and
+their history stays in the container, or is lost at exit with <code class="docutils literal notranslate"><span class="pre">--strict</span></code>.</p>
+<p>Projects that don’t mount terminal-config get only the provider files and
+<code class="docutils literal notranslate"><span class="pre">.env</span></code>. No other writable mount may contain the terminal-config folder.</p>
+<p>Earlier versions kept a separate history for each project. Those files are
+still in <code class="docutils literal notranslate"><span class="pre">t3-pod-history/&lt;key&gt;</span></code> in <code class="docutils literal notranslate"><span class="pre">~/.config/terminal-config</span></code>, and t3-pod no
+longer uses them.</p>
 </li>
 <li><p><strong>Named volumes</strong> are renamed to a t3-pod-only name per project,
 <code class="docutils literal notranslate"><span class="pre">t3-pod-&lt;key&gt;-cache-&lt;name&gt;</span></code>. The python-copier-template’s
