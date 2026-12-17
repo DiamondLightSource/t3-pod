@@ -1,8 +1,8 @@
 # Start your first Claude session
 
 Open a **host terminal** in a trusted project folder, never your home
-directory. You'll need a Claude licence, x86-64 Linux, rootless Podman,
-iproute2 and [uv](https://docs.astral.sh/uv/).
+directory. You'll need a Claude licence, x86-64 or experimental ARM64
+Linux, rootless Podman, iproute2 and [uv](https://docs.astral.sh/uv/).
 
 ## Install on the host
 
