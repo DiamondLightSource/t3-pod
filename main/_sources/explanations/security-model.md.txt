@@ -2,8 +2,8 @@
 
 Treat the mounted folder, Git metadata,
 terminals, T3 state and shared provider files as accessible to the agent.
-By default this includes credentials, history, settings and any `.env` in
-`~/.config/terminal-config`. Do not use it to isolate untrusted code on a
+By default this includes credentials, history, settings and everything else
+in `~/.config/terminal-config`. Do not use it to isolate untrusted code on a
 sensitive workstation.
 
 ## Agent permissions
@@ -60,6 +60,7 @@ that names another profile. Devcontainers keep Podman's unmodified profile.
 
 T3 starts Chrome with its sandbox on, as uid 1000. In the default profile
 that is a separate account without capabilities, which cannot enter `/root`.
+The provider files and your terminal-config folder are mounted inside it.
 Under `--strict` it is T3's own account, so a page that escaped Chrome's
 sandbox could read the provider logins. Pages can connect to the pod's
 loopback ports. These include T3's server, which gives its version details
@@ -87,6 +88,8 @@ something you trust runs it later. Some of these run on the host:
   `pyproject.toml` build hooks;
 - the virtual environment and its entry points (`.venv`);
 - CI workflow files, once pushed;
+- shared shell history and other files in the terminal-config folder (see
+  [below](#access-and-persistence));
 - `.vscode` tasks, launch configurations and settings, and `.devcontainer`
   files, which VS Code runs on the host.
 
@@ -117,6 +120,19 @@ limit how long such a change lasts.
 - Provider files are shared through a profile. See
   [](../how-to/provider-profiles.md) for what is mounted and who must be
   trusted.
+- The dedicated image mounts the whole profile folder, by default
+  `~/.config/terminal-config`, read/write. Agents can read and change
+  everything in it except the files below. That includes shell history
+  shared with your VS Code devcontainers: they can read any secret typed into
+  a command, or plant a command that you later recall outside t3-pod.
+  `--config-profile` mounts that profile's folder instead, and `--isolated`
+  mounts neither.
+- Existing `bashrc`, `zshrc` and `inputrc` files in that folder are mounted
+  read-only on top, because VS Code devcontainers run them. This is a
+  default against accidental edits, not a guarantee against a hostile agent.
+  A missing file isn't protected, so an agent can create it. The
+  profile's `.env` is also read-only, or hidden with `--no-env-file`. These
+  mounts last until the file is replaced on the host, so restart t3-pod then.
 - [Extra mounts](../how-to/mount-extra-paths.md),
   [GitHub grants](../how-to/github-access.md) and
   [GitLab grants](../how-to/gitlab-access.md) are visible to every process
