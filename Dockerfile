@@ -31,6 +31,8 @@ COPY ${IMAGE_DIR}/gh-auth.md /etc/codex/skills/gh-auth/SKILL.md
 RUN mkdir -p /user-terminal-config /etc/claude-code/.claude && ln -s /etc/codex/skills /etc/claude-code/.claude/skills && ln -s /root/.claude /root/.codex /root/.claude.json /user-terminal-config/
 RUN /usr/sbin/usermod -G "" -d /root ubuntu
 ENV HOME=/root
+# Without a UTF-8 locale, bash misplaces the cursor after accented text.
+ENV LANG=C.UTF-8
 USER 1000:1000
 WORKDIR /workspaces
 ENTRYPOINT ["/usr/bin/tini","-g","--","/usr/local/bin/start"]
