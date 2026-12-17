@@ -14,6 +14,7 @@ from .forge import (
     NAME,
     Broker,
     Grant,
+    RefusedError,
     Upstream,
     confirm_replace,
     git_route,
@@ -33,9 +34,13 @@ PRIVATE = tuple(
 
 def options(parser: argparse.ArgumentParser):
     parser.add_argument("--host", default="gitlab.com", type=str.lower)
-    parser.add_argument(
-        "--internal-ip", help="pin a private IPv4 address for this grant"
+    pins = parser.add_mutually_exclusive_group()
+    pins.add_argument(
+        "--internal",
+        action="store_true",
+        help="look up the host's private IPv4 address and pin it for this grant",
     )
+    pins.add_argument("--internal-ip", help="pin a private IPv4 address for this grant")
     actions = parser.add_mutually_exclusive_group(required=True)
     for action in ("add", "delete", "grant", "remove"):
         actions.add_argument("--" + action, metavar="NAME")
@@ -52,6 +57,26 @@ def validate(host: str, name: str, pin: str = ""):
         raise ValueError("Invalid profile")
     if pin and not any(ipaddress.IPv4Address(pin) in net for net in PRIVATE):
         raise ValueError("Expected an RFC 1918 address")
+
+
+def lookup(host: str) -> str:
+    """The one private address to pin for a host, from this host's DNS."""
+    try:
+        answers = sorted(set(proxy.ipv4_answers(host, 443)))
+    except socket.gaierror:
+        raise ValueError(f"Cannot resolve {host} to an IPv4 address") from None
+    found = ", ".join(answers)
+    if all(proxy.permitted(ip, []) for ip in answers):
+        raise ValueError(
+            f"{host} has a public address ({found}). Grant without --internal."
+        )
+    if len(answers) != 1:
+        raise ValueError(f"{host} has more than one IPv4 address ({found})")
+    try:
+        validate(host, "readonly", found)
+    except ValueError as error:
+        raise ValueError(f"{host} resolves to {found}. {error}") from None
+    return found
 
 
 def pat(token: str) -> str:
@@ -85,10 +110,14 @@ def manage(folder: Path, opts: argparse.Namespace):
         name = opts.grant if opts.grant is not None else opts.remove
         pin = opts.internal_ip or ""
         validate(opts.host, name, pin)
+        if opts.internal:
+            pin = lookup(opts.host)
         if opts.grant:
             pat(keyring("get", name, gitlab=opts.host))
         args = ["grant" if opts.grant else "remove", opts.host, name, pin]
     active = control.command(folder, "gitlab", args)
+    if opts.internal:
+        print(f"Pinned {opts.host} to {args[-1]}.")
     print("\n".join(sorted(active or ())) or "No active GitLab grants.")
 
 
@@ -150,8 +179,12 @@ class GitLab(Broker):
             return super().address(host, grant)
         # Only this broker may cross a private network route. Reject mixed
         # DNS answers and individual host or broadcast routes in any table.
-        if host != grant.host or set(proxy.ipv4_answers(host, 443)) != {grant.pin}:
+        if host != grant.host:
             return None
+        if set(proxy.ipv4_answers(host, 443)) != {grant.pin}:
+            raise RefusedError(
+                "GitLab address does not match the grant. Grant again on the host."
+            )
         if ipaddress.IPv4Network(grant.pin) in proxy.routes():
             return None
         return grant.pin, 443

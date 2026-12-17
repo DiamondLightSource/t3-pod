@@ -160,9 +160,9 @@ workstation with enforcing SELinux, but the SELinux denial review and
 validation on production networks are still outstanding. See [](../how-to/deployment.md).
 
 A separate GitLab broker accepts a session grant for one DNS name and
-profile. An explicit private IPv4 pin allows only GitLab routes on port 443
-at that address, subject to DNS, host route checks, the live HTTPS hostname policy
-and TLS verification. CONNECT and TCP permissions stay unchanged.
+profile. A private IPv4 pin, given by the user or looked up on the host when
+granting, allows only GitLab routes on port 443 at that address, subject to
+DNS, host route checks, the live HTTPS hostname policy and TLS verification. CONNECT and TCP permissions stay unchanged.
 
 ### Explicit loopback forwarding
 

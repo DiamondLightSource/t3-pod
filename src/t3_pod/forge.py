@@ -89,6 +89,10 @@ class InvalidBodyError(ValueError):
     """A permitted route received invalid fields."""
 
 
+class RefusedError(ValueError):
+    """A refusal whose reason is safe to show inside the pod."""
+
+
 class Upstream(NamedTuple):
     method: str
     host: str
@@ -175,6 +179,8 @@ class Request(BaseHTTPRequestHandler):
                 502,
                 "Cannot verify server certificate. Check the host's CA certificates.",
             )
+        except RefusedError as error:
+            self.diagnostic(403, str(error))
         except (ValueError, FileNotFoundError, KeyError):
             self.send_error(403)
         except (OSError, http.client.HTTPException, subprocess.SubprocessError):
