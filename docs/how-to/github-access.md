@@ -1,9 +1,10 @@
 # Give a workspace GitHub access
 
 The launcher includes host keyring management and shares existing
-`gh-auth` profiles. On Ubuntu it uses the system Python, `python3-gi`,
-`gir1.2-secret-1` and an unlocked desktop keyring. Run these commands
-on the host, even without a running workspace.
+`gh-auth` profiles. It uses the system Python and an unlocked desktop
+keyring, with `python3-gi` and `gir1.2-secret-1` on Ubuntu, or
+`python3-gobject` and `libsecret` on RHEL. Run these commands on the host,
+even without a running workspace.
 
 ```bash
 t3-pod gh-auth --add readonly

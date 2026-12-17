@@ -190,9 +190,14 @@ def proposed(options: settings.LaunchOptions, automatic: bool, yes: bool) -> lis
         return []
     grants: list[str] = []
     if automatic:
-        with contextlib.suppress(OSError, ValueError, subprocess.SubprocessError):
+        try:
             if "readonly" in keyring("status").splitlines():
                 grants.append("readonly")
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            print(
+                f"WARNING: GitHub readonly not granted. {error}\n"
+                "Use --no-gh-auth to launch without GitHub access."
+            )
     names = [name for name in options.gh_auth if name != "readonly"]
     if names:
         heading("GitHub access")
