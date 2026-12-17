@@ -6,7 +6,6 @@ import functools
 import hashlib
 import json
 import os
-import platform
 import re
 import shutil
 import stat
@@ -47,18 +46,18 @@ def podman(*args: str) -> str:
 def workspace_image(reference: str | None = None) -> str:
     """Check the label and return the immutable ID from the same inspection.
 
-    A missing image for a released version is pulled on x86-64, the only
-    published architecture.
+    A missing image for a released version is pulled. Podman selects the host's
+    architecture.
     """
     release = "+" not in __version__ and ".dev" not in __version__
-    if reference is None and release and platform.machine() == "x86_64":
+    if reference is None and release:
         try:
             podman("image", "exists", IMAGE)
         except subprocess.CalledProcessError as error:
             if error.returncode == 1:  # Missing; other failures inspect below.
                 return pull_image()
     reference = reference or IMAGE
-    build = "Run t3-pod build (always needed on ARM64 and for development versions)."
+    build = "Run t3-pod build (always needed for development versions)."
     try:
         info = json.loads(podman("image", "inspect", reference))[0]
     except subprocess.CalledProcessError as error:

@@ -1,12 +1,12 @@
 # Build or upgrade the workspace image
 
-For the published x86-64 release, start with [](../tutorials/try-it.md).
+For the published release, start with [](../tutorials/try-it.md).
 For local builds use Linux with rootless Podman, iproute2 and uv.
 See [](run-container.md) for how the launcher selects a release image.
 
 ## Build locally
 
-On ARM64, for development versions or if the image pull fails, run
+For development versions or if the image pull fails, run
 this on the host with the installed launcher. The build needs network
 access for uncached dependencies.
 
@@ -25,9 +25,25 @@ t3-pod build
 ```
 
 The build selects T3 Code, Codex and Claude Code for the Ubuntu image's
-architecture and checks each SHA-256 digest before installation. ARM64
-is experimental. The three tools passed version checks under QEMU, but
-the full workspace and browser still need testing on an ARM64 host.
+architecture and checks each SHA-256 digest before installation.
+
+(arm64-status)=
+
+## ARM64 status
+
+ARM64 is experimental. On native ARM64 and x86-64 runners, CI builds the
+image, checks the tool versions, starts the T3 server, runs a Claude Code
+turn against a local fixture and loads a page in the sandboxed preview
+browser.
+
+These are untested on ARM64:
+
+- launching a workspace with t3-pod and Podman, including its hardening,
+  brokers and `t3-pod verify`
+- the T3 window on an ARM64 desktop
+- a Codex turn, or any provider login
+
+Project devcontainers are supported [only on x86-64](devcontainer.md).
 
 ## Install a wheel and choose the workspace image
 
