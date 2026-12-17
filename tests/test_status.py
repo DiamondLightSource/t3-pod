@@ -307,6 +307,18 @@ def test_not_running_devcontainer(project: Path, capsys: pytest.CaptureFixture[s
     either = f"{CONFIG} -> {TARGET} (dedicated image only)"
     assert either in rows["Read/write"]
     space = Workspace(project)
+    # The image still to be chosen decides where the environment file goes.
+    folder = project.parent / ".config/terminal-config"
+    folder.mkdir(parents=True)
+    (folder / "bashrc").touch()
+    settings.save(space, LaunchOptions(env_file="/data/secrets"), [])
+    assert run(project, capsys)["Read-only"][:-1] == [
+        f"{CONFIG}/bashrc -> {TARGET}/bashrc (dedicated image only)",
+        "/data/secrets -> /root/.env (dedicated image only)",
+        f"/data/secrets -> {TARGET}/.env (devcontainer only)",
+    ]
+    (folder / ".env").touch()
+    assert f"/data/secrets -> {TARGET}/.env" in run(project, capsys)["Read-only"]
     chosen = LaunchOptions(devcontainer=True, strict=True, writable_parent=True)
     settings.save(space, chosen, [])
     rows = run(project, capsys)

@@ -25,8 +25,8 @@ settings depend on the mode:
 - **Dedicated image:** zsh if your terminal-config folder has a `zshrc`,
   otherwise bash, with your settings and shared history (see
   [below](shell-settings)).
-- **`--isolated`:** plain bash with the image's settings and no shared
-  history.
+- **Dedicated image with `--isolated`:** plain bash with the image's settings
+  and no shared history.
 
 T3 threads and `t3-pod claude` share the same Claude Code history, but the
 `t3-pod claude --resume` picker lists only terminal sessions: T3 runs Claude
