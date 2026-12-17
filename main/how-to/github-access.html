@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Give a workspace GitHub access &#8212; t3-pod 0.1.1.dev3+g9a9896ede documentation</title>
+    <title>Give a workspace GitHub access &#8212; t3-pod 0.1.2.dev4+g77c173580 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=719029cf"></script>
+    <script src="../_static/documentation_options.js?v=9babc9eb"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -505,9 +505,10 @@
   <section id="give-a-workspace-github-access">
 <h1>Give a workspace GitHub access<a class="headerlink" href="#give-a-workspace-github-access" title="Link to this heading">#</a></h1>
 <p>The launcher includes host keyring management and shares existing
-<code class="docutils literal notranslate"><span class="pre">gh-auth</span></code> profiles. On Ubuntu it uses the system Python, <code class="docutils literal notranslate"><span class="pre">python3-gi</span></code>,
-<code class="docutils literal notranslate"><span class="pre">gir1.2-secret-1</span></code> and an unlocked desktop keyring. Run these commands
-on the host, even without a running workspace.</p>
+<code class="docutils literal notranslate"><span class="pre">gh-auth</span></code> profiles. It uses the system Python and an unlocked desktop
+keyring, with <code class="docutils literal notranslate"><span class="pre">python3-gi</span></code> and <code class="docutils literal notranslate"><span class="pre">gir1.2-secret-1</span></code> on Ubuntu, or
+<code class="docutils literal notranslate"><span class="pre">python3-gobject</span></code> and <code class="docutils literal notranslate"><span class="pre">libsecret</span></code> on RHEL. Run these commands on the host,
+even without a running workspace.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>gh-auth<span class="w"> </span>--add<span class="w"> </span><span class="nb">readonly</span>
 t3-pod<span class="w"> </span>gh-auth<span class="w"> </span>--saved
 </pre></div>
