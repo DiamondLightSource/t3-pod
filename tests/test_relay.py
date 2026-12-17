@@ -245,7 +245,8 @@ def namespace(targets: dict[int, tuple[str, int]] | None = None):
         patch.object(relay, "write_hosts") as hosts,
         patch.object(relay, "original", side_effect=original),
     ):
-        identity.return_value.changed.return_value = False
+        identity.return_value.state.return_value = b"t0"
+        identity.return_value.started = b"t0"
         identity.return_value.cid = "a" * 64
         yield identity, inspect, configure, hosts
 
@@ -388,11 +389,198 @@ def test_direct_connection_refused():
 def test_lifetime_change_clears_grants():
     with namespace() as (identity, *_), session() as (folder, control):
         relay.request(folder, "grant 192.0.2.1")
-        identity.return_value.changed.return_value = True
+        identity.return_value.state.return_value = b""
         with pytest.raises(ValueError, match="lifetime"):
             relay.request(folder, "list")
         assert control.grants == {}
         assert control.relay is None
+
+
+def test_unanswered_check_keeps_grants_and_only_removes():
+    def listen(_pid: int, port: int = 0):
+        # A separate loopback address stands in for the pod's namespace.
+        return socket.create_server(("127.0.0.2", port))
+
+    with loopback(0) as first, loopback(0) as second:
+        ports = [s.getsockname()[1] for s in (first, second)]
+    forward, reverse = f"{ports[0]}:{ports[0]}", f"127.0.0.1:{ports[1]}"
+    with (
+        namespace() as (identity, inspect, configure, hosts),
+        patch.object(relay, "listen", side_effect=listen),
+        session() as (folder, control),
+    ):
+        relay.request(folder, "grant 192.0.2.1")
+        relay.request(folder, "grant 192.0.2.2")
+        relay.request(folder, f"grant {reverse}")
+        relay.request(folder, f"forward {forward}")
+        state = identity.return_value.state
+        grants = dict(control.grants)
+        live, peer = socket.socketpair()
+        with live, peer:
+            control.active[live, peer] = ("192.0.2.1", 22)
+            state.return_value = None
+            for command in ("list", "forward", "grant 192.0.2.3", "forward 8001"):
+                with pytest.raises(ValueError, match="Podman did not answer"):
+                    relay.request(folder, command)
+            # The answer can also stop coming after the first check, when the
+            # container may have restarted with another PID.
+            inspect.return_value = "9999 /other\n"
+            for command in ("grant 127.0.0.1:8002", "forward 8001"):
+                state.side_effect = [b"t0", None]
+                with pytest.raises(ValueError, match="Podman did not answer"):
+                    relay.request(folder, command)
+            state.side_effect = None
+            assert control.grants == grants and len(control.forwards) == 1
+            assert list(control.reverse) == [reverse]
+            assert control.relay
+            assert (control.pid, control.hosts) == (4321, "/hosts")
+            configure.reset_mock()
+            hosts.reset_mock()
+            reply = relay.request(folder, "revoke 192.0.2.2")
+            assert "/etc/hosts may be stale" in reply
+            live.sendall(b"open")
+            assert peer.recv(4) == b"open"
+            relay.request(folder, "revoke 192.0.2.1")
+            assert peer.recv(1) == b""
+            control.active.clear()
+        assert relay.request(folder, f"revoke {reverse}") == "TCP grants: none"
+        assert relay.request(folder, f"unforward {forward}") == "Forwards: none"
+        assert not control.reverse
+        configure.assert_not_called()
+        hosts.assert_not_called()
+        state.return_value = b"t0"
+        assert relay.request(folder, "list") == "TCP grants: none"
+        # The next private grant replaces the stale rules and names.
+        assert relay.request(folder, "grant 192.0.2.4") == "TCP grants: 192.0.2.4"
+        assert configure.call_args.args[2] == [relay.parse("192.0.2.4")]
+        assert hosts.call_args.args[1] == [relay.parse("192.0.2.4")]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        subprocess.CalledProcessError(125, "podman"),
+        subprocess.TimeoutExpired("podman", 30),
+    ],
+)
+@pytest.mark.parametrize(
+    "state, message, kept",
+    [
+        (b"", "lifetime changed", False),  # Removed since the first check.
+        (None, "Podman did not answer", True),
+        (b"t0", "podman", True),  # Still running: the inspection's own error.
+    ],
+)
+def test_failed_inspection_clears_access_only_if_the_container_is_gone(
+    error: Exception, state: bytes | None, message: str, kept: bool
+):
+    with loopback(0) as fixture:
+        port = fixture.getsockname()[1]
+    with namespace() as (identity, inspect, *_), session() as (folder, control):
+        relay.request(folder, "grant 192.0.2.1")
+        relay.request(folder, f"forward {port}")
+        inspect.side_effect = error
+        identity.return_value.state.side_effect = [b"t0", state]
+        with pytest.raises(ValueError, match=message):
+            relay.request(folder, "grant 127.0.0.1:8002")
+        assert not control.reverse
+        assert list(control.grants) == (["192.0.2.1"] if kept else [])
+        assert bool(control.forwards) == (control.relay is not None) == kept
+
+
+def test_revoke_after_an_unanswered_one_updates_the_container():
+    with namespace() as (identity, _, configure, hosts), session() as (folder, _):
+        relay.request(folder, "grant 192.0.2.1")
+        relay.request(folder, "grant 192.0.2.2")
+        identity.return_value.state.return_value = None
+        relay.request(folder, "revoke 192.0.2.1")
+        identity.return_value.state.return_value = b"t0"
+        assert relay.request(folder, "revoke 192.0.2.2") == "TCP grants: none"
+        assert configure.call_args.args[2] == hosts.call_args.args[1] == []
+
+
+def test_unanswered_revoke_stays_revoked_through_stale_rules():
+    targets: dict[int, tuple[str, int]] = {}
+    with (
+        loopback(0) as fixture,
+        namespace(targets) as (identity, *_),
+        session() as (folder, control),
+    ):
+        fixture.settimeout(0.2)
+        relay.request(folder, "grant 192.0.2.1")
+        target = fixture.getsockname()
+        control.grants["fixture"] = grant(target)
+        identity.return_value.state.return_value = None
+        relay.request(folder, "revoke fixture")
+        # The pod's rule still redirects to the relay, which refuses it.
+        with dial(control, targets, target) as client:
+            assert client.recv(1) == b""
+        with pytest.raises(TimeoutError):
+            fixture.accept()
+
+
+@pytest.mark.parametrize(
+    "command, answer, states",
+    [
+        ("grant 127.0.0.1:8002", "9999 /other\n", [b"t0", b"t1"]),
+        ("grant 127.0.0.1:8002", "0 \n", [b"t0", None]),
+        ("forward 8001", "", [b"t0", b"t1"]),
+    ],
+)
+def test_change_found_at_the_second_check_clears_access(
+    command: str, answer: str, states: list[bytes | None]
+):
+    with loopback(0) as fixture:
+        port = fixture.getsockname()[1]
+    with namespace() as (identity, inspect, *_), session() as (folder, control):
+        relay.request(folder, "grant 192.0.2.1")
+        relay.request(folder, f"forward {port}")
+        inspect.return_value = answer
+        identity.return_value.state.side_effect = states
+        with pytest.raises(ValueError, match="lifetime"):
+            relay.request(folder, command)
+        assert control.grants == {} and control.relay is None
+        assert not control.forwards and not control.reverse
+
+
+@pytest.mark.parametrize(
+    "command, value, sent",
+    [
+        ("tcp", "192.0.2.1", "revoke 192.0.2.1"),
+        ("forward", "8001:8001", "unforward 8001:8001"),
+    ],
+)
+def test_revoke_reaches_the_session_without_podman(
+    tmp_path: Path, command: str, value: str, sent: str
+):
+    from t3_pod import runtime
+
+    project = tmp_path / "project"
+    project.mkdir()
+    error = subprocess.CalledProcessError(125, "podman")
+    args = [command, "--project", str(project)]
+    with (
+        patch.object(runtime, "STATE", tmp_path / "state"),
+        patch.object(runtime, "podman", side_effect=error),
+        patch.object(cli, "podman", side_effect=error),
+        patch.object(relay, "request", return_value="done") as request,
+    ):
+        workspace = runtime.Workspace(project)
+        workspace.record.write_text("a" * 64)
+        for access in ([value] if command == "forward" else ["--grant", value], []):
+            assert cli.main([*args, *access]) == 1
+        request.assert_not_called()
+        assert cli.main([*args, "--revoke", value]) == 0
+        request.assert_called_once_with(workspace.state / ("a" * 64), sent)
+
+
+def test_unanswered_check_before_first_grant():
+    with namespace() as (identity, _, configure, _), session() as (folder, control):
+        identity.return_value.state.side_effect = [b"t0", None]
+        with pytest.raises(ValueError, match="Podman did not answer"):
+            relay.request(folder, "grant 192.0.2.1")
+        assert control.grants == {} and control.relay is None
+        configure.assert_not_called()
 
 
 def test_launch_grants():
@@ -847,7 +1035,7 @@ def test_launch_forward_lifetime(tmp_path: Path):
         assert control.apply("forward") == f"Forwards: {port}:{port}"
         with pytest.raises(ValueError, match="already forwarded"):
             control.apply(f"grant 127.0.0.1:{port}")
-        identity.return_value.changed.return_value = True
+        identity.return_value.state.return_value = b""
         with pytest.raises(ValueError, match="lifetime"):
             control.apply("forward")
         assert not control.forwards

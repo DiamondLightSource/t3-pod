@@ -464,18 +464,37 @@ class Control(socketserver.UnixStreamServer):
             with self.lock:
                 del self.active[client, upstream]
 
-    def inspect(self):
-        info = subprocess.check_output(
-            [
-                *("podman", "container", "inspect", self.session.cid),
-                *("-f", "{{.State.Pid}} {{.HostsPath}}"),
-            ],
-            text=True,
-            timeout=30,
-        ).split(" ", 1)
-        self.pid, self.hosts = int(info[0]), info[1].strip()
-        if self.pid <= 0 or self.session.changed():
+    def confirm(self, removing: bool = False) -> bool:
+        """Whether Podman says this container lifetime continues. If it says
+        otherwise, clear all access. Without an answer, access stays and can
+        only be removed."""
+        state = self.session.state()
+        if state is None and not removing:
+            raise ValueError("Podman did not answer. Try again")
+        if state is not None and state != self.session.started:
+            self.clear()
             raise ValueError("Container lifetime changed")
+        return state is not None
+
+    def inspect(self):
+        try:
+            info = subprocess.check_output(
+                [
+                    *("podman", "container", "inspect", self.session.cid),
+                    *("-f", "{{.State.Pid}} {{.HostsPath}}"),
+                ],
+                text=True,
+                timeout=30,
+            ).split(" ", 1)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            self.confirm()  # Clears all access if the container is gone.
+            raise
+        pid, hosts = int(info[0]), info[1].strip()
+        if pid <= 0:
+            self.clear()
+            raise ValueError("Container lifetime changed")
+        self.confirm()
+        self.pid, self.hosts = pid, hosts
 
     def start(self):
         self.inspect()
@@ -489,8 +508,9 @@ class Control(socketserver.UnixStreamServer):
                 if not any(g.permits(*target) for g in grants.values()):
                     close(pair)
 
-    def update(self, grants: dict[str, Grant]) -> str:
-        """Apply ``grants``. Return a warning if /etc/hosts was not updated."""
+    def update(self, grants: dict[str, Grant], confirmed: bool = True) -> str:
+        """Apply ``grants``. Return a warning if the container's side was not
+        updated, as when its lifetime is not ``confirmed``."""
         # Dedicated listeners avoid redirecting an occupied pod port or
         # adding the host loopback address to the private-address rules.
         local = {k: g for k, g in grants.items() if g.local}
@@ -513,6 +533,15 @@ class Control(socketserver.UnixStreamServer):
         if private == [g for g in self.grants.values() if not g.local]:
             self.commit(grants)
             return ""
+        if not confirmed:
+            # The PID and hosts path could now belong to something else. Stale
+            # rules only lead to the relay, which refuses what is not granted.
+            self.commit(grants)
+            return (
+                " (warning: Podman did not answer, so the workspace's redirect "
+                "rules and /etc/hosts may be stale until the next change to a "
+                "private address)"
+            )
         if self.relay is None:
             self.start()
         assert self.relay
@@ -538,8 +567,7 @@ class Control(socketserver.UnixStreamServer):
 
     def bind(self, listener: socket.socket, pod: int | None) -> Loopback:
         try:
-            if self.session.changed():
-                raise ValueError("Container lifetime changed")
+            self.confirm()
             server = Loopback(listener, self, pod)
             threading.Thread(
                 target=server.serve_forever, args=(0.05,), daemon=True
@@ -569,12 +597,10 @@ class Control(socketserver.UnixStreamServer):
         return "Forwards: " + (shown or "none")
 
     def apply(self, command: str) -> str:
-        if self.session.changed():
-            self.clear()
-            raise ValueError("Container lifetime changed")
+        action, _, value = command.partition(" ")
+        confirmed = self.confirm(removing=action in ("revoke", "unforward"))
         warning = ""
         if command != "list":
-            action, _, value = command.partition(" ")
             if action in ("forward", "unforward"):
                 return self.forward(action, value)
             if action == "grant":
@@ -587,7 +613,7 @@ class Control(socketserver.UnixStreamServer):
                 if text not in self.grants:
                     raise ValueError("Not granted")
                 warning = self.update(
-                    {k: g for k, g in self.grants.items() if k != text}
+                    {k: g for k, g in self.grants.items() if k != text}, confirmed
                 )
             else:
                 raise ValueError("Invalid action")
