@@ -106,7 +106,9 @@ and PR controls separately.
    it. Test **Open browser** in a sign-in dialog. Expect one desktop tab
    per activation and no confined popup. Keep sign-in addresses, codes
    and tokens out of recordings and reports.
-5. Close T3 and reopen with `t3-pod window` in the same project.
+5. Run `t3-pod shell` in a host terminal and leave it open, as the session
+   stops when nothing is attached. Close T3 and reopen with `t3-pod window`
+   in the same project.
    Repeat the click and pairing checks. Record the Chromium version,
    desktop and any popup, distinguishing script-created windows from
    ordinary links.
