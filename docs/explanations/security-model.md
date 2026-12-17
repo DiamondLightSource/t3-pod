@@ -154,10 +154,10 @@ hosting, public relays, route changes and globally addressed internal
 services behind a default route need additional site policy. Browser
 network confinement does not protect a desktop against another process
 running as the same user. SELinux does not confine the containers:
-labelling is disabled so they can reach the host broker sockets. Launch
-has been checked on a DLS RHEL 8 workstation with enforcing SELinux, but
-full deployment validation there and on production networks is still
-outstanding. See [](../how-to/deployment.md).
+labelling is disabled so they can reach the host broker sockets. The
+host acceptance suite and deployment probe passed on a DLS RHEL 8
+workstation with enforcing SELinux, but the SELinux denial review and
+validation on production networks are still outstanding. See [](../how-to/deployment.md).
 
 A separate GitLab broker accepts a session grant for one DNS name and
 profile. An explicit private IPv4 pin allows only GitLab routes on port 443
