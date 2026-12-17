@@ -112,6 +112,8 @@ def run(workspace: Workspace, profile: Path) -> None:
                 --clear-groups cat /user-terminal-config/bashrc; then exit 1; fi
             cat /proc/[0-9]*/environ | tr '\\0' '\\n' | grep -qx SHELL=/usr/bin/zsh
             zsh -ic '[[ $ZSH_THEME == dst ]] && (( $+functions[git_prompt_info] ))'
+            bash -ic 'printf "echo %s\\n" {1..3000} >> "$HISTFILE"; bash -ic true
+                (( $(wc -l < "$HISTFILE") >= 3000 ))'
             bash -ic 'history -s echo bash-fixture; history -a'
             zsh -ic 'print -s echo zsh-fixture; fc -W'
             test /root/.config/terminal-config/.env -ef /user-terminal-config/.env

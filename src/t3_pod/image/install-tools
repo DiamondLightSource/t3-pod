@@ -83,6 +83,8 @@ cat >> /opt/home/.bashrc <<'EOF'
 
 # The user's own settings, if any.
 [ ! -f "$USER_TERMINAL_CONFIG/bashrc" ] || . "$USER_TERMINAL_CONFIG/bashrc"
+# A nested bash would cut an inherited history file to the 2000 lines set above.
+export -n HISTFILE
 EOF
 cat > /opt/home/.zshrc <<'EOF'
 # The user's own settings, if any.
