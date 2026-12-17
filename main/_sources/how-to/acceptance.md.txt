@@ -41,9 +41,37 @@ Review failure output for sensitive details before sharing reports.
 Archive each XML report with the release's test artifacts. The suite records
 the launcher version, checkout commit, image ID and Podman version. Compare
 cases by name and profile on the same host. Investigate a previous pass
-becoming a failure. Mark a missing or skipped case as unverified. Append a
+becoming a failure. Mark a missing or skipped case as unverified. Add a
 dated section below for each release, including any manual results. Keep
 raw logs, tokens, sign-in links and account names out of this page.
+
+## 0.1.1 — 17 December 2026
+
+First automated host run, for tag `0.1.1` (`9a9896e`) with the published
+workspace image, Podman 4.9.4 on RHEL 8. All 12 default cases passed.
+The b8 desktop and live account checks below were not repeated.
+
+| Repeatable check | Result | Notes |
+| --- | --- | --- |
+| 12 default cases | Pass | Includes `test_verify` in all four profiles. |
+| `test_apt` | Pass | Passed on a rerun by itself. The first attempt timed out after 300 seconds, cause not established. |
+| `test_lan` | Unverified | Skipped in both profiles. Needs an isolated test network. |
+
+### EPICS with host Phoebus
+
+| Check | Result | Evidence or remaining gap |
+| --- | --- | --- |
+| Channel Access over `t3-pod forward` | Pass | Phoebus in the ec-phoebus container on the host read and wrote PVs from a soft IOC in a dedicated workspace, following the [TCP steps](#epics-ca-tcp). Revoking the forward disconnected both PVs. The IOC kept running. |
+| PV Access, CA gateway, multiple IOCs | Unverified | See [issue 33](https://github.com/DiamondLightSource/t3-pod/issues/33). |
+
+### RHEL 8 with enforcing SELinux
+
+| Check | Result | Evidence or remaining gap |
+| --- | --- | --- |
+| `tests.deployment --require-selinux` | Pass | SELinux enabled in Podman and enforcing. File ownership, isolated network, proxy loss and the confined headless browser passed, with the project on local scratch storage. |
+| GitHub profiles in the host keyring | Fail | `gh-auth --saved`, `gh-auth --add readonly` and the automatic `readonly` grant fail with the libsecret 0.18 in RHEL 8. `--grant` works. Fixed after 0.1.1 by [PR 92](https://github.com/DiamondLightSource/t3-pod/pull/92). |
+| SELinux audit denials | Unverified | Review the denials logged during the run, as the [DLS guide](dls.md) asks. |
+| Site GitLab | Pass | `tests/gitlab_smoke.py` refused reads before the grant, passed all its checks during it, including refusing an ungranted profile, and refused reads again after removal. Unlike the [DLS guide](dls.md), this used a personal read-only token, the everyday host account and an existing project. |
 
 ## 0.1.0b8 — 16 December 2026
 

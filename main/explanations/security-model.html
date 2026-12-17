@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Security model and limits &#8212; t3-pod 0.1.2.dev4+g77c173580 documentation</title>
+    <title>Security model and limits &#8212; t3-pod 0.1.2.dev7+g5eb080eb8 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=9babc9eb"></script>
+    <script src="../_static/documentation_options.js?v=266bbbda"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -675,10 +675,10 @@ hosting, public relays, route changes and globally addressed internal
 services behind a default route need additional site policy. Browser
 network confinement does not protect a desktop against another process
 running as the same user. SELinux does not confine the containers:
-labelling is disabled so they can reach the host broker sockets. Launch
-has been checked on a DLS RHEL 8 workstation with enforcing SELinux, but
-full deployment validation there and on production networks is still
-outstanding. See <a class="reference internal" href="../how-to/deployment.html"><span class="std std-doc">Check a prospective deployment</span></a>.</p>
+labelling is disabled so they can reach the host broker sockets. The
+host acceptance suite and deployment probe passed on a DLS RHEL 8
+workstation with enforcing SELinux, but the SELinux denial review and
+validation on production networks are still outstanding. See <a class="reference internal" href="../how-to/deployment.html"><span class="std std-doc">Check a prospective deployment</span></a>.</p>
 <p>A separate GitLab broker accepts a session grant for one DNS name and
 profile. An explicit private IPv4 pin allows only GitLab routes on port 443
 at that address, subject to DNS, host route checks, the live HTTPS hostname policy

@@ -134,13 +134,24 @@ EPICS_CA_AUTO_ADDR_LIST=NO EPICS_CA_ADDR_LIST='' \
 t3-pod forward --revoke 15064
 ```
 
+For Phoebus on the host, put the forwarded endpoint in the `settings.ini`
+passed with `-settings`, then restart Phoebus. A Phoebus container needs
+host networking to reach the host's loopback.
+
+```ini
+org.phoebus.pv.ca/name_servers=127.0.0.1:15064
+```
+
+Phoebus still broadcasts searches on the host's networks, so it could find
+and write to a real PV with the same name. Use PV names unique to the test.
+
 For the opposite direction, run the IOC on host loopback instead. On the
 host run `t3-pod tcp --grant 127.0.0.1:15064`, run the same `caget` command
 with all three variables **inside the workspace**, then run
 `t3-pod tcp --revoke 127.0.0.1:15064` on the host.
 
 The [EPICS client settings](https://docs.epics-controls.org/en/latest/ca-ref/configuration.html)
-disable automatic and explicit UDP search destinations and select TCP
+used with `caget` disable automatic and explicit UDP search destinations and select TCP
 name servers. Clients that rely on broadcast will not work.
 [CA search](https://docs.epics-controls.org/en/latest/internal/ca_protocol.html)
 returns a server address and port. The client opens or reuses a TCP circuit

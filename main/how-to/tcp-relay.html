@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Reach devices over TCP &#8212; t3-pod 0.1.2.dev4+g77c173580 documentation</title>
+    <title>Reach devices over TCP &#8212; t3-pod 0.1.2.dev7+g5eb080eb8 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=9babc9eb"></script>
+    <script src="../_static/documentation_options.js?v=266bbbda"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -621,12 +621,20 @@ on the host in the project directory.</p>
 t3-pod<span class="w"> </span>forward<span class="w"> </span>--revoke<span class="w"> </span><span class="m">15064</span>
 </pre></div>
 </div>
+<p>For Phoebus on the host, put the forwarded endpoint in the <code class="docutils literal notranslate"><span class="pre">settings.ini</span></code>
+passed with <code class="docutils literal notranslate"><span class="pre">-settings</span></code>, then restart Phoebus. A Phoebus container needs
+host networking to reach the host’s loopback.</p>
+<div class="highlight-ini notranslate"><div class="highlight"><pre><span></span><span class="na">org.phoebus.pv.ca/name_servers</span><span class="o">=</span><span class="s">127.0.0.1:15064</span>
+</pre></div>
+</div>
+<p>Phoebus still broadcasts searches on the host’s networks, so it could find
+and write to a real PV with the same name. Use PV names unique to the test.</p>
 <p>For the opposite direction, run the IOC on host loopback instead. On the
 host run <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">tcp</span> <span class="pre">--grant</span> <span class="pre">127.0.0.1:15064</span></code>, run the same <code class="docutils literal notranslate"><span class="pre">caget</span></code> command
 with all three variables <strong>inside the workspace</strong>, then run
 <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">tcp</span> <span class="pre">--revoke</span> <span class="pre">127.0.0.1:15064</span></code> on the host.</p>
 <p>The <a class="reference external" href="https://docs.epics-controls.org/en/latest/ca-ref/configuration.html">EPICS client settings</a>
-disable automatic and explicit UDP search destinations and select TCP
+used with <code class="docutils literal notranslate"><span class="pre">caget</span></code> disable automatic and explicit UDP search destinations and select TCP
 name servers. Clients that rely on broadcast will not work.
 <a class="reference external" href="https://docs.epics-controls.org/en/latest/internal/ca_protocol.html">CA search</a>
 returns a server address and port. The client opens or reuses a TCP circuit

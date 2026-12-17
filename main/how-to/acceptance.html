@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Compare release acceptance results &#8212; t3-pod 0.1.2.dev4+g77c173580 documentation</title>
+    <title>Compare release acceptance results &#8212; t3-pod 0.1.2.dev7+g5eb080eb8 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=9babc9eb"></script>
+    <script src="../_static/documentation_options.js?v=266bbbda"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -542,9 +542,90 @@ not authentication or routing to a real DLS device.</p></li>
 Archive each XML report with the release’s test artifacts. The suite records
 the launcher version, checkout commit, image ID and Podman version. Compare
 cases by name and profile on the same host. Investigate a previous pass
-becoming a failure. Mark a missing or skipped case as unverified. Append a
+becoming a failure. Mark a missing or skipped case as unverified. Add a
 dated section below for each release, including any manual results. Keep
 raw logs, tokens, sign-in links and account names out of this page.</p>
+</section>
+<section id="december-2026">
+<h2>0.1.1 — 17 December 2026<a class="headerlink" href="#december-2026" title="Link to this heading">#</a></h2>
+<p>First automated host run, for tag <code class="docutils literal notranslate"><span class="pre">0.1.1</span></code> (<code class="docutils literal notranslate"><span class="pre">9a9896e</span></code>) with the published
+workspace image, Podman 4.9.4 on RHEL 8. All 12 default cases passed.
+The b8 desktop and live account checks below were not repeated.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Repeatable check</p></th>
+<th class="head"><p>Result</p></th>
+<th class="head"><p>Notes</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>12 default cases</p></td>
+<td><p>Pass</p></td>
+<td><p>Includes <code class="docutils literal notranslate"><span class="pre">test_verify</span></code> in all four profiles.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">test_apt</span></code></p></td>
+<td><p>Pass</p></td>
+<td><p>Passed on a rerun by itself. The first attempt timed out after 300 seconds, cause not established.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">test_lan</span></code></p></td>
+<td><p>Unverified</p></td>
+<td><p>Skipped in both profiles. Needs an isolated test network.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<section id="epics-with-host-phoebus">
+<h3>EPICS with host Phoebus<a class="headerlink" href="#epics-with-host-phoebus" title="Link to this heading">#</a></h3>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Check</p></th>
+<th class="head"><p>Result</p></th>
+<th class="head"><p>Evidence or remaining gap</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Channel Access over <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">forward</span></code></p></td>
+<td><p>Pass</p></td>
+<td><p>Phoebus in the ec-phoebus container on the host read and wrote PVs from a soft IOC in a dedicated workspace, following the <a class="reference internal" href="tcp-relay.html#epics-ca-tcp"><span class="std std-ref">TCP steps</span></a>. Revoking the forward disconnected both PVs. The IOC kept running.</p></td>
+</tr>
+<tr class="row-odd"><td><p>PV Access, CA gateway, multiple IOCs</p></td>
+<td><p>Unverified</p></td>
+<td><p>See <a class="reference external" href="https://github.com/DiamondLightSource/t3-pod/issues/33">issue 33</a>.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="rhel-8-with-enforcing-selinux">
+<h3>RHEL 8 with enforcing SELinux<a class="headerlink" href="#rhel-8-with-enforcing-selinux" title="Link to this heading">#</a></h3>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Check</p></th>
+<th class="head"><p>Result</p></th>
+<th class="head"><p>Evidence or remaining gap</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tests.deployment</span> <span class="pre">--require-selinux</span></code></p></td>
+<td><p>Pass</p></td>
+<td><p>SELinux enabled in Podman and enforcing. File ownership, isolated network, proxy loss and the confined headless browser passed, with the project on local scratch storage.</p></td>
+</tr>
+<tr class="row-odd"><td><p>GitHub profiles in the host keyring</p></td>
+<td><p>Fail</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">gh-auth</span> <span class="pre">--saved</span></code>, <code class="docutils literal notranslate"><span class="pre">gh-auth</span> <span class="pre">--add</span> <span class="pre">readonly</span></code> and the automatic <code class="docutils literal notranslate"><span class="pre">readonly</span></code> grant fail with the libsecret 0.18 in RHEL 8. <code class="docutils literal notranslate"><span class="pre">--grant</span></code> works. Fixed after 0.1.1 by <a class="reference external" href="https://github.com/DiamondLightSource/t3-pod/pull/92">PR 92</a>.</p></td>
+</tr>
+<tr class="row-even"><td><p>SELinux audit denials</p></td>
+<td><p>Unverified</p></td>
+<td><p>Review the denials logged during the run, as the <a class="reference internal" href="dls.html"><span class="std std-doc">DLS guide</span></a> asks.</p></td>
+</tr>
+<tr class="row-odd"><td><p>Site GitLab</p></td>
+<td><p>Pass</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">tests/gitlab_smoke.py</span></code> refused reads before the grant, passed all its checks during it, including refusing an ungranted profile, and refused reads again after removal. Unlike the <a class="reference internal" href="dls.html"><span class="std std-doc">DLS guide</span></a>, this used a personal read-only token, the everyday host account and an existing project.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
 </section>
 <section id="b8-16-december-2026">
 <h2>0.1.0b8 — 16 December 2026<a class="headerlink" href="#b8-16-december-2026" title="Link to this heading">#</a></h2>
@@ -708,6 +789,11 @@ Dockerfile change and prompts following verbose build logs.</p></li>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#run-on-the-host">Run on the host</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#december-2026">0.1.1 — 17 December 2026</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#epics-with-host-phoebus">EPICS with host Phoebus</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#rhel-8-with-enforcing-selinux">RHEL 8 with enforcing SELinux</a></li>
+</ul>
+</li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#b8-16-december-2026">0.1.0b8 — 16 December 2026</a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#desktop-and-live-accounts">Desktop and live accounts</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#changes-to-check-after-b8">Changes to check after b8</a></li>
