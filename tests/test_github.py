@@ -732,6 +732,24 @@ def test_secret_service(capsys: pytest.CaptureFixture[str]):
             _keyring.main()
 
 
+@pytest.mark.parametrize(
+    "error, message",
+    [
+        (ImportError(), "python3-gobject"),
+        (AttributeError("no search"), "unlocked .AttributeError: no search."),
+    ],
+)
+def test_keyring_errors(error: Exception, message: str):
+    from t3_pod import _keyring
+
+    with (
+        patch("importlib.import_module", side_effect=error),
+        patch.object(sys, "argv", ["bridge", "status", ""]),
+        pytest.raises(SystemExit, match=message),
+    ):
+        runpy.run_path(str(_keyring.__file__), run_name="__main__")
+
+
 def test_review_ci_and_release(tmp_path: Path):
     path = tmp_path / "github"
     repo = "repos/org/repo/"
