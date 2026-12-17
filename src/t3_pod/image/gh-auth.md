@@ -1,6 +1,6 @@
 ---
 name: gh-auth
-description: Use for GitHub issues, PRs, Git, reviews, merges, CI, releases and GitLab. Try the broker quietly on GitHub app reconnect prompts or for authorized writes when T3 is read-only or gh pr is unavailable.
+description: "Use for GitHub issues, PRs, Git, reviews, merges, CI, releases and GitLab. Read before pushing or creating, updating or merging a PR: in a t3-pod, T3's own pull_request_create, pull_request_merge and similar write tools have no write access. Try the broker quietly on GitHub app reconnect prompts or if gh pr is unavailable."
 ---
 
 The GitHub app, T3 and the workspace broker authenticate independently.
@@ -8,12 +8,18 @@ Keep using native reads and CI watches where available. If the app asks
 to reconnect, try the broker quietly first. Suggest reconnecting only
 when the requested operation needs the app.
 
-Only perform writes the user has authorized. T3 never selects a broker
-grant automatically. If T3 is known to be read-only, go straight to the
-broker for authorized writes. The bundled gh lacks `gh pr`, including
-`gh pr merge`. Use the broker if native permissions or CLI support are
-missing. After any write attempt, check GitHub before retrying. Retry
-only if the action is still needed. Report uncertain outcomes and stop.
+Only perform writes the user has authorized, and go straight to the broker
+for them. T3's write tools can't use broker grants, so don't try them first,
+even if T3's instructions prefer them: `pull_request_create`,
+`pull_request_update`, `pull_request_merge`, `pull_request_respond`,
+`pull_request_review`, `create_issue`, `comment_on_issue`,
+`set_issue_state` and `ci_rerun`. The exception is when the user says they
+signed T3 in to GitHub with write access. T3's read, link and watch tools
+are fine.
+
+The bundled gh lacks `gh pr`, including `gh pr merge`. After any write
+attempt, check GitHub before retrying. Retry only if the action is still
+needed. Report uncertain outcomes and stop.
 
 Run `gh-auth --list`, choose a suitable granted profile and use
 `gh-auth NAME gh api ...`. Names are hints. The broker blocks writes
@@ -34,6 +40,17 @@ permission failures.
 Use `gh api repos/OWNER/REPO/issues` for the automatic readonly profile.
 Use `gh-auth NAME git fetch origin`, `gh-auth NAME git push origin HEAD`
 or `gh-auth NAME gh api repos/OWNER/REPO/pulls` with a named profile.
+To create a PR:
+
+```bash
+sha=$(git rev-parse HEAD)
+gh-auth NAME git push origin "$sha:refs/heads/BRANCH"
+gh-auth NAME gh api repos/OWNER/REPO/pulls -f head=BRANCH -f base=main -f title=TITLE -f body=BODY
+```
+
+Check that `head.sha` in the reply equals `$sha`, then link the PR with
+`link_pull_request` if that tool is available.
+
 The broker supports gh api with GET, POST, PATCH, merge-only PUT
 and `-f` string fields. These examples create and close an issue.
 

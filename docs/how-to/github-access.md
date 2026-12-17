@@ -79,6 +79,9 @@ gh-auth edit gh api repos/OWNER/REPO/pulls \
   -f head=my-branch -f base=main -f title=Example
 ```
 
+T3's **Create PR** button can't use a broker grant. Ask the agent to create the
+pull request, or use the commands above.
+
 If a write fails, check GitHub before trying again, in case it went through.
 Codex's own command sandbox can block these commands. If so, run them in a T3
 terminal.
