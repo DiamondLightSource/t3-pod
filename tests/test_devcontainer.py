@@ -1186,6 +1186,42 @@ def test_mounts_containing_home_are_refused(
         make_plan(project, data)
 
 
+def test_runtime_folder_as_podman_run_root(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """DLS hosts set runRoot to XDG_RUNTIME_DIR, which also holds bindfs views."""
+    run = project.parent.parent / "run"
+    store = {"graphRoot": "/graph", "volumePath": "/graph/volumes"}
+    store |= {"runRoot": str(run), "graphDriverName": "overlay"}
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(run))
+    monkeypatch.setattr(runtime, "podman", MagicMock(return_value=json.dumps(store)))
+    monkeypatch.setattr(devcontainer, "container_storage", runtime.container_storage)
+    data = configuration(project)
+    mount = data["configuration"]["mounts"][0]
+    mount["source"] = str(run / "dls-ro/dls_sw")
+    _, plan = make_plan(project, data)
+    assert (run / "dls-ro/dls_sw", "/user-terminal-config", True) in plan.binds
+    for source in (run / "overlay-containers/x", run / "libpod"):
+        mount["source"] = str(source)
+        with pytest.raises(ValueError, match="Podman's storage"):
+            make_plan(project, data)
+
+
+@pytest.mark.parametrize(
+    "name", ["docker", "gcr", "gnupg", "keyring", "systemd", "t3-pod/x"]
+)
+def test_runtime_socket_folders_are_refused(
+    project: Path, monkeypatch: pytest.MonkeyPatch, name: str
+):
+    run = project.parent.parent / "run"
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(run))
+    data = configuration(project)
+    mount = data["configuration"]["mounts"][0]
+    mount |= {"source": str(run / name), "readonly": True}
+    with pytest.raises(ValueError, match="exposes sockets"):
+        make_plan(project, data)
+
+
 def test_mounts_overlapping_podman_storage_are_refused(project: Path):
     data = configuration(project)
     storage = devcontainer.container_storage()[0]

@@ -123,7 +123,18 @@ def check_tree(path: Path) -> None:
 def container_storage() -> list[Path]:
     """Podman's storage and configuration, which no mount may overlap."""
     store = json.loads(podman("info", "--format", "{{json .Store}}"))
-    paths = [Path(store[key]) for key in ("graphRoot", "runRoot", "volumePath")]
+    run = Path(store["runRoot"])
+    paths = [Path(store[key]) for key in ("graphRoot", "volumePath")]
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    if run.resolve() == Path(runtime).resolve():
+        # Some hosts set runRoot to the whole runtime folder, which other
+        # programs share. Protect only what Podman keeps there.
+        driver = store["graphDriverName"]
+        names = [driver, *(f"{driver}-{n}" for n in ("containers", "layers", "locks"))]
+        names += ["containers", "crun", "libpod", "netns", "networks", "podman", "runc"]
+        paths += [run / name for name in names]
+    else:
+        paths.append(run)
     return [*paths, Path.home() / ".config/containers"]
 
 

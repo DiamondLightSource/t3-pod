@@ -816,12 +816,20 @@ def plan(workspace: "Workspace", writable_parent: bool = False) -> Plan:
     guarded = protected()
     runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
     private = [Path.home(), login, STATE, Path.home() / ".config/t3-pod", runtime]
+    agents = ("docker", "gcr", "gnupg", "keyring", "systemd", "t3-pod")
+    sockets = [Path(runtime).resolve() / name for name in agents]
     storage = [p.resolve() for p in container_storage()]
     for source, _, writable in [result_plan.workspace, *result_plan.binds]:
         if any(p.is_relative_to(source) or source.is_relative_to(p) for p in storage):
             raise ValueError(
                 f"Devcontainer mount {str(source)!r} overlaps Podman's storage or "
                 "configuration."
+            )
+        # A read-only bind does not stop a connection to a socket inside it.
+        if any(source.is_relative_to(p) for p in sockets):
+            raise ValueError(
+                f"Devcontainer mount {str(source)!r} exposes sockets that control "
+                "your host session or other t3-pod sessions."
             )
         if any(Path(p).resolve().is_relative_to(source) for p in private):
             raise ValueError(
