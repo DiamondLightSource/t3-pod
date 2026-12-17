@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Security model and limits &#8212; t3-pod 0.1.3.dev6+gce9de9fbd documentation</title>
+    <title>Security model and limits &#8212; t3-pod 0.1.3.dev8+ge4f50b85d documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=0ec6f14d"></script>
+    <script src="../_static/documentation_options.js?v=d874ed0e"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -680,9 +680,9 @@ host acceptance suite and deployment probe passed on a DLS RHEL 8
 workstation with enforcing SELinux, but the SELinux denial review and
 validation on production networks are still outstanding. See <a class="reference internal" href="../how-to/deployment.html"><span class="std std-doc">Check a prospective deployment</span></a>.</p>
 <p>A separate GitLab broker accepts a session grant for one DNS name and
-profile. An explicit private IPv4 pin allows only GitLab routes on port 443
-at that address, subject to DNS, host route checks, the live HTTPS hostname policy
-and TLS verification. CONNECT and TCP permissions stay unchanged.</p>
+profile. A private IPv4 pin, given by the user or looked up on the host when
+granting, allows only GitLab routes on port 443 at that address, subject to
+DNS, host route checks, the live HTTPS hostname policy and TLS verification. CONNECT and TCP permissions stay unchanged.</p>
 <section id="explicit-loopback-forwarding">
 <h3>Explicit loopback forwarding<a class="headerlink" href="#explicit-loopback-forwarding" title="Link to this heading">#</a></h3>
 <p><a class="reference internal" href="../how-to/tcp-relay.html"><span class="std std-doc">Loopback forwards</span></a> expose one workspace port to

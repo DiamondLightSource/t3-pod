@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Check a DLS test workstation &#8212; t3-pod 0.1.3.dev6+gce9de9fbd documentation</title>
+    <title>Check a DLS test workstation &#8212; t3-pod 0.1.3.dev8+ge4f50b85d documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=0ec6f14d"></script>
+    <script src="../_static/documentation_options.js?v=d874ed0e"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -557,9 +557,9 @@ approved lowercase GitLab DNS name in both. In the first start
 <ol class="arabic simple">
 <li><p>In the pod run <code class="docutils literal notranslate"><span class="pre">python3</span> <span class="pre">-I</span> <span class="pre">gitlab_smoke.py</span> <span class="pre">denied</span> <span class="pre">&quot;$host&quot;</span> <span class="pre">&quot;$repo&quot;</span></code>.</p></li>
 <li><p>In the second terminal follow <a class="reference internal" href="gitlab-access.html"><span class="std std-doc">self-managed GitLab</span></a>
-to add and grant only <code class="docutils literal notranslate"><span class="pre">readonly</span></code> for that host. Use the independently
-confirmed private IP pin and a short-lived fixture-only token with
-<code class="docutils literal notranslate"><span class="pre">read_api</span></code> and <code class="docutils literal notranslate"><span class="pre">read_repository</span></code>. Enter it only at the hidden host prompt.</p></li>
+to add and grant only <code class="docutils literal notranslate"><span class="pre">readonly</span></code> for that host. Use <code class="docutils literal notranslate"><span class="pre">--internal-ip</span></code> with
+the independently confirmed private address and a short-lived
+fixture-only token with <code class="docutils literal notranslate"><span class="pre">read_api</span></code> and <code class="docutils literal notranslate"><span class="pre">read_repository</span></code>. Enter it only at the hidden host prompt.</p></li>
 <li><p>In the pod run <code class="docutils literal notranslate"><span class="pre">python3</span> <span class="pre">-I</span> <span class="pre">gitlab_smoke.py</span> <span class="pre">granted</span> <span class="pre">&quot;$host&quot;</span> <span class="pre">&quot;$repo&quot;</span></code>.
 Require the ungranted profile to receive HTTP 403 and both reads to pass.</p></li>
 <li><p>On the host run <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">glab-auth</span> <span class="pre">--host</span> <span class="pre">&quot;$host&quot;</span> <span class="pre">--remove</span> <span class="pre">readonly</span></code>.

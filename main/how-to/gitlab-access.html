@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Give a workspace GitLab access &#8212; t3-pod 0.1.3.dev6+gce9de9fbd documentation</title>
+    <title>Give a workspace GitLab access &#8212; t3-pod 0.1.3.dev8+ge4f50b85d documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=0ec6f14d"></script>
+    <script src="../_static/documentation_options.js?v=d874ed0e"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -538,15 +538,21 @@ redirects. Native T3 integrations use their own authentication.</p>
 <p>Specify the exact DNS name on each host command and use <code class="docutils literal notranslate"><span class="pre">--hostname</span></code> in
 the pod. The <a class="reference internal" href="https-policy.html"><span class="std std-doc">live HTTPS policy</span></a> must permit the name.
 Public destinations use the usual public IPv4 and route checks. For a
-private instance, confirm its address independently and pin it explicitly
-when granting access. Replace both example values below.</p>
+private instance, add <code class="docutils literal notranslate"><span class="pre">--internal</span></code> when granting access. Replace the example
+name below.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>glab-auth<span class="w"> </span>--host<span class="w"> </span>git.example.org<span class="w"> </span>--add<span class="w"> </span><span class="nb">readonly</span>
-t3-pod<span class="w"> </span>glab-auth<span class="w"> </span>--host<span class="w"> </span>git.example.org<span class="w"> </span>--grant<span class="w"> </span><span class="nb">readonly</span><span class="w"> </span>--internal-ip<span class="w"> </span><span class="m">10</span>.20.30.40
+t3-pod<span class="w"> </span>glab-auth<span class="w"> </span>--host<span class="w"> </span>git.example.org<span class="w"> </span>--grant<span class="w"> </span><span class="nb">readonly</span><span class="w"> </span>--internal
 <span class="c1"># In the pod</span>
 glab<span class="w"> </span>--hostname<span class="w"> </span>git.example.org<span class="w"> </span>api<span class="w"> </span>projects/123/issues
 </pre></div>
 </div>
-<p>Every IPv4 answer must match that one RFC 1918 address on every request.
+<p><code class="docutils literal notranslate"><span class="pre">--internal</span></code> looks the name up on the host, then prints and pins its address.
+It needs a single RFC 1918 IPv4 address, and refuses a public one because that
+needs no pin. This trusts the host’s DNS when you grant. To be stricter, confirm
+the address independently and replace <code class="docutils literal notranslate"><span class="pre">--internal</span></code> with
+<code class="docutils literal notranslate"><span class="pre">--internal-ip</span> <span class="pre">10.20.30.40</span></code>, using your own address.</p>
+<p>Every IPv4 answer must match the pinned address on every request. If the
+address changes, requests fail until you grant again.
 The pin permits a private network route but excludes the host’s own
 addresses and individual /32 routes. The host must trust the certificate
 for the DNS name on port 443. This grants no general CONNECT or TCP access.</p>
