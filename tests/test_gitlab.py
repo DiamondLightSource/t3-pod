@@ -48,8 +48,11 @@ def test_host_commands(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
             call("put", "readonly", TOKEN, gitlab=HOST),
         ]
         answer.assert_not_called()
-        ring.reset_mock()
         secret.reset_mock()
+        ring.side_effect = ValueError("Keyring unavailable")
+        assert cli.main([*cmd, "--add", "edit"]) == 1
+        ring.side_effect = None
+        ring.reset_mock()
         assert cli.main([*cmd, "--add", "edit"]) == 1
         ring.assert_called_once_with("status", gitlab=HOST)
         secret.assert_not_called()
