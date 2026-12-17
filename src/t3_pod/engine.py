@@ -59,7 +59,10 @@ def check(info: dict[str, Any], expected: dict[str, Any]) -> None:
 
 def verify(folder: Path, cid: str) -> str:
     info = json.loads(podman(*QUIET, "container", "inspect", cid))[0]
+    # Left behind by a failed check, so the launcher removes the container.
+    (folder / "unsafe").touch()
     check(info, json.loads((folder / "expected.json").read_text()))
+    (folder / "unsafe").unlink()
     (folder / "checked").write_text(info["Id"])
     return info["Id"]
 

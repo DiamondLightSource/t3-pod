@@ -237,6 +237,17 @@ def test_restart_path_is_validated(folder: Path):
         pytest.raises(ValueError),
     ):
         engine.guarded(folder, ["start", "abc"])
+    assert (folder / "unsafe").exists()
+
+
+def test_unanswered_inspection_is_not_a_failed_check(folder: Path):
+    error = subprocess.CalledProcessError(125, "podman")
+    with (
+        patch.object(engine, "podman", side_effect=error),
+        pytest.raises(subprocess.CalledProcessError),
+    ):
+        engine.guarded(folder, ["start", "abc"])
+    assert not (folder / "unsafe").exists()
 
 
 def test_first_exec_starts_relays_once(folder: Path):
@@ -983,6 +994,38 @@ def test_container_removed_on_failure(project: Path, error: BaseException):
             pass
     assert removed == ["rm", "rm"]
     assert not workspace.record.exists()
+
+
+@pytest.mark.parametrize("reused", [False, True])
+@pytest.mark.parametrize("unsafe", [False, True])
+def test_failed_launch_keeps_only_a_safe_reused_container(
+    project: Path, reused: bool, unsafe: bool
+):
+    workspace, plan = make_plan(project)
+    (project.parent / "bridge").mkdir()
+    (plan.folder / "unsafe").touch()  # From an earlier launch.
+
+    def up() -> str:
+        info = inspection()
+        info["Name"] = info["Config"]["Labels"][engine.LABEL] = plan.name
+        with (
+            patch.object(engine, "podman", return_value=json.dumps([info])),
+            patch.object(hardening, "check", return_value=not unsafe),
+            patch.object(hardening, "check_mounts"),
+        ):
+            engine.guarded(plan.folder, ["start", "abc"])
+        raise ValueError("hook failed")
+
+    with (
+        patch.object(devcontainer, "workspace_image", return_value="imageid"),
+        patch.object(workspace, "reuse", return_value=reused),
+        patch.object(workspace, "finish") as finish,
+        patch.object(plan, "up", side_effect=up),
+        pytest.raises(ValueError, match="Unsafe" if unsafe else "hook failed"),
+        plan.container(workspace, project.parent / "bridge", None, None, ()),
+    ):
+        pass
+    finish.assert_called_once_with(False, reused and not unsafe)
 
 
 @pytest.mark.parametrize("shared", [False, True])

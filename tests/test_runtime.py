@@ -687,3 +687,74 @@ def test_dedicated_container_reuse_and_failure(
     assert seccomp.read_text() == "{}"
     # A container kept with other rules is recreated.
     assert "seccomp profile" in reuse.call_args.args[0]
+
+
+@pytest.mark.parametrize(
+    "fault, strict, reused, kept",
+    [
+        ("inspect", False, True, True),
+        ("start", False, True, True),
+        ("ready", False, True, True),
+        ("unsafe", False, True, False),
+        ("start", False, False, False),
+        ("ready", False, False, False),
+        ("start", True, False, False),
+    ],
+)
+@pytest.mark.parametrize("podman_down", [False, True])
+def test_failed_launch_keeps_only_a_container_that_worked(
+    workspace: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    fault: str,
+    strict: bool,
+    reused: bool,
+    kept: bool,
+    podman_down: bool,
+):
+    from t3_pod import runtime
+
+    cid = "c" * 64
+    workspace.strict = strict
+    record = workspace.state / "launch.json"
+    record.write_text("{}")
+    calls: list[str] = []
+
+    def podman(*args: str) -> str:
+        calls.append(args[0])
+        if args[-2:] == ("inspect", cid):
+            if fault == "inspect":
+                raise ValueError("inspect failed")
+            return "[{}]"
+        if args[0] == "start" and fault == "start":
+            raise ValueError("start failed")
+        if args[0] in ("stop", "rm") and podman_down:
+            raise subprocess.CalledProcessError(125, "podman")
+        return cid
+
+    def validate(*_: object) -> None:
+        if fault == "unsafe":
+            raise ValueError("unsafe failed")
+
+    monkeypatch.setattr(runtime, "podman", podman)
+    monkeypatch.setattr(runtime, "validate", validate)
+    monkeypatch.setattr(runtime, "workspace_image", lambda: "pinned")
+    with (
+        patch.object(workspace, "reuse", return_value=reused),
+        patch.object(hardening, "seccomp_profile", return_value="{}"),
+        patch.object(hardening, "apt"),
+        patch.object(hardening, "ready", return_value=False),
+        # The launch's own error, even if Podman cannot stop the container.
+        pytest.raises(ValueError, match="did not start|failed"),
+        workspace.container(tmp_path, None, None, ()),
+    ):
+        pass
+    assert calls[-1] == ("stop" if kept else "rm")
+    assert ("start" in calls) == (fault in ("start", "ready"))
+    # The record is what lets the next launch reuse the container.
+    assert record.exists() == kept
+    assert not workspace.record.exists()
+    shown = capsys.readouterr().err
+    assert ("t3-pod reset" in shown) == kept
+    assert ("may still be running" in shown) == podman_down

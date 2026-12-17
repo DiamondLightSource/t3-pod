@@ -653,10 +653,10 @@ class Plan:
         )
         self.env |= workspace.git
         (self.folder / "override.json").write_text(json.dumps(self.override(run)))
-        for name in ("checked", "relays", "refusal"):
+        for name in ("checked", "relays", "refusal", "unsafe"):
             (self.folder / name).unlink(missing_ok=True)
         # The CLI restarts a kept container that it finds by its label.
-        workspace.reuse(
+        reused = workspace.reuse(
             {
                 "workspace": "devcontainer",
                 "devcontainer configuration": self.fingerprint(),
@@ -712,7 +712,7 @@ class Plan:
                     os.killpg(t3.pid, signal.SIGTERM)
                 t3.wait()
         finally:
-            workspace.finish(ready)
+            workspace.finish(ready, reused and not (self.folder / "unsafe").exists())
 
 
 def plan(workspace: "Workspace", writable_parent: bool = False) -> Plan:
