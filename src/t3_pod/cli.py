@@ -744,7 +744,12 @@ def main(args: Sequence[str] | None = None) -> int:
             return 0
         if os.environ.get("CONTAINER_HOST") or os.environ.get("CONTAINER_CONNECTION"):
             parser.error("Use local Podman")
-        if podman("info", "--format", "{{.Host.Security.Rootless}}") != "true":
+        # Removing access must not wait for, or fail with, Podman.
+        ask_podman = opts.command not in ("tcp", "forward") or opts.revoke is None
+        if (
+            ask_podman
+            and podman("info", "--format", "{{.Host.Security.Rootless}}") != "true"
+        ):
             raise ValueError("Use rootless Podman")
         if auth and opts.add:
             manage_profiles(opts)
@@ -816,10 +821,11 @@ def main(args: Sequence[str] | None = None) -> int:
                 command = (
                     "unforward " if opts.revoke is not None else "forward "
                 ) + value
-            print(relay.request(workspace.state / workspace.current(), command))
+            cid = workspace.current(ask_podman)
+            print(relay.request(workspace.state / cid, command))
             return 0
         if opts.command in ("tcp", "verify"):
-            cid = workspace.current()
+            cid = workspace.current(ask_podman)
             command = "list"
             if opts.command == "tcp":
                 if opts.grant is not None:
