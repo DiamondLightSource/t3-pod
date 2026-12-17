@@ -27,7 +27,7 @@ Chrome or Chromium. ARM64 requires an experimental local build.
 
 **Choose a trusted project.** Agents can change your files,
 Git metadata and shared provider settings. They can read credentials,
-history and any `.env` in `~/.config/terminal-config`. Keep secrets out of reach.
+history and everything else in `~/.config/terminal-config`. Keep secrets out of reach.
 
 <!-- README only content. Anything below this line won't be included in index.md -->
 

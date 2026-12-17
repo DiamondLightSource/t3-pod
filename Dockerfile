@@ -14,7 +14,7 @@ FROM docker.io/library/ubuntu:26.04 AS runtime
 ARG IMAGE_DIR=src/t3_pod/image
 # The second group is for T3's preview browser: Chrome's libraries and a font.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates curl git python3 python3-venv ripgrep socat tini zstd \
+    ca-certificates curl git python3 python3-venv ripgrep socat tini zsh zstd \
     fontconfig fonts-liberation libasound2t64 libatk-bridge2.0-0t64 \
     libatk1.0-0t64 libatspi2.0-0t64 libdbus-1-3 libgbm1 libnss3 libx11-6 \
     libxcb1 libxcomposite1 libxdamage1 libxext6 libxfixes3 libxkbcommon0 \
@@ -34,11 +34,15 @@ COPY --chmod=0755 ${IMAGE_DIR}/verify-sandbox ${IMAGE_DIR}/start ${IMAGE_DIR}/t3
 RUN t3-browser --version
 COPY ${IMAGE_DIR}/SKILL.md /etc/codex/skills/verify-sandbox/SKILL.md
 COPY ${IMAGE_DIR}/gh-auth.md /etc/codex/skills/gh-auth/SKILL.md
-RUN mkdir -p /user-terminal-config /etc/claude-code/.claude && ln -s /etc/codex/skills /etc/claude-code/.claude/skills && ln -s /root/.claude /root/.codex /root/.claude.json /user-terminal-config/
+RUN mkdir -p /root/.user-terminal-config /etc/claude-code/.claude && ln -s /etc/codex/skills /etc/claude-code/.claude/skills && ln -s /root/.claude /root/.codex /root/.claude.json /root/.user-terminal-config/
+# Mounted inside /root, which the preview browser's uid 1000 cannot enter.
+RUN ln -s /root/.user-terminal-config /user-terminal-config
 RUN /usr/sbin/usermod -G "" -d /root ubuntu
 ENV HOME=/root
 # Without a UTF-8 locale, bash misplaces the cursor after accented text.
 ENV LANG=C.UTF-8
+# As in ubuntu-devcontainer. start selects zsh for users with a zshrc.
+ENV USER_TERMINAL_CONFIG=/user-terminal-config SHELL=/bin/bash
 USER 1000:1000
 WORKDIR /workspaces
 ENTRYPOINT ["/usr/bin/tini","-g","--","/usr/local/bin/start"]

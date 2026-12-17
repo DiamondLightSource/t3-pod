@@ -12,7 +12,13 @@ from typing import TYPE_CHECKING, Any, TextIO
 from . import control, devcontainer, hardening, relay
 from .github import active_profiles, auto_readonly
 from .proxy import destination
-from .runtime import PROVIDER_FILES, podman, provider_sources
+from .runtime import (
+    PROVIDER_FILES,
+    TERMINAL_CONFIG,
+    folder_mounts,
+    podman,
+    provider_sources,
+)
 from .settings import https, resolve_launch
 from .terminal import display, display_path, style
 
@@ -54,6 +60,12 @@ def profile(strict: bool) -> str:
     return "Default (root with six capabilities, writable system)"
 
 
+def bound(source: Path, target: str) -> str:
+    if source == Path("/dev/null"):
+        return f"{display(target)} (hidden)"
+    return f"{display_path(source)} -> {display(target)}"
+
+
 def mounts(info: dict[str, Any], name: str) -> Rows:
     """The container's mounts. t3-pod's own are known by their source, as a
     devcontainer can choose any target."""
@@ -63,20 +75,18 @@ def mounts(info: dict[str, Any], name: str) -> Rows:
     shared: dict[bool, list[str]] = {True: [], False: []}
     own: dict[bool, list[str]] = {True: [], False: []}
     for mount in found:
-        kind, target, rw = mount["Type"], display(mount["Destination"]), mount["RW"]
+        kind, target, rw = mount["Type"], mount["Destination"], mount["RW"]
         if (
             kind == "image"
             or (kind == "volume" and mount["Name"] in threads)
             or (kind == "bind" and Path(mount["Source"]).is_relative_to(bridge))
         ):
-            own[rw].append(target)
+            own[rw].append(display(target))
+        elif kind == "bind":
+            shared[rw].append(bound(Path(mount["Source"]), target))
         else:
-            source = (
-                display_path(Path(mount["Source"]))
-                if kind == "bind"
-                else f"{kind} {display(mount.get('Name') or mount['Source'])}"
-            )
-            shared[rw].append(f"{source} -> {target}")
+            source = display(mount.get("Name") or mount["Source"])
+            shared[rw].append(f"{kind} {source} -> {display(target)}")
     internal = [
         f"{', '.join(own[rw])} ({mode})"
         for rw, mode in ((False, "read-only"), (True, "read/write"))
@@ -154,15 +164,19 @@ def planned(workspace: "Workspace") -> Rows:
     readonly: list[str] = []
     for paths, binds in ((options.mount_rw, writable), (options.mount, readonly)):
         for path in map(Path, paths):
-            binds.append(f"{display_path(path)} -> {display(f'/mnt/{path.name}')}")
+            binds.append(bound(path, f"/mnt/{path.name}"))
     folder, env_file = provider_sources(options)
     home = devcontainer.HOME if dev and options.strict else "/root"
     if folder:
-        writable += [
-            f"{display_path(folder / name)} -> {home}/{name}" for name in PROVIDER_FILES
-        ]
-    if env_file:
-        readonly.append(f"{display_path(env_file)} -> /user-terminal-config/.env")
+        writable += [bound(folder / name, f"{home}/{name}") for name in PROVIDER_FILES]
+    either = dev and options.devcontainer is None
+    if either or not dev:
+        for source, path, rw in folder_mounts(folder, env_file):
+            row = bound(source, path) + (" (dedicated image only)" if either else "")
+            (writable if rw else readonly).append(row)
+    if env_file and dev:
+        row = bound(env_file, f"{TERMINAL_CONFIG}/.env")
+        readonly.append(row + (" (devcontainer only)" if either else ""))
     if dev:
         if options.writable_parent:
             writable.append("Any parent workspace the devcontainer mounts")

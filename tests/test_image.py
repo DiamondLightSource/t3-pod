@@ -41,7 +41,8 @@ def install(arch: str, failure: str = "") -> subprocess.CompletedProcess[str]:
 def test_assets(arch: str, platform: str, cpu: str, pins: tuple[str, ...]):
     result = install(arch)
     result.check_returncode()
-    t3, first, codex, second, claude, third, chrome, fourth = result.stdout.splitlines()
+    lines = result.stdout.splitlines()
+    t3, first, codex, second, claude, third, chrome, fourth, *shell = lines
     assert t3.endswith(f"/t3-0.1.16-linux-{platform}.tar.gz")
     assert codex.endswith(f"/codex-package-{cpu}-unknown-linux-musl.tar.gz")
     assert claude.endswith(f"/linux-{platform}/claude")
@@ -49,6 +50,10 @@ def test_assets(arch: str, platform: str, cpu: str, pins: tuple[str, ...]):
     assert chrome.endswith(f"/{name}/chrome-headless-shell-{name}.zip")
     for line, pin in zip((first, second, third, fourth), pins, strict=True):
         assert line.startswith(pin)
+        assert len(line.split()[0]) == 64
+    omz, fifth, defaults, sixth = shell
+    assert "/ohmyzsh/archive/" in omz and "/ubuntu-devcontainer/archive/" in defaults
+    for line in (fifth, sixth):
         assert len(line.split()[0]) == 64
 
 

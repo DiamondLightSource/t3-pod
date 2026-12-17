@@ -5,7 +5,16 @@ if [[ ${1-} == --version ]]; then
     exec t3 --version
 fi
 mkdir -p /root/.agents/skills
-if [[ ${T3_POD_ENV:-0} == 1 ]]; then
+# A new container or a temporary --strict home has no shell settings yet.
+if [[ ! -e /root/.zshrc ]]; then
+    cp -P /opt/home/.[!.]* /opt/home/* /root/
+fi
+# For T3's terminals.
+if [[ -f /user-terminal-config/zshrc ]]; then
+    export SHELL=/usr/bin/zsh
+fi
+# With --env-file, /root/.env can be the mount itself.
+if [[ ${T3_POD_ENV:-0} == 1 && -e /user-terminal-config/.env ]]; then
     ln -sfn /user-terminal-config/.env /root/.env
 fi
 if [[ ${T3_POD_SHARED:-0} == 1 || ${T3_POD_ENV:-0} == 1 ]]; then

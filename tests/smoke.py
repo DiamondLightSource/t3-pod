@@ -88,7 +88,10 @@ def codex_turn(cid: str) -> None:
 
 def run(workspace: Workspace, profile: Path) -> None:
     (profile / ".env").write_text("FIXTURE=visible\n")
-    (profile / "bashrc").write_text("must not mount")
+    (profile / "bashrc").write_text(". ~/terminal-config/bashrc-default\n")
+    (profile / "zshrc").write_text("ZSH_THEME=dst\n. ~/terminal-config/zshrc-default\n")
+    # As many hosts have it. The preview browser's uid must still not read it.
+    profile.chmod(0o755)
     with workspace.session(profile=profile, env_file=profile / ".env") as (
         cid,
         broker,
@@ -100,7 +103,19 @@ def run(workspace: Workspace, profile: Path) -> None:
             "bash",
             "-ec",
             """
-            test ! -e /user-terminal-config/bashrc
+            for name in bashrc zshrc; do
+                if echo change >> /user-terminal-config/$name; then exit 1; fi
+                if rm -f /user-terminal-config/$name; then exit 1; fi
+            done
+            test ! -e /user-terminal-config/inputrc
+            if [ "$(id -u)" = 0 ] && setpriv --reuid 1000 --regid 1000 \\
+                --clear-groups cat /user-terminal-config/bashrc; then exit 1; fi
+            cat /proc/[0-9]*/environ | tr '\\0' '\\n' | grep -qx SHELL=/usr/bin/zsh
+            zsh -ic '[[ $ZSH_THEME == dst ]] && (( $+functions[git_prompt_info] ))'
+            bash -ic 'printf "echo %s\\n" {1..3000} >> "$HISTFILE"; bash -ic true
+                (( $(wc -l < "$HISTFILE") >= 3000 ))'
+            bash -ic 'history -s echo bash-fixture; history -a'
+            zsh -ic 'print -s echo zsh-fixture; fc -W'
             test /root/.config/terminal-config/.env -ef /user-terminal-config/.env
             test /root/.env -ef /user-terminal-config/.env
             grep -qx FIXTURE=visible /user-terminal-config/.env
@@ -160,7 +175,9 @@ def check_history(workspace: Workspace, profile: Path):
             cid,
             "sh",
             "-ec",
-            "test ! -e /user-terminal-config/.env && "
+            "test ! -s /user-terminal-config/.env && "
+            "grep -q bash-fixture /user-terminal-config/.bash_eternal_history && "
+            "grep -q zsh-fixture /user-terminal-config/.zsh_eternal_history && "
             "grep -qx transcript /root/.codex/fixture-history && "
             "grep -qx transcript /root/.claude/fixture-history",
         )

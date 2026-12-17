@@ -343,14 +343,17 @@ def test_first_launch_summary(
             "\n\nt3-pod: Start workspace\n\n"
             "  Dedicated container in ~/code\n"
             "  HTTPS destinations: Fully open: any public host on port 443\n"
-            "  Agent settings: Shared with host (~/.config/terminal-config)\n\n"
+            "  Agent settings: Shared with host (~/.config/terminal-config)\n"
+            "  Agents can read and change files in that terminal-config folder.\n\n"
             "  Note: Agents can read all values in ~/.config/terminal-config/.env.\n\n"
             "Start and remember these settings? [y/N] "
         )
         assert cli.prepare(space, flags(show_access=True), False)
         out = capsys.readouterr().out
         assert "root with six capabilities" in out and "shared credentials" in out
-        assert "Git metadata" in out
+        assert "Git metadata" in out and "that terminal-config folder" in out
+        approved = (settings.load(space) or {})["approved"]
+        assert f"Writable terminal-config folder {profile}" in approved
         assert "hidden" not in out
         assert cli.prepare(space, flags(allow=["example.org"], no_env_file=True), False)
         out = capsys.readouterr().out
@@ -371,4 +374,4 @@ def test_summary_escapes_paths(tmp_path: Path, capsys: pytest.CaptureFixture[str
         assert cli.prepare(space, flags(isolated=True, no_gh_auth=True), True)
     out = capsys.readouterr().out
     assert "\033" not in out and "\r" not in out
-    assert out.count(r"café\x1b[2J\r.env") == 4
+    assert out.count(r"café\x1b[2J\r.env") == 5

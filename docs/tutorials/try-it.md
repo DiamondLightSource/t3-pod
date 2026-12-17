@@ -27,7 +27,7 @@ image. If offered a devcontainer, answer `n` to use the standard image.
 
 Review access before answering `y`. Claude can edit this folder and Git
 metadata, use public HTTPS and access shared logins, settings, history
-and any `.env` in `~/.config/terminal-config`. A saved GitHub `readonly`
+and everything else in `~/.config/terminal-config`. A saved GitHub `readonly`
 profile is granted automatically when allowed. If you opted into raw
 token sharing, any workspace process can copy it. Decline extra grants.
 

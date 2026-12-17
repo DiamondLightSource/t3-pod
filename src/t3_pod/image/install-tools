@@ -41,6 +41,11 @@ download "https://github.com/openai/codex/releases/download/rust-v0.177.4/codex-
 download "https://downloads.claude.ai/claude-code-releases/2.1.346/linux-$platform/claude" /usr/local/bin/claude "$claude_sha"
 chrome_version=158.0.8127.88
 download "https://storage.googleapis.com/chrome-for-testing-public/$chrome_version/$chrome/chrome-headless-shell-$chrome.zip" /tmp/chrome.zip "$chrome_sha"
+# Pinned commits: neither project has releases.
+omz=00c141115932577ef6b619e18e9238bf3ffdb283
+download "https://github.com/ohmyzsh/ohmyzsh/archive/$omz.tar.gz" /tmp/omz.tar.gz 6a81f128901457a26c0c263e1d913446fe474a8ba63b5d8e3b2c01e1a8df61ff
+defaults=8346b72758195f9726d44a6303b9b6fbee980acc
+download "https://github.com/DiamondLightSource/ubuntu-devcontainer/archive/$defaults.tar.gz" /tmp/defaults.tar.gz 91a013e5853f402171b4ee809d7ed56dca04c86bdd0b9caf9be23608ca00a37b
 
 mkdir /opt/t3 /opt/codex
 tar xzf /tmp/t3.tar.gz --strip-components=1 -C /opt/t3
@@ -59,4 +64,36 @@ mv "/opt/chrome-headless-shell-$chrome" /opt/chrome-headless-shell
 chmod 755 /opt/chrome-headless-shell/chrome-headless-shell
 mkdir -p "/opt/t3-browser/$chrome/$chrome_version"
 ln -s /usr/local/bin/t3-browser "/opt/t3-browser/$chrome/$chrome_version/chrome-headless-shell"
-rm /tmp/t3.tar.gz /tmp/codex.tar.gz /tmp/chrome.zip
+
+# The shell setup of python-copier-template devcontainers, whose users' files
+# load ~/terminal-config and ~/.oh-my-zsh. start copies /opt/home to the home.
+# The archives are group-writable, which zsh's completion refuses.
+mkdir /opt/oh-my-zsh /opt/terminal-config /opt/home
+top="ohmyzsh-$omz"
+tar xzf /tmp/omz.tar.gz --no-same-permissions --strip-components=1 \
+    -C /opt/oh-my-zsh "$top/LICENSE.txt" "$top/oh-my-zsh.sh" "$top/lib" \
+    "$top/themes" "$top/tools" "$top/plugins/git"
+tar xzf /tmp/defaults.tar.gz --no-same-permissions --strip-components=2 \
+    -C /opt/terminal-config --wildcards "*/terminal-config/*-default*"
+ln -s /opt/oh-my-zsh /opt/home/.oh-my-zsh
+ln -s /opt/terminal-config /opt/home/terminal-config
+ln -s /user-terminal-config/inputrc /opt/home/.inputrc
+mv /root/.bashrc /opt/home/.bashrc
+cat >> /opt/home/.bashrc <<'EOF'
+
+# The user's own settings, if any.
+[ ! -f "$USER_TERMINAL_CONFIG/bashrc" ] || . "$USER_TERMINAL_CONFIG/bashrc"
+# A nested bash would cut an inherited history file to the 2000 lines set above.
+export -n HISTFILE
+EOF
+cat > /opt/home/.zshrc <<'EOF'
+# The user's own settings, if any.
+[[ ! -f $USER_TERMINAL_CONFIG/zshrc ]] || source $USER_TERMINAL_CONFIG/zshrc
+# Set by t3-pod shell. psvar keeps prompt expansion off the project name.
+if [[ -n $T3_POD_TAG ]]; then
+    psvar[9]=$T3_POD_TAG
+    PROMPT="%F{white}%9v%f $PROMPT"
+    unset T3_POD_TAG
+fi
+EOF
+rm /tmp/t3.tar.gz /tmp/codex.tar.gz /tmp/chrome.zip /tmp/omz.tar.gz /tmp/defaults.tar.gz
