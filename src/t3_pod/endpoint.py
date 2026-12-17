@@ -15,7 +15,6 @@ class Endpoint:
         self.cid = cid
         self.gone = False
         self.started = self.state()
-        self.misses = 0
         if not self.started:
             raise ConnectionRefusedError
 
@@ -49,13 +48,11 @@ class Endpoint:
 
     def ended(self) -> str | None:
         """For the window, polled each second: why this lifetime is over, if it
-        is. Unlike changed(), one podman that fails to answer is not enough."""
+        is. Only podman's own word counts: closing the window can stop the
+        container, so a podman that is slow or fails, however long, does not."""
         state = self.state()
-        self.misses = 0 if state is not None else self.misses + 1
         if state is not None and state != self.started:
             return "the T3 container stopped or restarted"
-        if self.misses >= 5:
-            return "podman stopped answering about the T3 container"
         return None
 
     def connect(self, port: int = 3773):
