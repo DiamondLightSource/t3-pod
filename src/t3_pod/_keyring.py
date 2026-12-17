@@ -15,7 +15,10 @@ def main() -> None:
         gi.require_version("Secret", "1")
         secret: Any = import_module("gi.repository.Secret")
     except (ImportError, ValueError):
-        sys.exit("Install python3-gi and gir1.2-secret-1 for forge keyring access")
+        sys.exit(
+            "Install python3-gi and gir1.2-secret-1 (on RHEL, python3-gobject "
+            "and libsecret) for forge keyring access"
+        )
 
     action, profile, *gitlab = sys.argv[1:]
     host = gitlab[0] if gitlab else "github.com"
