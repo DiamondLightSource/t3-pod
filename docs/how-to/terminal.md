@@ -66,6 +66,33 @@ t3-pod: Stop now and disconnect 1 attached terminal? [y/N]
 Answer `n` to keep the session up until they exit; Ctrl-C then stops it at
 once. A closed owner terminal stops the session without asking.
 
+(project-status)=
+
+## See what a project can reach
+
+Run `t3-pod status` on the host, in the project folder or with
+`--project PATH`:
+
+```text
+Project       ~/code/demo
+Session       Running. This is the access in force now.
+Image         Dedicated t3-pod image
+Profile       Default (root with six capabilities, writable system)
+HTTPS         Fully open: any public host on port 443
+TCP           plc-01:22,23 (192.0.2.10)
+Port forwards Pod 127.0.0.1:8000 -> host 127.0.0.1:18000 (all host users)
+Read/write    ~/code/demo -> /workspaces/demo
+Read-only     ~/data -> /mnt/data
+t3-pod's own  /egress, /t3pod (read-only); /root/.t3 (read/write)
+GitHub        none
+GitLab        none
+```
+
+For a running session this comes from the live brokers and the container's
+real mounts, so it includes grants changed since launch. Otherwise it shows
+what the next plain `t3-pod` would use, from saved options and host defaults,
+and marks what only a launch can settle. It starts and changes nothing.
+
 ## Open desktop links
 
 Set `T3_POD_BROWSER` on the host to select a Chromium-based browser for

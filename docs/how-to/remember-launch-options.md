@@ -52,8 +52,9 @@ the launch. `--yes` accepts the settings without asking. Devcontainer host
 commands and additional GitHub grants have separate approval rules.
 
 Unchanged launches skip the summary. Run `t3-pod --show-access` for the
-full summary, including container privileges and default HTTPS access.
-This still launches the session. Set `NO_COLOR` for plain prompts and errors.
+full summary, including container privileges. This still launches the
+session. `t3-pod status` shows the saved options without launching. Set
+`NO_COLOR` for plain prompts and errors.
 
 ## Keep live grants
 

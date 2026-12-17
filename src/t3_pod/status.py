@@ -1,0 +1,188 @@
+"""One read-only view of everything a project's workspace can reach.
+
+A running session is read from its live brokers and the container's real
+mounts. Without one, this shows what the next launch would use.
+"""
+
+import json
+import subprocess
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, TextIO
+
+from . import control, devcontainer, hardening, relay
+from .github import active_profiles, auto_readonly
+from .runtime import PROVIDER_FILES, podman, provider_sources
+from .settings import https, resolve_launch
+from .terminal import display, display_path, style
+
+if TYPE_CHECKING:
+    from .runtime import Workspace
+
+# Each label with its values. No values print as "none".
+Rows = list[tuple[str, list[str]]]
+
+
+def show(workspace: "Workspace", stream: TextIO) -> None:
+    rows = live(workspace) if workspace.running() else planned(workspace)
+    for label, values in [("Project", [display_path(workspace.project)]), *rows]:
+        for i, value in enumerate(values or ["none"]):
+            print(style(f"{'' if i else label:<14}", stream) + value, file=stream)
+
+
+def network(rules: list[str], grants: list[str], forwards: list[str]) -> Rows:
+    """Network rows. A grant is HOST[:PORTS], then any note after a space."""
+    outbound: list[str] = []
+    ports: list[str] = []
+    for value in forwards:
+        pod, host = relay.mapping(value)
+        ports.append(
+            f"Pod {relay.LOCAL}:{pod} -> host {relay.LOCAL}:{host} (all host users)"
+        )
+    for text in grants:
+        host, limits = relay.split(text.partition(" ")[0])
+        if host == relay.LOCAL:
+            ports.append(f"Host {text} -> pod {text}")
+        else:
+            outbound.append(text if limits else f"{text} on all ports")
+    return [("HTTPS", rules), ("TCP", outbound), ("Port forwards", ports)]
+
+
+def profile(strict: bool) -> str:
+    if strict:
+        return "Strict (uid 1000, read-only system, no capabilities)"
+    return "Default (root with six capabilities, writable system)"
+
+
+def mounts(info: dict[str, Any], name: str) -> Rows:
+    """The container's mounts. t3-pod's own are known by their source, as a
+    devcontainer can choose any target."""
+    found = sorted(hardening.mounts(info), key=lambda m: m["Destination"])
+    bridge = next(Path(m["Source"]) for m in found if m["Destination"] == "/egress")
+    threads = (f"{name}-threads", f"{name}-devcontainer-threads")
+    shared: dict[bool, list[str]] = {True: [], False: []}
+    own: dict[bool, list[str]] = {True: [], False: []}
+    for mount in found:
+        kind, target, rw = mount["Type"], display(mount["Destination"]), mount["RW"]
+        if (
+            kind == "image"
+            or (kind == "volume" and mount["Name"] in threads)
+            or (kind == "bind" and Path(mount["Source"]).is_relative_to(bridge))
+        ):
+            own[rw].append(target)
+        else:
+            source = (
+                display_path(Path(mount["Source"]))
+                if kind == "bind"
+                else f"{kind} {display(mount.get('Name') or mount['Source'])}"
+            )
+            shared[rw].append(f"{source} -> {target}")
+    internal = [
+        f"{', '.join(own[rw])} ({mode})"
+        for rw, mode in ((False, "read-only"), (True, "read/write"))
+        if own[rw]
+    ]
+    return [
+        ("Read/write", shared[True]),
+        ("Read-only", shared[False]),
+        ("t3-pod's own", ["; ".join(internal)]),
+    ]
+
+
+def live(workspace: "Workspace") -> Rows:
+    """What is in force now, never the saved options."""
+
+    def listed(command: str) -> list[str]:
+        shown = relay.request(folder, command).partition(": ")[2]
+        return [] if shown == "none" else shown.split("; ")
+
+    try:
+        cid = workspace.current()
+        folder = workspace.state / cid
+        info = json.loads(podman(*hardening.QUIET, "container", "inspect", cid))[0]
+        rules = control.command(folder, "list", [])
+        grants, forwards = listed("list"), listed("forward")
+        gitlab = control.command(folder, "gitlab", ["list"])
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        raise ValueError(
+            f"Cannot read the session, which may be starting or stopping: {error}"
+        ) from error
+    image = "Dedicated t3-pod image"
+    if (folder / "devcontainer").exists():
+        file = workspace.project / devcontainer.CONFIG
+        image = f"Devcontainer {display_path(file)}"
+    github = [
+        # Whether it is shared is in the keyring, beside the token.
+        "readonly (agents can copy the token if you chose to share it)"
+        if name == "readonly"
+        else name
+        for name in active_profiles(folder)
+    ]
+    return [
+        ("Session", ["Running. This is the access in force now."]),
+        ("Image", [image]),
+        ("Profile", [profile(info["HostConfig"]["ReadonlyRootfs"])]),
+        *network(https(rules), grants, forwards),
+        *mounts(info, workspace.name),
+        ("GitHub", github),
+        ("GitLab", sorted(gitlab or ())),
+    ]
+
+
+def planned(workspace: "Workspace") -> Rows:
+    """What the next plain launch would use, without resolving or asking."""
+    options = resolve_launch(object(), workspace)
+    origin = "saved options" if options.saved else "no saved options"
+    file = devcontainer.config_file(workspace.project)
+    # A launch suggests the devcontainer when it has to ask.
+    dev = file is not None and options.devcontainer is not False
+    image = "Dedicated t3-pod image"
+    if file and dev:
+        image = f"Devcontainer {display_path(file)}"
+        if options.devcontainer is None:
+            image += ", or the dedicated image: asked at launch"
+
+    grants: list[str] = []
+    for text in options.allow_ip:
+        named = not relay.is_address(relay.split(text)[0])
+        grants.append(f"{text} (resolved at launch)" if named else text)
+
+    project = display_path(workspace.project)
+    target = "path set by devcontainer.json" if dev else workspace.folder
+    writable = [f"{project} -> {display(target)}"]
+    readonly: list[str] = []
+    for paths, binds in ((options.mount_rw, writable), (options.mount, readonly)):
+        for path in map(Path, paths):
+            binds.append(f"{display_path(path)} -> {display(f'/mnt/{path.name}')}")
+    folder, env_file = provider_sources(options)
+    home = devcontainer.HOME if dev and options.strict else "/root"
+    if folder:
+        writable += [
+            f"{display_path(folder / name)} -> {home}/{name}" for name in PROVIDER_FILES
+        ]
+    if env_file:
+        readonly.append(f"{display_path(env_file)} -> /user-terminal-config/.env")
+    if dev:
+        if options.writable_parent:
+            writable.append("Any parent workspace the devcontainer mounts")
+        for binds in (writable, readonly):
+            binds.append("Any devcontainer.json mounts: known only at launch")
+
+    github = ["readonly, if saved in the keyring"] if auto_readonly(options) else []
+    if not options.no_gh_auth:
+        github += [
+            f"{name} (asked at launch)"
+            for name in options.gh_auth
+            if name != "readonly"
+        ]
+    return [
+        ("Session", ["Not running"]),
+        ("Next launch", [f"Would use the following ({origin}, plus host defaults)"]),
+        ("Image", [image]),
+        ("Profile", [profile(options.strict)]),
+        *network(https(options.allow), grants, options.forward),
+        ("Read/write", writable),
+        ("Read-only", readonly),
+        ("t3-pod's own", ["Broker sockets, tools and T3 threads: added at launch"]),
+        ("GitHub", github),
+        ("GitLab", ["none (granted only to a running session)"]),
+    ]

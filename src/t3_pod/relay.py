@@ -85,6 +85,11 @@ class Grant:
         return f"{self.text} ({ips})"
 
 
+def is_address(host: str) -> bool:
+    """Whether a normalized host is an IPv4 address or CIDR, not a name."""
+    return host.rpartition(".")[2].partition("/")[0].isdecimal()
+
+
 def split(value: str) -> tuple[str, tuple[int, ...]]:
     """The normalized host and ports of HOST[:PORT,...], without resolving."""
     host, sep, given = value.lower().partition(":")

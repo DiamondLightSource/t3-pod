@@ -1,0 +1,247 @@
+"""t3-pod status, with live broker sockets and an inspected container."""
+
+import json
+from collections.abc import Generator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+from unittest.mock import patch
+
+import pytest
+
+from t3_pod import cli, control, proxy, relay, runtime, settings, status
+from t3_pod.runtime import Workspace, grant_directory, serving
+from t3_pod.settings import LaunchOptions
+
+CID = "c" * 64
+
+
+@pytest.fixture
+def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(runtime, "STATE", tmp_path / "home/state")
+    path = tmp_path / "home/demo"
+    path.mkdir(parents=True)
+    return path
+
+
+def run(project: Path, capsys: pytest.CaptureFixture[str]) -> dict[str, list[str]]:
+    """The printed values by label."""
+    with patch.object(cli, "podman", return_value="true"):
+        assert cli.main(["status", "--project", str(project)]) == 0
+    rows: dict[str, list[str]] = {}
+    label = ""
+    for line in capsys.readouterr().out.splitlines():
+        label = line[:14].strip() or label
+        rows.setdefault(label, []).append(line[14:])
+    return rows
+
+
+def bind(source: Path | str, target: str, rw: bool) -> dict[str, Any]:
+    return {"Type": "bind", "Source": str(source), "Destination": target, "RW": rw}
+
+
+@contextmanager
+def session(
+    project: Path, rules: set[str] | None, *extra: dict[str, Any], strict: bool = False
+) -> Generator[tuple[Path, relay.Control]]:
+    """A running session's real control sockets and a fake container."""
+    space = Workspace(project)
+    space.record.write_text(CID)
+    folder = space.state / CID
+    policy = proxy.Policy(rules)
+    gitlab = {"gitlab.example.org review 10.0.0.9"}
+    info = {
+        "Id": CID,
+        "HostConfig": {"ReadonlyRootfs": strict},
+        "Mounts": [
+            bind(project, "/workspaces/demo", True),
+            bind("/run/user/1/t3-pod/x", "/egress", False),
+            bind("/run/user/1/t3-pod/x/policy.json", "/etc/t3code/policy.json", False),
+            {
+                "Type": "image",
+                "Source": "i",
+                "Destination": "/t3pod",
+                "RW": False,
+            },
+            {
+                "Type": "volume",
+                "Name": space.name + "-threads",
+                "Source": "/v",
+                "Destination": "/root/.t3",
+                "RW": True,
+            },
+            *extra,
+        ],
+    }
+
+    def podman(*args: str) -> str:
+        return CID if "-f" in args else json.dumps([info])
+
+    with (
+        patch.object(Workspace, "running", return_value=True),
+        patch.object(runtime, "podman", podman),
+        patch.object(status, "podman", podman),
+        patch.object(relay, "Endpoint") as endpoint,
+        grant_directory(folder),
+        control.address(folder) as path,
+        control.Control(path, policy, lambda _: gitlab) as https,
+        serving(https),
+    ):
+        endpoint.return_value.changed.return_value = False
+        with relay.control(folder) as tcp, serving(tcp):
+            yield folder, tcp
+
+
+def test_running(project: Path, capsys: pytest.CaptureFixture[str]):
+    # Saved options are not what is in force.
+    saved = LaunchOptions(allow=["saved.example.org"], mount=["/saved"])
+    settings.save(Workspace(project), saved, [])
+    home = project.parent
+    mounts = [
+        bind(home / "data", "/mnt/data", False),
+        bind(home / "out", "/mnt/out", True),
+        bind(
+            home / ".config/terminal-config/.env", "/user-terminal-config/.env", False
+        ),
+        # A project's own mount is never counted as t3-pod's.
+        bind("/opt/skill", "/etc/claude-code/.claude/skills/verify-sandbox", False),
+        {
+            "Type": "volume",
+            "Name": "cache",
+            "Source": "/v",
+            "Destination": "/cache",
+            "RW": True,
+        },
+    ]
+    with session(project, None, *mounts) as (folder, tcp):
+        tcp.grants = {
+            g.text: g
+            for g in (
+                relay.parse("10.1.0.0/16"),
+                relay.parse("192.0.2.10:22,23"),
+                relay.parse("127.0.0.1:11434"),
+            )
+        }
+        for name in ("readonly", "edit"):
+            (folder / f"{name}.grant").touch()
+        with patch.object(tcp, "forward", return_value="Forwards: 8000:18000"):
+            rows = run(project, capsys)
+        assert rows == {
+            "Project": ["~/demo"],
+            "Session": ["Running. This is the access in force now."],
+            "Image": ["Dedicated t3-pod image"],
+            "Profile": ["Default (root with six capabilities, writable system)"],
+            "HTTPS": ["Fully open: any public host on port 443"],
+            "TCP": ["10.1.0.0/16 on all ports", "192.0.2.10:22,23"],
+            "Port forwards": [
+                "Pod 127.0.0.1:8000 -> host 127.0.0.1:18000 (all host users)",
+                "Host 127.0.0.1:11434 -> pod 127.0.0.1:11434",
+            ],
+            "Read/write": [
+                "volume cache -> /cache",
+                "~/out -> /mnt/out",
+                "~/demo -> /workspaces/demo",
+            ],
+            "Read-only": [
+                "/opt/skill -> /etc/claude-code/.claude/skills/verify-sandbox",
+                "~/data -> /mnt/data",
+                "~/.config/terminal-config/.env -> /user-terminal-config/.env",
+            ],
+            "t3-pod's own": [
+                "/egress, /etc/t3code/policy.json, /t3pod (read-only); "
+                "/root/.t3 (read/write)"
+            ],
+            "GitHub": [
+                "edit",
+                "readonly (agents can copy the token if you chose to share it)",
+            ],
+            "GitLab": ["gitlab.example.org review 10.0.0.9"],
+        }
+        # A live change shows at once, in the words of t3-pod https.
+        control.command(folder, "set", ["b.example.org", "a.example.org:8443"])
+        assert run(project, capsys)["HTTPS"] == ["a.example.org:8443", "b.example.org"]
+        control.command(folder, "set", [])
+        assert run(project, capsys)["HTTPS"] == ["All destinations denied"]
+
+
+def test_running_strict_devcontainer(project: Path, capsys: pytest.CaptureFixture[str]):
+    with session(project, set(), strict=True) as (folder, _):
+        (folder / "devcontainer").touch()
+        rows = run(project, capsys)
+        assert rows["Image"] == ["Devcontainer ~/demo/.devcontainer/devcontainer.json"]
+        assert rows["Profile"][0].startswith("Strict")
+        for label in ("TCP", "Port forwards", "Read-only", "GitHub"):
+            assert rows[label] == ["none"]
+        # Nothing partial if a broker does not answer.
+        (folder / "tcp").unlink()
+        with patch.object(cli, "podman", return_value="true"):
+            assert cli.main(["status", "--project", str(project)]) == 1
+        out, err = capsys.readouterr()
+        assert not out and "starting or stopping" in err
+
+
+def test_not_running(
+    project: Path, host_config: Path, capsys: pytest.CaptureFixture[str]
+):
+    with patch("builtins.input", side_effect=AssertionError):
+        rows = run(project, capsys)
+        assert not runtime.STATE.exists()  # Nor does it create anything else.
+        assert not (project.parent / ".config").exists()
+        assert rows["Session"] == ["Not running"]
+        assert "no saved options" in rows["Next launch"][0]
+        assert rows["HTTPS"] == [settings.OPEN]
+        assert rows["TCP"] == rows["Port forwards"] == rows["Read-only"] == ["none"]
+        profile = "~/.config/terminal-config"
+        assert rows["Read/write"] == [
+            "~/demo -> /workspaces/demo",
+            f"{profile}/.codex -> /root/.codex",
+            f"{profile}/.claude -> /root/.claude",
+            f"{profile}/.claude.json -> /root/.claude.json",
+        ]
+        assert rows["GitHub"] == ["readonly, if saved in the keyring"]
+
+        host_config.write_text('allow-ip = ["plc-01:22", "10.1.0.0/16"]\n')
+        options = LaunchOptions(
+            allow=["example.org"],
+            allow_ip=["127.0.0.1:11434"],
+            forward=["8000:18000"],
+            mount=["/data/in"],
+            mount_rw=["/data/out"],
+            env_file="/data/secrets",
+            isolated=True,
+            gh_auth=["edit"],
+        )
+        space = Workspace(project)
+        settings.save(space, options, [])
+        with patch.object(relay.socket, "getaddrinfo", side_effect=AssertionError):
+            rows = run(project, capsys)
+    assert "saved options" in rows["Next launch"][0]
+    assert rows["HTTPS"] == ["example.org"]
+    assert rows["TCP"] == ["plc-01:22 (resolved at launch)", "10.1.0.0/16 on all ports"]
+    assert len(rows["Port forwards"]) == 2
+    assert rows["Read/write"][1:] == ["/data/out -> /mnt/out"]
+    assert rows["Read-only"] == [
+        "/data/in -> /mnt/in",
+        "/data/secrets -> /user-terminal-config/.env",
+    ]
+    assert rows["GitHub"] == ["edit (asked at launch)"]
+    settings.save(space, LaunchOptions(allow=[]), [])
+    assert run(project, capsys)["HTTPS"] == ["All destinations denied"]
+
+
+def test_not_running_devcontainer(project: Path, capsys: pytest.CaptureFixture[str]):
+    (project / ".devcontainer").mkdir()
+    (project / ".devcontainer/devcontainer.json").write_text("{}")
+    rows = run(project, capsys)
+    assert rows["Image"][0].endswith("or the dedicated image: asked at launch")
+    assert "known only at launch" in rows["Read-only"][-1]
+    space = Workspace(project)
+    chosen = LaunchOptions(devcontainer=True, strict=True, writable_parent=True)
+    settings.save(space, chosen, [])
+    rows = run(project, capsys)
+    assert "asked" not in rows["Image"][0]
+    assert "Any parent workspace the devcontainer mounts" in rows["Read/write"]
+    assert any("/home/ubuntu/.claude" in row for row in rows["Read/write"])
+    settings.save(space, LaunchOptions(devcontainer=False), [])
+    assert run(project, capsys)["Image"] == ["Dedicated t3-pod image"]
