@@ -68,12 +68,17 @@ without a login, any server you run there and host services opened to the
 pod with `t3-pod tcp --grant`. The GitHub and GitLab brokers refuse requests
 that come from a browser.
 
-Agents can read the preview browser's cookies, so don't log in to anything
-there. Agent control of the browser is locked off.
+**Don't log in to anything in the preview browser.** Agents can read its
+cookies in both profiles, although agent control of the browser is locked off.
+Where its data, including any logins, is kept depends on the profile:
+
+- **Default:** in the container, under `/var/lib/t3-browser`. It survives
+  stopping and starting, and is lost when the container is recreated or reset.
+- **`--strict`:** in T3's own data volume. It survives recreation and
+  `t3-pod reset`.
 
 In the default profile T3 cannot force-stop a Chrome that hangs. Restart the
-session instead. Browser data, including logins, is kept in the container
-and lost when it is recreated.
+session instead.
 
 `SETFCAP` lets root write file capabilities. With `no-new-privileges` they
 cannot raise privileges in the pod, and the host ignores them. Another of

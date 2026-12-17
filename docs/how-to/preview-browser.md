@@ -22,7 +22,9 @@ To open a workspace server in your desktop browser instead,
 ## Limits
 
 - Agents can't control the preview browser. t3-pod locks that setting off.
-- Cookies and other browser data last until the container is recreated.
+- Cookies and other browser data survive stopping and starting the session. By
+  default they are lost when the container is recreated or reset. With
+  `--strict` they survive that too, including `t3-pod reset`.
 - If the browser hangs, restart the session with `t3-pod stop`, then `t3-pod`.
 - T3's separate HTML render check may not load scripts from public sites.
 
