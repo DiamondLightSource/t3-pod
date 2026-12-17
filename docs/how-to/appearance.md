@@ -61,7 +61,7 @@ The factory value is first or in brackets. Write choices in quotes, and
 | `fontSizeInterface`, `fontSizePrompt` | Integers 12–20 (16 and 14) |
 | `fontSizeCode` (editor) | Integer 10–18 (13) |
 | `fontSizeTerminal` | Integer 8–20 (12) |
-| `fontFamilyTerminal` | One installed font family, e.g. `"Fira Code"` |
+| `fontFamilyTerminal` | One installed font family, e.g. `"Fira Code"` (unset, T3's own font) |
 | `chatWidth` | `comfortable`, `wide`, `full` |
 | `htmlPreviewWidth` | `chat`, `wide`, `full` |
 | `appearanceContrast` (percent) | Integer 50–200 (100) |
