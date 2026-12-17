@@ -960,6 +960,28 @@ def test_share_prompt(
         assert token not in out + err
 
 
+def test_gh_unsupported_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    gh = tmp_path / "gh"
+    gh.symlink_to(Path(github.__file__).parent / "image/gh-auth")
+    for argv in (
+        ["gh", "pr", "view", "97"],
+        ["gh", "config", "get", "http_unix_socket"],
+        ["gh-auth", "edit", "gh", "pr", "create"],
+    ):
+        with (
+            patch.object(sys, "argv", argv),
+            patch("http.client.HTTPConnection") as broker,
+            pytest.raises(SystemExit) as exit,
+        ):
+            runpy.run_path(str(gh))
+        broker.assert_not_called()
+        # T3 takes this status and empty output to mean no setting.
+        assert exit.value.code == 2
+        out, err = capsys.readouterr()
+        assert not out
+        assert "gh api repos/" in err and "gh-auth --list" in err
+
+
 def test_gh_discovery(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
     gh = tmp_path / "gh"
     gh.symlink_to(Path(github.__file__).parent / "image/gh-auth")
