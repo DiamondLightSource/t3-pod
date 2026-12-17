@@ -24,19 +24,31 @@ release.
 For a wheel or checkout, see
 [Build and install from source](upgrade-from-source).
 
-## What to expect in the next release
+## What to expect in 0.3.0
+
+As in every upgrade, the first launch of each project recreates its container,
+so reinstall any `apt` packages.
 
 Devcontainers whose project mounts terminal-config, as python-copier-template
 projects do, now [share that folder](devcontainer.md) and its shell history, as
-the dedicated image does. Their first launch:
+the dedicated image does:
 
-- **asks you to approve access again**, because agents can now read and change
-  almost everything in the folder
-- **recreates the container**, so reinstall any `apt` packages. This can happen
-  once more if the image adds shell files you don't have
+- The first launch **asks you to approve access again**, because agents can now
+  read and change almost everything in the folder.
+- If the image adds shell files you don't have, the next launch recreates the
+  container once more.
+- Old per-project history isn't merged. It stays in `t3-pod-history/<key>` in
+  `~/.config/terminal-config`.
 
-Old per-project history isn't merged. It stays in `t3-pod-history/<key>` in
-`~/.config/terminal-config`.
+Also new:
+
+- The T3 window stays open when Podman is slow to answer. Before, it could
+  close and end the session, stopping its agents.
+- Agents send GitHub pushes, pull requests and other writes through
+  [your grants](github-access.md), not T3's own tools, which can't use them.
+- The dedicated image is published for ARM64 too, so you no longer need to build
+  it. ARM64 is still experimental: nobody has tried a real launch or the T3
+  window on an ARM64 machine.
 
 ## What to expect in 0.2.1
 

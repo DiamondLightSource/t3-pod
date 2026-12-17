@@ -1,6 +1,6 @@
 # Choosing between claude-sandbox and t3-pod
 
-Compare claude-sandbox 5.5.0-beta.1 with the next t3-pod release.
+Compare claude-sandbox 5.5.0-beta.1 with t3-pod 0.3.0.
 For details on t3-pod, see the [security model](security-model.md)
 and [verification guide](../how-to/verify-workspace.md).
 
