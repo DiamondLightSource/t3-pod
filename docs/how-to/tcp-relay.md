@@ -134,6 +134,14 @@ EPICS_CA_AUTO_ADDR_LIST=NO EPICS_CA_ADDR_LIST='' \
 t3-pod forward --revoke 15064
 ```
 
+For Phoebus on the host, put the forwarded endpoint in the `settings.ini`
+passed with `-settings`, then restart Phoebus. A Phoebus container needs
+host networking to reach the host's loopback.
+
+```ini
+org.phoebus.pv.ca/name_servers=127.0.0.1:15064
+```
+
 For the opposite direction, run the IOC on host loopback instead. On the
 host run `t3-pod tcp --grant 127.0.0.1:15064`, run the same `caget` command
 with all three variables **inside the workspace**, then run

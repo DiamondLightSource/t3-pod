@@ -45,6 +45,32 @@ becoming a failure. Mark a missing or skipped case as unverified. Append a
 dated section below for each release, including any manual results. Keep
 raw logs, tokens, sign-in links and account names out of this page.
 
+## 0.1.1 — 17 December 2026
+
+First automated host run, for tag `0.1.1` (`9a9896e`) with the published
+workspace image, Podman 4.9.4 on RHEL 8. All 12 default cases passed.
+
+| Repeatable check | Result | Notes |
+| --- | --- | --- |
+| 12 default cases | Pass | Includes `test_verify` in all four profiles. |
+| `test_apt` | Pass | Passed on a rerun by itself. The first attempt timed out after 300 seconds, at a time when the Ubuntu package servers were known to be slow. |
+| `test_lan` | Unverified | Skipped in both profiles. Needs an isolated test network. |
+
+### EPICS with host Phoebus
+
+| Check | Result | Evidence or remaining gap |
+| --- | --- | --- |
+| Channel Access over `t3-pod forward` | Pass | Phoebus in the ec-phoebus container on the host read and wrote PVs from a soft IOC in a dedicated workspace, following the [TCP steps](#epics-ca-tcp). Revoking the forward disconnected both PVs. The IOC kept running. |
+| PV Access, CA gateway, multiple IOCs | Unverified | See [issue 33](https://github.com/DiamondLightSource/t3-pod/issues/33). |
+
+### RHEL 8 with enforcing SELinux
+
+| Check | Result | Evidence or remaining gap |
+| --- | --- | --- |
+| `tests.deployment --require-selinux` | Pass | SELinux enabled in Podman and enforcing. File ownership, isolated network, proxy loss and the confined headless browser passed, with the project on local scratch storage. |
+| SELinux audit denials | Unverified | Review the denials logged during the run, as the [DLS guide](dls.md) asks. |
+| Site GitLab | Pass | Run with a personal read-only token and an existing project. Reads were refused before the grant, the issue list and Git HEAD worked during it, and reads were refused again after removal. |
+
 ## 0.1.0b8 — 16 December 2026
 
 Manual desktop baseline for tag `0.1.0b8` (`93f3dba`), with T3 0.1.16.
