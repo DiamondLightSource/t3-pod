@@ -1,4 +1,7 @@
-"""Host-only Secret Service bridge run under the distro's isolated Python."""
+"""Host-only Secret Service bridge run under the distro's isolated Python.
+
+Keep this file compatible with Python 3.6, the system Python on RHEL 8.
+"""
 
 import hashlib
 import sys
@@ -23,6 +26,12 @@ def main() -> None:
         dict.fromkeys(("host", "profile"), secret.SchemaAttributeType.STRING),
     )
     attrs = {"host": host, "profile": profile}
+
+    def search(kind: Any, attributes: Any) -> Any:
+        # RHEL 8 has libsecret 0.18, without password_search_sync.
+        service = secret.Service.get_sync(secret.ServiceFlags.NONE, None)
+        return service.search_sync(kind, attributes, secret.SearchFlags.ALL, None)
+
     github_readonly = not gitlab and profile == "readonly"
     if action in ("get-shared", "put-shared") and not github_readonly:
         sys.exit("Only readonly on GitHub can be shared")
@@ -42,14 +51,10 @@ def main() -> None:
         # mean absent or locked. Refuse to proceed if any entry remains.
         consent = consent_schema()
         secret.password_clear_sync(consent, destination, None)
-        if secret.password_search_sync(
-            consent, destination, secret.SearchFlags.ALL, None
-        ):
+        if search(consent, destination):
             sys.exit("Could not clear previous sharing consent")
     if action == "status":
-        items = secret.password_search_sync(
-            schema, {"host": host}, secret.SearchFlags.ALL, None
-        )
+        items = search(schema, {"host": host})
         for name in sorted({item.get_attributes()["profile"] for item in items}):
             print(name)
     elif action in ("get", "get-shared") and not sys.stdout.isatty():
@@ -95,5 +100,8 @@ def main() -> None:
 if __name__ == "__main__":
     try:
         main()
-    except Exception:
-        sys.exit("Check that your desktop keyring is available and unlocked")
+    except Exception as error:
+        sys.exit(
+            "Check that your desktop keyring is available and unlocked "
+            f"({type(error).__name__}: {error})"
+        )

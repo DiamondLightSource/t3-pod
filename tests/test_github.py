@@ -367,7 +367,7 @@ def test_grant_block(
     )
 
 
-def test_automatic_readonly():
+def test_automatic_readonly(capsys: pytest.CaptureFixture[str]):
     options = settings.LaunchOptions()
     with (
         patch.object(github, "keyring", return_value="readonly\n") as keyring,
@@ -384,8 +384,10 @@ def test_automatic_readonly():
         assert github.proposed(options, True, False) == []
         options.gh_auth = ["readonly"]
         assert github.proposed(options, True, True) == []
-        keyring.side_effect = ValueError
+        keyring.side_effect = ValueError("Keyring unavailable")
+        capsys.readouterr()
         assert github.proposed(options, True, True) == []
+        assert "readonly not granted. Keyring unavailable" in capsys.readouterr().out
 
 
 def test_keyring_verbs(capsys: pytest.CaptureFixture[str]):
@@ -703,7 +705,9 @@ def test_secret_service(capsys: pytest.CaptureFixture[str]):
     secret.password_lookup_sync.return_value = "fixture"
     item = MagicMock()
     item.get_attributes.return_value = {"profile": "edit"}
-    secret.password_search_sync.return_value = [item, item]
+    del secret.password_search_sync  # Missing from libsecret 0.18 on RHEL 8.
+    search = secret.Service.get_sync.return_value.search_sync
+    search.return_value = [item, item]
     with (
         patch.object(_keyring, "import_module", return_value=secret),
         patch.object(sys, "argv", ["bridge", "status", ""]),
@@ -1092,7 +1096,7 @@ def test_sharing_consent(capsys: pytest.CaptureFixture[str]):
     secret.password_store_sync.side_effect = store
     secret.password_lookup_sync.side_effect = lookup
     secret.password_clear_sync.side_effect = clear
-    secret.password_search_sync.side_effect = search
+    secret.Service.get_sync.return_value.search_sync.side_effect = search
 
     def run(
         action: str, value: str = "", profile: str = "readonly", *, gitlab: str = ""
