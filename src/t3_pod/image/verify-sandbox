@@ -94,6 +94,8 @@ try:
     sentinel = launch["sentinel"]
     env = launch["env"]
     files = launch["readonly"]
+    config = launch["config"]
+    config_mounted = launch["config_mounted"]
     pypi = os.getenv("T3_POD_PYPI", launch["pypi"])
     if pypi not in ("allow", "deny"):
         raise ValueError
@@ -144,15 +146,14 @@ check(
 mounts = {
     line.split()[4] for line in Path("/proc/self/mountinfo").read_text().splitlines()
 }
-config = "/user-terminal-config" if devcontainer else "/root/.user-terminal-config"
 env_file = config + "/.env"
-if "/root/.env" in mounts:  # --env-file, for a profile without its own.
-    env_file = "/root/.env"
+if f"{home}/.env" in mounts:  # --env-file, for a profile without its own.
+    env_file = f"{home}/.env"
 check(
     "shared provider mounts" if shared else "temporary provider homes",
     lambda: (
-        # The dedicated image shares the whole folder, a devcontainer does not.
-        (config in mounts) == (shared and not devcontainer)
+        # A devcontainer has the folder only if its project mounts it.
+        (config in mounts) == config_mounted
         and all(
             (p in mounts) == shared
             for p in (f"{home}/.codex", f"{home}/.claude", f"{home}/.claude.json")

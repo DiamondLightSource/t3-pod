@@ -120,7 +120,8 @@ limit how long such a change lasts.
 - Provider files are shared through a profile. See
   [](../how-to/provider-profiles.md) for what is mounted and who must be
   trusted.
-- The dedicated image mounts the whole profile folder, by default
+- The dedicated image, and devcontainers whose project mounts
+  terminal-config, get the whole profile folder, by default
   `~/.config/terminal-config`, read/write. Agents can read and change
   everything in it except the files below. That includes shell history
   shared with your VS Code devcontainers: they can read any secret typed into
@@ -130,7 +131,8 @@ limit how long such a change lasts.
 - Existing `bashrc`, `zshrc` and `inputrc` files in that folder are mounted
   read-only on top, because VS Code devcontainers run them. This is a
   default against accidental edits, not a guarantee against a hostile agent.
-  A missing file isn't protected, so an agent can create it. The
+  A missing file isn't protected, so an agent can create it, and
+  python-copier-template images add missing files from their templates. The
   profile's `.env` is also read-only, or hidden with `--no-env-file`. These
   mounts last until the file is replaced on the host, so restart t3-pod then.
 - [Extra mounts](../how-to/mount-extra-paths.md),

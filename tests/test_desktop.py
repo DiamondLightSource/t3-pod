@@ -28,7 +28,9 @@ def desktop(project: Path, mode: str) -> int:
     prepared = cli.Prepared(options, None, (), None, None, (), [], [])
     if mode == "devcontainer":
         prepared.profiles = ["readonly", "sandboxes"]
-        space.devcontainer = MagicMock(home="/root", folder_in_pod=space.folder)
+        space.devcontainer = MagicMock(
+            home="/root", folder_in_pod=space.folder, terminal_config="/config"
+        )
         space.devcontainer.container.return_value = contextlib.nullcontext(CID)
 
     def browser(confined: Confined, command: list[str], **kwargs: Any):
