@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Share appearance defaults &#8212; t3-pod 0.1.3.dev8+ge4f50b85d documentation</title>
+    <title>Share appearance and other T3 settings &#8212; t3-pod 0.1.3.dev11+gd1551abde documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=d874ed0e"></script>
+    <script src="../_static/documentation_options.js?v=8449ef1a"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -423,7 +423,7 @@
   <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
   <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="acceptance.html">Compare release acceptance results</a></li>
-<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Share appearance defaults</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Share appearance and other T3 settings</a></li>
 <li class="toctree-l1"><a class="reference internal" href="contribute.html">Contribute to the project</a></li>
 <li class="toctree-l1"><a class="reference internal" href="deployment.html">Check a prospective deployment</a></li>
 <li class="toctree-l1"><a class="reference internal" href="devcontainer.html">Launch a project’s devcontainer</a></li>
@@ -485,7 +485,7 @@
     
     <li class="breadcrumb-item"><a href="../how-to.html" class="nav-link">How-to Guides</a></li>
     
-    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Share appearance defaults</span></li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Share appearance and other T3 settings</span></li>
   </ul>
 </nav>
 </div>
@@ -502,16 +502,19 @@
 <div id="searchbox"></div>
                 <article class="bd-article">
                   
-  <section id="share-appearance-defaults">
-<h1>Share appearance defaults<a class="headerlink" href="#share-appearance-defaults" title="Link to this heading">#</a></h1>
-<p>Create <code class="docutils literal notranslate"><span class="pre">~/.config/t3-pod/appearance.toml</span></code> on the host. Close and reopen
+  <section id="share-appearance-and-other-t3-settings">
+<h1>Share appearance and other T3 settings<a class="headerlink" href="#share-appearance-and-other-t3-settings" title="Link to this heading">#</a></h1>
+<p>Each folder has its own T3 settings. To share defaults between them,
+create <code class="docutils literal notranslate"><span class="pre">~/.config/t3-pod/appearance.toml</span></code> on the host. Close and reopen
 the t3-pod window to pick up changes. For example, give every fresh folder
-the same interface size and make one folder stand out:</p>
+the same interface size, keep running threads in the main sidebar list
+and make one folder stand out:</p>
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[defaults]</span>
 <span class="n">fontSizeInterface</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">18</span>
 <span class="n">fontSizeCode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">15</span>
 <span class="n">appearance</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"system"</span>
 <span class="n">theme</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ocean"</span>
+<span class="n">sidebarWorkingShelfEnabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
 
 <span class="k">[projects.</span><span class="s2">"/home/me/code/controls"</span><span class="k">]</span>
 <span class="n">theme</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ember"</span>
@@ -522,14 +525,14 @@ only the listed settings. Remove a pin to follow its configured default
 again. Removing a default leaves the last value in the browser.</p>
 <section id="override-and-reset">
 <h2>Override and reset<a class="headerlink" href="#override-and-reset" title="Link to this heading">#</a></h2>
-<p>You can also choose a different theme or size in T3’s settings. A value
+<p>You can also choose a different value in T3’s settings. A value
 that differs from the last inherited value on reopening stays local,
 even across container recreation. A file pin takes priority over UI edits.
 Pin a value in the file if you want to keep it even though it currently
 matches the default.</p>
-<p>T3 saves font, layout and diff settings during onboarding. When you first
-set a default for one of these fields, t3-pod treats its factory value as
-untouched. If you chose that value deliberately, pin it in the project
+<p>T3 saves all fields except <code class="docutils literal notranslate"><span class="pre">theme</span></code> and <code class="docutils literal notranslate"><span class="pre">appearance</span></code> during onboarding. When
+you first set a default for one of these fields, t3-pod treats its factory
+value as untouched. If you chose that value deliberately, pin it in the project
 table (for example, <code class="docutils literal notranslate"><span class="pre">fontSizeCode</span> <span class="pre">=</span> <span class="pre">13</span></code>). Other existing values stay local,
 as do later UI edits that return an inherited setting to its factory value.</p>
 <p>To adopt a default in an existing folder or reset a UI edit, put <code class="docutils literal notranslate"><span class="pre">&quot;inherit&quot;</span></code> against that field and open
@@ -544,6 +547,8 @@ mode has its own setting.</p>
 </section>
 <section id="supported-fields-in-t3-0-1-16">
 <h2>Supported fields in T3 0.1.16<a class="headerlink" href="#supported-fields-in-t3-0-1-16" title="Link to this heading">#</a></h2>
+<p>The factory value is first or in brackets. Write choices in quotes, and
+<code class="docutils literal notranslate"><span class="pre">true</span></code>, <code class="docutils literal notranslate"><span class="pre">false</span></code> and numbers without.</p>
 <div class="pst-scrollable-table-container"><table class="table">
 <thead>
 <tr class="row-odd"><th class="head"><p>Field</p></th>
@@ -551,29 +556,107 @@ mode has its own setting.</p>
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">theme</span></code></p></td>
+<tr class="row-even"><td><p><strong>Appearance</strong></p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">theme</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">t3-chat</span></code>, <code class="docutils literal notranslate"><span class="pre">grove</span></code>, <code class="docutils literal notranslate"><span class="pre">ocean</span></code>, <code class="docutils literal notranslate"><span class="pre">ember</span></code>, <code class="docutils literal notranslate"><span class="pre">iris</span></code> or a custom table</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">appearance</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">appearance</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">system</span></code>, <code class="docutils literal notranslate"><span class="pre">light</span></code>, <code class="docutils literal notranslate"><span class="pre">dark</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">fontSizeInterface</span></code>, <code class="docutils literal notranslate"><span class="pre">fontSizePrompt</span></code></p></td>
-<td><p>Integers 12–20</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">fontSizeInterface</span></code>, <code class="docutils literal notranslate"><span class="pre">fontSizePrompt</span></code></p></td>
+<td><p>Integers 12–20 (16 and 14)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">fontSizeCode</span></code> (editor)</p></td>
-<td><p>Integer 10–18</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">fontSizeCode</span></code> (editor)</p></td>
+<td><p>Integer 10–18 (13)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">fontSizeTerminal</span></code></p></td>
-<td><p>Integer 8–20</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">fontSizeTerminal</span></code></p></td>
+<td><p>Integer 8–20 (12)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">fontFamilyTerminal</span></code></p></td>
-<td><p>One installed font family, e.g. <code class="docutils literal notranslate"><span class="pre">&quot;Fira</span> <span class="pre">Code&quot;</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">fontFamilyTerminal</span></code></p></td>
+<td><p>One installed font family, e.g. <code class="docutils literal notranslate"><span class="pre">&quot;Fira</span> <span class="pre">Code&quot;</span></code> (unset, T3’s own font)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chatWidth</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chatWidth</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">comfortable</span></code>, <code class="docutils literal notranslate"><span class="pre">wide</span></code>, <code class="docutils literal notranslate"><span class="pre">full</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">htmlPreviewWidth</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">htmlPreviewWidth</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">chat</span></code>, <code class="docutils literal notranslate"><span class="pre">wide</span></code>, <code class="docutils literal notranslate"><span class="pre">full</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">appearanceContrast</span></code> (percent)</p></td>
+<td><p>Integer 50–200 (100)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">glassOpacity</span></code> (percent)</p></td>
+<td><p>Integer 40–100 (80)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">panelAnimationDurationMs</span></code></p></td>
+<td><p>Integer 0–400 (0, off)</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>Sidebar and threads</strong></p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">sidebarWorkingShelfEnabled</span></code> (Working section)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">true</span></code>, <code class="docutils literal notranslate"><span class="pre">false</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">sidebarProjectGroupingMode</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">repository</span></code>, <code class="docutils literal notranslate"><span class="pre">repository_path</span></code>, <code class="docutils literal notranslate"><span class="pre">separate</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">sidebarProjectSortOrder</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">updated_at</span></code>, <code class="docutils literal notranslate"><span class="pre">created_at</span></code>, <code class="docutils literal notranslate"><span class="pre">manual</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">sidebarThreadSortOrder</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">updated_at</span></code>, <code class="docutils literal notranslate"><span class="pre">created_at</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">boringSidebarEnabled</span></code> (group by project)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">false</span></code>, <code class="docutils literal notranslate"><span class="pre">true</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">boringSidebarMultilineRows</span></code> (two-line folder rows)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">false</span></code>, <code class="docutils literal notranslate"><span class="pre">true</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">sideThreadOpenTarget</span></code> (subagents and side chats)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">panel</span></code>, <code class="docutils literal notranslate"><span class="pre">main</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">threadDetailsUsageEnabled</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">false</span></code>, <code class="docutils literal notranslate"><span class="pre">true</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>Chat and composer</strong></p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">sendShortcut</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">enter</span></code>, <code class="docutils literal notranslate"><span class="pre">mod-enter-multiline</span></code>, <code class="docutils literal notranslate"><span class="pre">mod-enter</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">followUpBehavior</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">steer</span></code>, <code class="docutils literal notranslate"><span class="pre">queue</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">composerRichTextEnabled</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">true</span></code>, <code class="docutils literal notranslate"><span class="pre">false</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">persistComposerContextStrip</span></code> (branch controls)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">false</span></code>, <code class="docutils literal notranslate"><span class="pre">true</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">showSkillsInSlashMenu</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">true</span></code>, <code class="docutils literal notranslate"><span class="pre">false</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">proactivePanelsEnabled</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">false</span></code>, <code class="docutils literal notranslate"><span class="pre">true</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">toolCallVisibility</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">showAll</span></code>, <code class="docutils literal notranslate"><span class="pre">hideSuccessful</span></code>, <code class="docutils literal notranslate"><span class="pre">hideAll</span></code>, <code class="docutils literal notranslate"><span class="pre">zen</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">effortDisplay</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">label</span></code>, <code class="docutils literal notranslate"><span class="pre">bars</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">usageLimitsShowUsed</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">false</span></code>, <code class="docutils literal notranslate"><span class="pre">true</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">mathRenderingEnabled</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">false</span></code>, <code class="docutils literal notranslate"><span class="pre">true</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">timestampFormat</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">locale</span></code>, <code class="docutils literal notranslate"><span class="pre">12-hour</span></code>, <code class="docutils literal notranslate"><span class="pre">24-hour</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>Diffs, files and pull requests</strong></p></td>
+<td><p></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">diffLayout</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">stacked</span></code>, <code class="docutils literal notranslate"><span class="pre">split</span></code></p></td>
@@ -581,9 +664,42 @@ mode has its own setting.</p>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">diffColorScheme</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">red-green</span></code>, <code class="docutils literal notranslate"><span class="pre">blue-orange</span></code></p></td>
 </tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">diffFilesCollapsed</span></code>, <code class="docutils literal notranslate"><span class="pre">diffIgnoreWhitespace</span></code>, <code class="docutils literal notranslate"><span class="pre">wordWrap</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">true</span></code>, <code class="docutils literal notranslate"><span class="pre">false</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">pullRequestLinksOpenInApp</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">true</span></code>, <code class="docutils literal notranslate"><span class="pre">false</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><strong>Confirmations and notifications</strong></p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">confirmTerminalClose</span></code>, <code class="docutils literal notranslate"><span class="pre">confirmThreadDelete</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">true</span></code>, <code class="docutils literal notranslate"><span class="pre">false</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">confirmThreadArchive</span></code>, <code class="docutils literal notranslate"><span class="pre">confirmThreadUnpin</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">false</span></code>, <code class="docutils literal notranslate"><span class="pre">true</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">notificationMode</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">off</span></code>, <code class="docutils literal notranslate"><span class="pre">notifications</span></code>, <code class="docutils literal notranslate"><span class="pre">sound</span></code>, <code class="docutils literal notranslate"><span class="pre">notifications-and-sound</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">inAppNotificationsEnabled</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">false</span></code>, <code class="docutils literal notranslate"><span class="pre">true</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>Screen readers</strong></p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">screenReaderAnnouncements</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">status</span></code>, <code class="docutils literal notranslate"><span class="pre">messages</span></code>, <code class="docutils literal notranslate"><span class="pre">everything</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">screenReaderWindowTitle</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">false</span></code>, <code class="docutils literal notranslate"><span class="pre">true</span></code></p></td>
+</tr>
 </tbody>
 </table>
 </div>
+<p>Desktop notifications also need the browser’s permission in each folder.
+If they don’t appear, turn <strong>Thread notifications</strong> off and on again in that
+window’s settings. T3’s desktop-only and macOS-only settings are unsupported.</p>
 <p>Terminal colours belong to the theme. Replace the <code class="docutils literal notranslate"><span class="pre">theme</span></code> line with a
 table like this, or use <code class="docutils literal notranslate"><span class="pre">[projects.&quot;/home/me/code/controls&quot;.theme]</span></code>:</p>
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[defaults.theme]</span>
@@ -602,7 +718,7 @@ adds a new saved theme and keeps previous versions. Theme names (up to 48
 characters) and font families (up to 200) start with an ASCII letter or
 digit and can also contain spaces, underscores and hyphens.</p>
 <p>These settings apply to t3-pod windows for dedicated, devcontainer and
-<code class="docutils literal notranslate"><span class="pre">--isolated</span></code> launches. The launcher sends only validated appearance values
+<code class="docutils literal notranslate"><span class="pre">--isolated</span></code> launches. The launcher sends only validated values
 to the project’s private browser. It shares no browser data or window,
 tab or panel state. With no file, it makes no changes. CSS, arbitrary
 theme JSON and font installation are unsupported. The separate <code class="docutils literal notranslate"><span class="pre">t3</span> <span class="pre">theme</span> <span class="pre">set</span></code> command publishes an environment choice that can supersede a browser
