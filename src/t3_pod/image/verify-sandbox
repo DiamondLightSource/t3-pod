@@ -93,7 +93,7 @@ try:
     workspace = launch["workspace"]
     sentinel = launch["sentinel"]
     env = launch["env"]
-    shell = launch["shell"]
+    files = launch["readonly"]
     pypi = os.getenv("T3_POD_PYPI", launch["pypi"])
     if pypi not in ("allow", "deny"):
         raise ValueError
@@ -167,7 +167,7 @@ check(
         else not Path(env_file).exists() or Path(env_file).is_char_device()
     ),
 )
-for p in shell:
+for p in files:
     check("read-only " + p, lambda: p in mounts and readonly(p))
 check("host sentinel absent", lambda: not Path(sentinel).exists())
 protected = ["/egress"]

@@ -266,28 +266,38 @@ def shell_mounts(folder: Path, target: str) -> list[Mount]:
     return mounts
 
 
-def dedicated_mounts(
-    profile: Path | None, project: Path, env_file: Path | None
-) -> list[Mount]:
-    """Provider files, plus the whole profile folder with its shell settings
-    and .env read-only on top. The folder is shared, not only its history
-    files, because zsh replaces its history file when a shell exits."""
-    mounts = provider_mounts(profile, project, env_file)
-    if profile is None:
-        return mounts
+def folder_mounts(profile: Path, env_file: Path | None) -> list[Mount]:
+    """The dedicated image's whole profile folder, with its shell settings and
+    the environment file read-only on top. The folder is shared, not only its
+    history files, because zsh replaces its history file when a shell exits."""
     hidden = profile / ".env"
     if hidden.is_symlink():
         raise ValueError(f"Refusing symlink in terminal config: {hidden}")
-    if env_file is None and hidden.exists():
-        mounts.append((Path("/dev/null"), f"{TERMINAL_CONFIG}/.env", False))
-    elif env_file is not None and not hidden.exists():
-        # Mounting inside the folder would create an empty .env on the host.
-        mounts[0] = (env_file, "/root/.env", False)
-    return [
-        (profile, TERMINAL_CONFIG, True),
-        *shell_mounts(profile, TERMINAL_CONFIG),
-        *mounts,
-    ]
+    mounts = [(profile, TERMINAL_CONFIG, True), *shell_mounts(profile, TERMINAL_CONFIG)]
+    target = f"{TERMINAL_CONFIG}/.env"
+    if env_file is None:
+        if hidden.exists():
+            mounts.append((Path("/dev/null"), target, False))
+        return mounts
+    # Mounting inside the folder would create a missing .env on the host.
+    mounts.append((env_file, target if hidden.exists() else "/root/.env", False))
+    if env_file.is_relative_to(profile):
+        # Another file in the folder is also visible at its own path.
+        path = f"{TERMINAL_CONFIG}/{env_file.relative_to(profile)}"
+        if path not in [target for _, target, _ in mounts]:
+            mounts.append((env_file, path, False))
+    return mounts
+
+
+def dedicated_mounts(
+    profile: Path | None, project: Path, env_file: Path | None
+) -> list[Mount]:
+    """Provider files and, with a profile, its whole folder."""
+    mounts = provider_mounts(profile, project, env_file)
+    if profile is None:
+        return mounts
+    providers = [mount for mount in mounts if mount[0] != env_file]
+    return [*folder_mounts(profile, env_file), *providers]
 
 
 def validate(
@@ -483,7 +493,7 @@ class Workspace:
             scratch = next(
                 dst for src, dst, rw in plan.binds if src == self.project and rw
             )
-        shell = shell_mounts(profile, TERMINAL_CONFIG) if profile and not plan else []
+        folder = folder_mounts(profile, env_file) if profile and not plan else []
         sentinel = self.state / "host-only"
         sentinel.touch()
         settings = {
@@ -491,7 +501,8 @@ class Workspace:
             "home": plan.home if plan else "/root",
             "shared": profile is not None,
             "env": env_file is not None,
-            "shell": [target for _, target, _ in shell],
+            # Not a .env hidden under /dev/null, which the checker allows for.
+            "readonly": [d for s, d, rw in folder if not rw and s != Path("/dev/null")],
             "sentinel": str(sentinel),
             "devcontainer": plan is not None,
             "workspace": scratch,

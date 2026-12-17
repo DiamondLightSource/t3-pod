@@ -301,6 +301,14 @@ def test_dedicated_mounts(tmp_path: Path):
     env.touch()
     assert mounts(env) == [*shell, (env, target + "/.env", False)]
     assert mounts(other) == [*shell, (other, target + "/.env", False)]
+    # Another file in the folder is read-only at its own path too.
+    work = profile / "work.env"
+    work.touch()
+    own = (work, target + "/work.env", False)
+    assert mounts(work) == [*shell, (work, target + "/.env", False), own]
+    env.unlink()
+    assert mounts(work) == [*shell, (work, "/root/.env", False), own]
+    env.touch()
     # --no-env-file hides it.
     assert mounts() == [*shell, (Path("/dev/null"), target + "/.env", False)]
     (profile / "inputrc").symlink_to(env)

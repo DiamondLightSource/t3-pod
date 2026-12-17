@@ -10,7 +10,14 @@ from unittest.mock import patch
 import pytest
 
 from t3_pod import cli, control, proxy, relay, runtime, settings, status
-from t3_pod.runtime import Workspace, grant_directory, serving
+from t3_pod.runtime import (
+    PROVIDER_FILES,
+    Workspace,
+    dedicated_mounts,
+    grant_directory,
+    provider_sources,
+    serving,
+)
 from t3_pod.settings import LaunchOptions
 
 CID = "c" * 64
@@ -200,6 +207,7 @@ def test_not_running(
             f"{profile}/.codex -> /root/.codex",
             f"{profile}/.claude -> /root/.claude",
             f"{profile}/.claude.json -> /root/.claude.json",
+            f"{profile} -> /user-terminal-config",
         ]
         assert rows["GitHub"] == ["readonly, if saved in the keyring"]
 
@@ -232,17 +240,77 @@ def test_not_running(
     assert run(project, capsys)["HTTPS"] == ["All destinations denied"]
 
 
+CONFIG = "~/.config/terminal-config"
+TARGET = "/user-terminal-config"
+
+
+@pytest.mark.parametrize("running", [False, True])
+@pytest.mark.parametrize(
+    ("options", "dotenv", "expected"),
+    [
+        ({}, False, []),
+        ({}, True, [f"{CONFIG}/.env -> {TARGET}/.env"]),
+        ({"no_env_file": True}, True, [f"{TARGET}/.env (hidden)"]),
+        ({"env_file": "other"}, False, ["~/other -> /root/.env"]),
+        (
+            {"env_file": ".config/terminal-config/work.env"},
+            True,
+            [
+                f"{CONFIG}/work.env -> {TARGET}/.env",
+                f"{CONFIG}/work.env -> {TARGET}/work.env",
+            ],
+        ),
+    ],
+)
+def test_terminal_config(
+    project: Path,
+    capsys: pytest.CaptureFixture[str],
+    running: bool,
+    options: dict[str, Any],
+    dotenv: bool,
+    expected: list[str],
+):
+    """The next launch and a session's real mounts show the same files."""
+    home = project.parent
+    folder = home / ".config/terminal-config"
+    folder.mkdir(parents=True)
+    names = ["bashrc", "zshrc", "work.env", *([".env"] if dotenv else [])]
+    for path in (home / "other", *(folder / name for name in names)):
+        path.touch()
+    if "env_file" in options:
+        options = {"env_file": str(home / options["env_file"])}
+    launch = LaunchOptions(**options)
+    settings.save(Workspace(project), launch, [])
+    if running:
+        binds = dedicated_mounts(folder, project, provider_sources(launch)[1])
+        with session(project, None, *(bind(*mount) for mount in binds)):
+            rows = run(project, capsys)
+    else:
+        rows = run(project, capsys)
+    shell = [f"{CONFIG}/{name} -> {TARGET}/{name}" for name in ("bashrc", "zshrc")]
+    assert sorted(rows["Read-only"]) == sorted([*shell, *expected])
+    assert sorted(rows["Read/write"]) == sorted(
+        [
+            "~/demo -> /workspaces/demo",
+            f"{CONFIG} -> {TARGET}",
+            *(f"{CONFIG}/{name} -> /root/{name}" for name in PROVIDER_FILES),
+        ]
+    )
+
+
 def test_not_running_devcontainer(project: Path, capsys: pytest.CaptureFixture[str]):
     (project / ".devcontainer").mkdir()
     (project / ".devcontainer/devcontainer.json").write_text("{}")
     rows = run(project, capsys)
     assert rows["Image"][0].endswith("or the dedicated image: asked at launch")
     assert "known only at launch" in rows["Read-only"][-1]
+    either = f"{CONFIG} -> {TARGET} (dedicated image only)"
+    assert either in rows["Read/write"]
     space = Workspace(project)
     chosen = LaunchOptions(devcontainer=True, strict=True, writable_parent=True)
     settings.save(space, chosen, [])
     rows = run(project, capsys)
-    assert "asked" not in rows["Image"][0]
+    assert "asked" not in rows["Image"][0] and either not in rows["Read/write"]
     assert "Any parent workspace the devcontainer mounts" in rows["Read/write"]
     assert any("/home/ubuntu/.claude" in row for row in rows["Read/write"])
     settings.save(space, LaunchOptions(devcontainer=False), [])

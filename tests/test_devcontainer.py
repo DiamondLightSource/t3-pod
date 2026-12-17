@@ -1238,20 +1238,23 @@ def test_verifier_launch_settings(
     """Run the image script against a simulated Codex namespace."""
     workspace, plan = make_plan(project, strict=strict)
     plan.folder_in_pod = "/workspaces"
-    home, profile = plan.home, None
+    home, profile, env_file = plan.home, None, None
     mounts: list[str] = []
     if dedicated:
         home, profile = "/root", project.parent / "profile"
         profile.mkdir()
-        (profile / "zshrc").touch()
-        mounts = ["/user-terminal-config", "/user-terminal-config/zshrc"]
+        for name in ("zshrc", ".env", "work.env"):
+            (profile / name).touch()
+        env_file = profile / "work.env"
+        mounts = ["/user-terminal-config"]
+        mounts += [f"{mounts[0]}/{n}" for n in ("zshrc", ".env", "work.env")]
         mounts += [f"/root/{n}" for n in (".codex", ".claude", ".claude.json")]
     else:
         workspace.devcontainer = plan
     bridge = project.parent / "bridge"
     verifier = runtime.ROOT / "t3_pod/image/verify-sandbox"
     uid = 1000 if strict else 0
-    with workspace.verification(bridge, runtime.Policy(set()), profile, None):
+    with workspace.verification(bridge, runtime.Policy(set()), profile, env_file):
         settings = (bridge / "verify.json").read_text()
         launch = json.loads(settings)
         folder = project.name if dedicated else "ibek"
@@ -1289,6 +1292,7 @@ def test_verifier_launch_settings(
         assert "PASS T3 volume mounted" in output
         if dedicated:
             assert "PASS read-only /user-terminal-config/zshrc" in output
+            assert "PASS read-only /user-terminal-config/work.env" in output
         else:
             assert "PASS devcontainer init visible" in output
             assert "PASS read-only /t3pod" in output

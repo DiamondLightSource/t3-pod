@@ -29,7 +29,8 @@ The optional file is also available at `~/.env` and
 `~/.config/terminal-config/.env` in the pod. Its contents are neither
 sourced nor exported by the launcher. The host's top-level `~/.env` is
 never selected automatically. A missing profile `.env` is left absent.
-An `--env-file` is then available only at `~/.env`.
+An `--env-file` is then available at `~/.env`. If it is another file in the
+profile folder, it is also read-only at its own path there.
 
 Restart after replacing a mounted file on the host. Many editors replace a
 file when they save it. In a running dedicated image, that makes a shell file
@@ -55,9 +56,11 @@ version falls back to writing in place. Concurrent saves can lose updates
 or corrupt the file. Avoid simultaneous settings changes and restart all
 sharing sessions after a host-side file replacement.
 
-`--isolated` affects provider files only. It does not erase the project,
-T3 volume or browser profile. Data already copied into those locations
-may still be visible. Use a fresh project path for a clean test.
+`--isolated` leaves out the shared provider files and the profile `.env`. In
+the dedicated image it also leaves out your shell settings and shared
+history. It does not erase the project, T3 volume or browser profile. Data
+already copied into those locations may still be visible. Use a fresh project
+path for a clean test.
 
 ## Sign in from the confined window
 

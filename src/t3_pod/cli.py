@@ -272,10 +272,12 @@ def prepare(workspace: Workspace, opts: object, yes: bool) -> Prepared | None:
             )
         if profile:
             detail(f"Agent settings: Shared with host ({display_path(profile)})")
+            if not dev:
+                detail(
+                    "Agents can read and change files in that terminal-config folder."
+                )
             if full:
                 detail("Agents can read and change shared credentials and history.")
-                if not dev:
-                    detail("They can read and change other files in that folder too.")
         else:
             detail("Agent settings: Temporary. Project files and T3 history persist.")
         for source, target, rw in binds:
