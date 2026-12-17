@@ -163,6 +163,12 @@ def test_keep_live_grants(
     ):
         keep(space, kept, unchanged, ["Dedicated image"])
         ask.assert_not_called()
+    with (
+        patch("sys.stdin.isatty", return_value=True),
+        patch("builtins.input", return_value="n"),
+    ):
+        keep(space, kept, {**live, "allow": []}, ["Dedicated image"])
+    assert "pypi.org -> All destinations denied" in capsys.readouterr().out
 
 
 def test_plain_launch_reuses_saved_options(

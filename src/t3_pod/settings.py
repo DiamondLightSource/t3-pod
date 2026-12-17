@@ -289,7 +289,8 @@ def keep(
     changes: list[str] = []
     for name, label in GRANTS.items():
         before, after = getattr(options, name), live[name]
-        if before is None or after is None:
+        denied = name == "allow" and not (before and after)
+        if before is None or after is None or denied:
             if before != after:
                 changes.append(f"HTTPS destinations: {hosts(before)} -> {hosts(after)}")
             continue

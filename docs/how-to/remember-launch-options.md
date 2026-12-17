@@ -53,8 +53,8 @@ commands and additional GitHub grants have separate approval rules.
 
 Unchanged launches skip the summary. Run `t3-pod --show-access` for the
 full summary, including container privileges. This still launches the
-session. `t3-pod status` shows the saved options without launching. Set
-`NO_COLOR` for plain prompts and errors.
+session. With no session running, `t3-pod status` shows the saved options
+without launching. Set `NO_COLOR` for plain prompts and errors.
 
 ## Keep live grants
 

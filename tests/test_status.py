@@ -162,7 +162,9 @@ def test_running(project: Path, capsys: pytest.CaptureFixture[str]):
         control.command(folder, "set", ["b.example.org", "a.example.org:8443"])
         assert run(project, capsys)["HTTPS"] == ["a.example.org:8443", "b.example.org"]
         control.command(folder, "set", [])
-        assert run(project, capsys)["HTTPS"] == ["All destinations denied"]
+        rows = run(project, capsys)
+        assert rows["HTTPS"] == ["All destinations denied"]
+        assert rows["GitHub"] == ["edit", "readonly (HTTPS rules block api.github.com)"]
 
 
 def test_running_strict_devcontainer(project: Path, capsys: pytest.CaptureFixture[str]):

@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any, TextIO
 
 from . import control, devcontainer, hardening, relay
 from .github import active_profiles, auto_readonly
+from .proxy import destination
 from .runtime import PROVIDER_FILES, podman, provider_sources
 from .settings import https, resolve_launch
 from .terminal import display, display_path, style
@@ -110,11 +111,12 @@ def live(workspace: "Workspace") -> Rows:
     if (folder / "devcontainer").exists():
         file = workspace.project / devcontainer.CONFIG
         image = f"Devcontainer {display_path(file)}"
+    # Whether the token is shared is in the keyring, beside the token.
+    note = "agents can copy the token if you chose to share it"
+    if not destination("api.github.com:443", rules):
+        note = "HTTPS rules block api.github.com"
     github = [
-        # Whether it is shared is in the keyring, beside the token.
-        "readonly (agents can copy the token if you chose to share it)"
-        if name == "readonly"
-        else name
+        f"readonly ({note})" if name == "readonly" else name
         for name in active_profiles(folder)
     ]
     return [
