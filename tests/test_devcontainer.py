@@ -1207,7 +1207,9 @@ def test_runtime_folder_as_podman_run_root(
             make_plan(project, data)
 
 
-@pytest.mark.parametrize("name", ["gnupg", "keyring", "systemd", "t3-pod/x"])
+@pytest.mark.parametrize(
+    "name", ["docker", "gcr", "gnupg", "keyring", "systemd", "t3-pod/x"]
+)
 def test_runtime_socket_folders_are_refused(
     project: Path, monkeypatch: pytest.MonkeyPatch, name: str
 ):

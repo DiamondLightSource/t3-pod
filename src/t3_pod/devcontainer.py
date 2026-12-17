@@ -816,7 +816,7 @@ def plan(workspace: "Workspace", writable_parent: bool = False) -> Plan:
     guarded = protected()
     runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
     private = [Path.home(), login, STATE, Path.home() / ".config/t3-pod", runtime]
-    agents = ("gnupg", "keyring", "systemd", "t3-pod")
+    agents = ("docker", "gcr", "gnupg", "keyring", "systemd", "t3-pod")
     sockets = [Path(runtime).resolve() / name for name in agents]
     storage = [p.resolve() for p in container_storage()]
     for source, _, writable in [result_plan.workspace, *result_plan.binds]:
