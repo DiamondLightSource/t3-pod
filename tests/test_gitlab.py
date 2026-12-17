@@ -7,7 +7,7 @@ import runpy
 import socket
 import sys
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import pytest
 
@@ -36,13 +36,32 @@ def test_host_commands(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
         patch.object(cli, "Workspace") as space,
         patch.object(cli, "podman", return_value="true"),
         patch.object(sys.stdin, "isatty", return_value=True),
-        patch("getpass.getpass", return_value=TOKEN),
-        patch.object(gitlab, "keyring", return_value=TOKEN) as ring,
+        patch("getpass.getpass", return_value=TOKEN) as secret,
+        patch("builtins.input", side_effect=["", "y"]) as answer,
+        patch.object(gitlab, "keyring", return_value="edit\n") as ring,
     ):
         space.return_value.state = tmp_path
         space.return_value.current.return_value = "session"
         assert cli.main([*cmd, "--add", "readonly"]) == 0
-        ring.assert_called_once_with("put", "readonly", TOKEN, gitlab=HOST)
+        assert ring.call_args_list == [
+            call("status", gitlab=HOST),
+            call("put", "readonly", TOKEN, gitlab=HOST),
+        ]
+        answer.assert_not_called()
+        secret.reset_mock()
+        ring.side_effect = ValueError("Keyring unavailable")
+        assert cli.main([*cmd, "--add", "edit"]) == 1
+        ring.side_effect = None
+        ring.reset_mock()
+        assert cli.main([*cmd, "--add", "edit"]) == 1
+        ring.assert_called_once_with("status", gitlab=HOST)
+        secret.assert_not_called()
+        out, err = capsys.readouterr()
+        assert f"edit is already saved for {HOST}. Replace its token?" in out
+        assert "edit not replaced. Nothing changed." in err
+        assert cli.main([*cmd, "--add", "edit"]) == 0
+        ring.assert_called_with("put", "edit", TOKEN, gitlab=HOST)
+        ring.return_value = TOKEN
         assert server.profiles() == []
         assert cli.main([*cmd, "--grant", "readonly", "--internal-ip", PIN]) == 0
         ring.assert_called_with("get", "readonly", gitlab=HOST)
