@@ -41,12 +41,16 @@ def install(arch: str, failure: str = "") -> subprocess.CompletedProcess[str]:
 def test_assets(arch: str, platform: str, cpu: str, pins: tuple[str, ...]):
     result = install(arch)
     result.check_returncode()
-    t3, first, codex, second, claude, third = result.stdout.splitlines()
+    t3, first, codex, second, claude, third, *shell = result.stdout.splitlines()
     assert t3.endswith(f"/t3-0.1.16-linux-{platform}.tar.gz")
     assert codex.endswith(f"/codex-package-{cpu}-unknown-linux-musl.tar.gz")
     assert claude.endswith(f"/linux-{platform}/claude")
     for line, pin in zip((first, second, third), pins, strict=True):
         assert line.startswith(pin)
+        assert len(line.split()[0]) == 64
+    omz, fourth, defaults, fifth = shell
+    assert "/ohmyzsh/archive/" in omz and "/ubuntu-devcontainer/archive/" in defaults
+    for line in (fourth, fifth):
         assert len(line.split()[0]) == 64
 
 

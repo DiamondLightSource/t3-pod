@@ -32,6 +32,9 @@ IMAGE = "localhost/t3-pod:" + IMAGE_TAG
 REGISTRY = "ghcr.io/diamondlightsource/t3-pod"
 VERSION_LABEL = "org.opencontainers.image.version"
 STATE = Path.home() / ".local/share/t3-pod"
+TERMINAL_CONFIG = "/user-terminal-config"
+# From the host terminal-config: shell settings, never credentials.
+SHELL_FILES = ("bashrc", "zshrc", "inputrc")
 
 
 def podman(*args: str) -> str:
@@ -214,7 +217,7 @@ def provider_mounts(
             or any(c in str(env_file) for c in ',\n"')
         ):
             raise ValueError("Use a regular environment file without symlinks")
-        mounts.append((env_file, "/user-terminal-config/.env", False))
+        mounts.append((env_file, f"{TERMINAL_CONFIG}/.env", False))
     if profile is None:
         return mounts
     if (
@@ -249,6 +252,42 @@ def provider_mounts(
                 os.close(fd)
         mounts.append((source, "/root/" + name, True))
     return mounts
+
+
+def shell_mounts(folder: Path, target: str) -> list[Mount]:
+    """The shell settings that exist in a terminal-config folder, read-only."""
+    mounts: list[Mount] = []
+    for name in SHELL_FILES:
+        path = folder / name
+        if path.is_symlink():
+            raise ValueError(f"Refusing symlink in terminal config: {path}")
+        if path.is_file():
+            mounts.append((path, f"{target}/{name}", False))
+    return mounts
+
+
+def dedicated_mounts(
+    profile: Path | None, project: Path, env_file: Path | None
+) -> list[Mount]:
+    """Provider files, plus the whole profile folder with its shell settings
+    and .env read-only on top. The folder is shared, not only its history
+    files, because zsh replaces its history file when a shell exits."""
+    mounts = provider_mounts(profile, project, env_file)
+    if profile is None:
+        return mounts
+    hidden = profile / ".env"
+    if hidden.is_symlink():
+        raise ValueError(f"Refusing symlink in terminal config: {hidden}")
+    if env_file is None and hidden.exists():
+        mounts.append((Path("/dev/null"), f"{TERMINAL_CONFIG}/.env", False))
+    elif env_file is not None and not hidden.exists():
+        # Mounting inside the folder would create an empty .env on the host.
+        mounts[0] = (env_file, "/root/.env", False)
+    return [
+        (profile, TERMINAL_CONFIG, True),
+        *shell_mounts(profile, TERMINAL_CONFIG),
+        *mounts,
+    ]
 
 
 def validate(
@@ -444,6 +483,7 @@ class Workspace:
             scratch = next(
                 dst for src, dst, rw in plan.binds if src == self.project and rw
             )
+        shell = shell_mounts(profile, TERMINAL_CONFIG) if profile and not plan else []
         sentinel = self.state / "host-only"
         sentinel.touch()
         settings = {
@@ -451,6 +491,7 @@ class Workspace:
             "home": plan.home if plan else "/root",
             "shared": profile is not None,
             "env": env_file is not None,
+            "shell": [target for _, target, _ in shell],
             "sentinel": str(sentinel),
             "devcontainer": plan is not None,
             "workspace": scratch,
@@ -518,7 +559,7 @@ class Workspace:
     ):
         image = workspace_image()
         binds = extra_mounts(mounts, self.project, profile, env_file)
-        binds.extend(provider_mounts(profile, self.project, env_file))
+        binds.extend(dedicated_mounts(profile, self.project, env_file))
         extra = hardening.run_args(self.strict)
         for name, value in self.git.items():
             extra += ["-e", f"{name}={value}"]

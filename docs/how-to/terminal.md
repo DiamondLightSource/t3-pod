@@ -8,7 +8,7 @@ environment when the project uses one. Arguments pass through unchanged.
 ```bash
 t3-pod claude              # Claude Code, e.g. t3-pod claude --resume
 t3-pod codex               # Codex, e.g. t3-pod codex resume
-t3-pod shell               # bash, tagged [t3-pod <name>]
+t3-pod shell               # bash or zsh, tagged [t3-pod <name>]
 t3-pod exec -- tox -p      # any command
 ```
 
@@ -19,18 +19,51 @@ sandboxed mode. The default profile sets `IS_SANDBOX=1`, so
 `t3-pod shell` shows a `[t3-pod <name>]` tag before the prompt. Its
 settings depend on the mode:
 
-- **Devcontainer:** your `bashrc` and per-project shell history from
+- **Devcontainer:** bash, with your `bashrc` and per-project shell history from
   terminal-config, as the devcontainer's own terminals have them (see
   [](devcontainer.md)).
-- **Dedicated image:** the image's root `.bashrc`, which the agent can
-  change, and no shared history.
-- **`--strict` dedicated image:** only the image's `/etc/bash.bashrc`.
+- **Dedicated image:** zsh if your terminal-config folder has a `zshrc`,
+  otherwise bash, with your settings and shared history (see
+  [below](shell-settings)).
+- **`--isolated`:** plain bash with the image's settings and no shared
+  history.
 
 T3 threads and `t3-pod claude` share the same Claude Code history, but the
 `t3-pod claude --resume` picker lists only terminal sessions: T3 runs Claude
 Code through the Agent SDK, and the picker leaves those sessions out. Resume
 one by its session ID instead, `t3-pod claude --resume <session-id>`. The IDs
 are the file names in `~/.claude/projects/-workspaces-<name>/` in the pod.
+
+(shell-settings)=
+## Shell settings in the dedicated image
+
+`t3-pod shell` and T3's terminals use the same files in
+`~/.config/terminal-config` as python-copier-template devcontainers do in
+VS Code:
+
+- `bashrc`, `zshrc` and `inputrc` hold your settings. T3 and its agents also
+  get `SHELL=/usr/bin/zsh` if you have a `zshrc`, and `SHELL=/bin/bash` if not.
+- `.bash_eternal_history` and `.zsh_eternal_history` hold your history,
+  shared with those devcontainers and every project on the same profile.
+
+The image has the template's default settings and Oh My Zsh with all its
+themes but only the `git` plugin. Set a theme in your `zshrc`, above the line
+that loads the defaults:
+
+```bash
+ZSH_THEME=dst
+source ~/terminal-config/zshrc-default
+```
+
+A few themes rebuild the prompt before every command and hide the
+`[t3-pod <name>]` tag.
+
+If one of the three files is missing, its settings are skipped and t3-pod
+doesn't create it. Without a `bashrc`, bash keeps its history in the
+container only. Restart t3-pod after adding or editing one of these files
+on the host. With `--config-profile`, the files come from that profile's
+folder. Agents can read and change the rest of the folder, including your
+history. See [](provider-profiles.md).
 
 ## Sessions
 

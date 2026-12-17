@@ -12,6 +12,7 @@ from t3_pod.runtime import (
     ROOT,
     STATE,
     check_project,
+    dedicated_mounts,
     profile_path,
     provider_mounts,
     validate,
@@ -269,6 +270,42 @@ def test_provider_mounts(tmp_path: Path):
     (profile / ".codex").symlink_to(tmp_path)
     with pytest.raises(ValueError):
         provider_mounts(profile, project)
+
+
+def test_dedicated_mounts(tmp_path: Path):
+    profile = tmp_path / "profile"
+    project = tmp_path / "project"
+    target = "/user-terminal-config"
+
+    def mounts(env_file: Path | None = None, folder: Path | None = profile):
+        found = dedicated_mounts(folder, project, env_file)
+        return [m for m in found if not m[1].startswith("/root/.c")]
+
+    other = tmp_path / "other.env"
+    other.touch()
+    assert mounts(folder=None) == []
+    assert mounts(other, None) == [(other, target + "/.env", False)]
+    # Nothing is created for missing shell settings or .env.
+    assert mounts() == [(profile, target, True)]
+    assert mounts(other) == [(profile, target, True), (other, "/root/.env", False)]
+    assert {p.name for p in profile.iterdir()} == {".codex", ".claude", ".claude.json"}
+    for name in ("zshrc", "bashrc", "forge_auth"):
+        (profile / name).touch()
+    shell = [
+        (profile, target, True),
+        (profile / "bashrc", target + "/bashrc", False),
+        (profile / "zshrc", target + "/zshrc", False),
+    ]
+    assert mounts() == shell
+    env = profile / ".env"
+    env.touch()
+    assert mounts(env) == [*shell, (env, target + "/.env", False)]
+    assert mounts(other) == [*shell, (other, target + "/.env", False)]
+    # --no-env-file hides it.
+    assert mounts() == [*shell, (Path("/dev/null"), target + "/.env", False)]
+    (profile / "inputrc").symlink_to(env)
+    with pytest.raises(ValueError, match="symlink"):
+        mounts()
 
 
 def test_concurrent_profile_creation(tmp_path: Path):

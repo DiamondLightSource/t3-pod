@@ -13,7 +13,7 @@ RUN apt-get update -y && apt-get install -y --no-install-recommends \
 FROM docker.io/library/ubuntu:26.04 AS runtime
 ARG IMAGE_DIR=src/t3_pod/image
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates curl git python3 python3-venv ripgrep socat tini zstd \
+    ca-certificates curl git python3 python3-venv ripgrep socat tini zsh zstd \
     && rm -rf /var/lib/apt/lists/*
 COPY ${IMAGE_DIR}/install-tools /tmp/install-tools
 RUN sh /tmp/install-tools && rm /tmp/install-tools
@@ -33,6 +33,8 @@ RUN /usr/sbin/usermod -G "" -d /root ubuntu
 ENV HOME=/root
 # Without a UTF-8 locale, bash misplaces the cursor after accented text.
 ENV LANG=C.UTF-8
+# As in ubuntu-devcontainer. start selects zsh for users with a zshrc.
+ENV USER_TERMINAL_CONFIG=/user-terminal-config SHELL=/bin/bash
 USER 1000:1000
 WORKDIR /workspaces
 ENTRYPOINT ["/usr/bin/tini","-g","--","/usr/local/bin/start"]

@@ -38,6 +38,7 @@ from .runtime import (
     extra_mounts,
     profile_path,
     provider_mounts,
+    shell_mounts,
     workspace_image,
 )
 from .terminal import ask, detail, display, heading
@@ -60,8 +61,6 @@ HOOKS = (
     "postStartCommand",
 )
 SKILLS = "/t3pod/etc/codex/skills"
-# From the host terminal-config: shell settings, never credentials.
-SHELL_FILES = ("bashrc", "zshrc", "inputrc")
 HISTORIES = (".bash_eternal_history", ".zsh_eternal_history")
 
 
@@ -519,16 +518,13 @@ class Plan:
         # private folders, as on DLS workstations.
         folder = login / "t3-pod-history" / self.state.name
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-        files = [(login / name, False) for name in SHELL_FILES]
-        files += [(folder / name, True) for name in HISTORIES]
-        binds: list[Mount] = []
-        for path, writable in files:
+        binds = shell_mounts(login, self.replaced)
+        for name in HISTORIES:
+            path = folder / name
             if path.is_symlink():
                 raise ValueError(f"Refusing symlink in terminal config: {path}")
-            if writable:
-                path.touch()
-            if path.is_file():
-                binds.append((path, f"{self.replaced}/{path.name}", writable))
+            path.touch()
+            binds.append((path, f"{self.replaced}/{name}", True))
         return binds
 
     def override(self, run: list[str]) -> dict[str, Any]:

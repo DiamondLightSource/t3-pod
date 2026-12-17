@@ -25,6 +25,7 @@ from .pairing import browser_url
 from .proxy import destination, parse_allowed
 from .runtime import (
     IMAGE,
+    TERMINAL_CONFIG,
     VERSION_LABEL,
     Workspace,
     extra_mounts,
@@ -116,27 +117,38 @@ def open_window(workspace: Workspace, ready: Callable[[], None] | None = None) -
 PASSTHROUGH = ("claude", "codex", "exec")
 
 
-def shell(project: str) -> list[str]:
-    """bash with the user's settings and a [t3-pod <project>] prompt tag."""
+def shell(project: str, dedicated: bool = False) -> list[str]:
+    """bash with the user's settings and a [t3-pod <project>] prompt tag.
+    In the dedicated image, zsh instead if the user has a zshrc."""
+    tag = f"[t3-pod {project}]"
     rc = (
-        f"__t3_pod_tag={shlex.quote(f'[t3-pod {project}]')}\n"
+        f"__t3_pod_tag={shlex.quote(tag)}\n"
         "[ -f ~/.bashrc ] && . ~/.bashrc\n"
         "PS1='\\[\\e[0;37m\\]${__t3_pod_tag}\\[\\e[0m\\] '\"$PS1\"\n"
     )
-    return ["bash", "-c", 'exec bash --rcfile <(printf %s "$1") -i', "bash", rc]
+    start = 'exec bash --rcfile <(printf %s "$1") -i'
+    if not dedicated:
+        return ["bash", "-c", start, "bash", rc]
+    # The image's ~/.zshrc shows the tag.
+    zsh = (
+        f"if [ -f {TERMINAL_CONFIG}/zshrc ]; then "
+        'SHELL=/usr/bin/zsh T3_POD_TAG="$2" exec zsh -i; fi; '
+    )
+    return ["bash", "-c", zsh + start, "bash", rc, tag]
 
 
 def in_pod(workspace: Workspace, cid: str, command: list[str] | None) -> list[str]:
     """Run a command, or the tagged shell for None, in the validated
     container, in the project folder, as the profile's user with the
     devcontainer's environment."""
-    command = command or shell(workspace.project.name)
+    name = workspace.project.name
     # Written by the wrapper before the session records the container.
     checked = workspace.state / "devcontainer/checked"
     if workspace.devcontainer or (checked.exists() and checked.read_text() == cid):
         plan = workspace.devcontainer or devcontainer.running(workspace)
-        return plan.exec(*command)
+        return plan.exec(*(command or shell(name)))
     tty = ["-t"] if sys.stdin.isatty() else []
+    command = command or shell(name, dedicated=True)
     return ["podman", "exec", "-i", *tty, cid, *command]
 
 
@@ -227,6 +239,8 @@ def prepare(workspace: Workspace, opts: object, yes: bool) -> Prepared | None:
         ]
     else:
         context.append("Dedicated image")
+        if profile:
+            context.append(f"Writable terminal-config folder {profile}")
 
     full = getattr(opts, "show_access", False)
 
@@ -260,6 +274,8 @@ def prepare(workspace: Workspace, opts: object, yes: bool) -> Prepared | None:
             detail(f"Agent settings: Shared with host ({display_path(profile)})")
             if full:
                 detail("Agents can read and change shared credentials and history.")
+                if not dev:
+                    detail("They can read and change other files in that folder too.")
         else:
             detail("Agent settings: Temporary. Project files and T3 history persist.")
         for source, target, rw in binds:
