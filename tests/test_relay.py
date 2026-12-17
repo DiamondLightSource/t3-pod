@@ -456,6 +456,38 @@ def test_unanswered_check_keeps_grants_and_only_removes():
         assert hosts.call_args.args[1] == [relay.parse("192.0.2.4")]
 
 
+@pytest.mark.parametrize(
+    "error",
+    [
+        subprocess.CalledProcessError(125, "podman"),
+        subprocess.TimeoutExpired("podman", 30),
+    ],
+)
+@pytest.mark.parametrize(
+    "state, message, kept",
+    [
+        (b"", "lifetime changed", False),  # Removed since the first check.
+        (None, "Podman did not answer", True),
+        (b"t0", "podman", True),  # Still running: the inspection's own error.
+    ],
+)
+def test_failed_inspection_clears_access_only_if_the_container_is_gone(
+    error: Exception, state: bytes | None, message: str, kept: bool
+):
+    with loopback(0) as fixture:
+        port = fixture.getsockname()[1]
+    with namespace() as (identity, inspect, *_), session() as (folder, control):
+        relay.request(folder, "grant 192.0.2.1")
+        relay.request(folder, f"forward {port}")
+        inspect.side_effect = error
+        identity.return_value.state.side_effect = [b"t0", state]
+        with pytest.raises(ValueError, match=message):
+            relay.request(folder, "grant 127.0.0.1:8002")
+        assert not control.reverse
+        assert list(control.grants) == (["192.0.2.1"] if kept else [])
+        assert bool(control.forwards) == (control.relay is not None) == kept
+
+
 def test_revoke_after_an_unanswered_one_updates_the_container():
     with namespace() as (identity, _, configure, hosts), session() as (folder, _):
         relay.request(folder, "grant 192.0.2.1")

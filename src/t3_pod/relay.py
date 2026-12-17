@@ -477,14 +477,18 @@ class Control(socketserver.UnixStreamServer):
         return state is not None
 
     def inspect(self):
-        info = subprocess.check_output(
-            [
-                *("podman", "container", "inspect", self.session.cid),
-                *("-f", "{{.State.Pid}} {{.HostsPath}}"),
-            ],
-            text=True,
-            timeout=30,
-        ).split(" ", 1)
+        try:
+            info = subprocess.check_output(
+                [
+                    *("podman", "container", "inspect", self.session.cid),
+                    *("-f", "{{.State.Pid}} {{.HostsPath}}"),
+                ],
+                text=True,
+                timeout=30,
+            ).split(" ", 1)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            self.confirm()  # Clears all access if the container is gone.
+            raise
         pid, hosts = int(info[0]), info[1].strip()
         if pid <= 0:
             self.clear()
