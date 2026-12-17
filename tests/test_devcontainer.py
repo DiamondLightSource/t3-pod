@@ -1068,9 +1068,10 @@ def test_container_lifecycle(project: Path, shared: bool):
     assert ("~/.claude/skills" in start) != shared
     if profile:
         assert not (profile / ".claude/skills").exists()
-        assert (bridge / "verify-sandbox/SKILL.md").readlink() == Path(
-            "/t3pod/etc/codex/skills/verify-sandbox/SKILL.md"
-        )
+        for name in ("gh-auth", "verify-sandbox"):
+            assert (bridge / name / "SKILL.md").readlink() == Path(
+                f"/t3pod/etc/codex/skills/{name}/SKILL.md"
+            )
     override = json.loads((plan.folder / "override.json").read_text())
     assert set(hardening.run_args(True)) <= set(override["runArgs"])
     run = override["runArgs"]
@@ -1080,13 +1081,10 @@ def test_container_lifecycle(project: Path, shared: bool):
     assert override["containerEnv"] == {"GIT_AUTHOR_NAME": "Ada"}
     expected = json.loads((plan.folder / "expected.json").read_text())
     assert ["/t3pod", "image", "imageid", False] in expected["mounts"]
-    if shared:
-        assert [
-            "/etc/claude-code/.claude/skills/verify-sandbox",
-            "bind",
-            str(bridge / "verify-sandbox"),
-            False,
-        ] in expected["mounts"]
+    for name in ("gh-auth", "verify-sandbox"):
+        target = f"/etc/claude-code/.claude/skills/{name}"
+        mount = [target, "bind", str(bridge / name), False]
+        assert (mount in expected["mounts"]) == shared
 
 
 def test_t3_failure_points_at_log(project: Path):

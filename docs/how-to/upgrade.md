@@ -31,10 +31,16 @@ so reinstall any `apt` packages.
 
 Devcontainers whose project mounts terminal-config, as python-copier-template
 projects do, now [share that folder](devcontainer.md) and its shell history, as
-the dedicated image does:
+the dedicated image does, unless you use `--isolated`:
 
-- The first launch **asks you to approve access again**, because agents can now
-  read and change almost everything in the folder.
+- The first launch **asks you to approve access again**, unless you use
+  `--isolated`, because agents can now read and change almost everything in the
+  folder.
+- With `--isolated`, devcontainers no longer get your shell settings or a saved
+  per-project history. With `--config-profile`, both now come from that
+  profile's folder, not the default one.
+- Starting bash inside another shell in a devcontainer can cut the shared
+  history to 2,000 lines.
 - If the image adds shell files you don't have, the next launch recreates the
   container once more.
 - Old per-project history isn't merged. It stays in `t3-pod-history/<key>` in
@@ -44,8 +50,11 @@ Also new:
 
 - The T3 window stays open when Podman is slow to answer. Before, it could
   close and end the session, stopping its agents.
-- Agents send GitHub pushes, pull requests and other writes through
-  [your grants](github-access.md), not T3's own tools, which can't use them.
+- A failed launch no longer deletes a container that has worked before, so its
+  `apt` packages are kept. If it keeps failing, `t3-pod reset` removes it.
+- The bundled guidance now tells agents to send GitHub writes through
+  [your grants](github-access.md), because T3's own tools can't use them. Claude
+  now gets this guidance in devcontainers too.
 - The dedicated image is published for ARM64 too, so you no longer need to build
   it. ARM64 is [still experimental](arm64-status): nobody has tried a real
   launch or the T3 window on an ARM64 machine.

@@ -28,7 +28,8 @@ contain it as a regular file. `t3-pod build` builds its `runtime` stage
 with the installed folder as the context.
 
 The container CI job builds the `runtime` stage natively for x86-64 and
-ARM64 on every push and pull request, and runs `tests/image.sh` on each.
+ARM64 on pull requests, merge groups, pushes to main and release tags, and
+runs `tests/image.sh` on each.
 Only tag pushes publish. The tags are created after the unit tests and
 both image builds pass. The registry image takes its OCI labels, including
 the version and source, from the tag and repository.

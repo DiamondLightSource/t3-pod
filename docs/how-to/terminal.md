@@ -20,7 +20,8 @@ sandboxed mode. The default profile sets `IS_SANDBOX=1`, so
 settings depend on the mode:
 
 - **Devcontainer:** bash, with your `bashrc` and shared history if the project
-  mounts terminal-config, as in VS Code (see [](devcontainer.md)).
+  mounts terminal-config, as in VS Code, unless you use `--isolated` (see
+  [](devcontainer.md)).
 - **Dedicated image:** zsh if your terminal-config folder has a `zshrc`,
   otherwise bash, with your settings and shared history (see
   [below](shell-settings)).

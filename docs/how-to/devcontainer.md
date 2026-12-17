@@ -89,7 +89,12 @@ it, and says why, when any of these change:
 
 Changing a build context file outside `.devcontainer/` can ask for approval
 again without rebuilding the container. `t3-pod reset` forces a rebuild. T3
-threads, cache volumes and provider profiles stay. Switching to `--strict` also removes the kept container.
+threads, cache volumes and provider profiles stay. Switching to `--strict` also
+removes the kept container.
+
+If a later launch fails, t3-pod still keeps the container, unless it fails the
+safety checks. If it keeps failing to start, run `t3-pod reset`. A new container
+whose first launch fails is removed.
 
 After switching profiles, delete virtual environments such as `.tox` and let
 the tools rebuild them. They point at a Python in the other profile's home.
