@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Build or upgrade the workspace image &#8212; t3-pod 0.2.2.dev5+g01e790366 documentation</title>
+    <title>Build or upgrade the workspace image &#8212; t3-pod 0.2.2.dev8+gf57f3e798 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=a0f4280e"></script>
+    <script src="../_static/documentation_options.js?v=72af4eda"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -504,12 +504,12 @@
                   
   <section id="build-or-upgrade-the-workspace-image">
 <h1>Build or upgrade the workspace image<a class="headerlink" href="#build-or-upgrade-the-workspace-image" title="Link to this heading">#</a></h1>
-<p>For the published x86-64 release, start with <a class="reference internal" href="../tutorials/try-it.html"><span class="std std-doc">Start your first Claude session</span></a>.
+<p>For the published release, start with <a class="reference internal" href="../tutorials/try-it.html"><span class="std std-doc">Start your first Claude session</span></a>.
 For local builds use Linux with rootless Podman, iproute2 and uv.
 See <a class="reference internal" href="run-container.html"><span class="std std-doc">Use the published workspace image</span></a> for how the launcher selects a release image.</p>
 <section id="build-locally">
 <h2>Build locally<a class="headerlink" href="#build-locally" title="Link to this heading">#</a></h2>
-<p>On ARM64, for development versions or if the image pull fails, run
+<p>For development versions or if the image pull fails, run
 this on the host with the installed launcher. The build needs network
 access for uncached dependencies.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>build
@@ -524,9 +524,22 @@ t3-pod<span class="w"> </span>build
 </pre></div>
 </div>
 <p>The build selects T3 Code, Codex and Claude Code for the Ubuntu image’s
-architecture and checks each SHA-256 digest before installation. ARM64
-is experimental. The three tools passed version checks under QEMU, but
-the full workspace and browser still need testing on an ARM64 host.</p>
+architecture and checks each SHA-256 digest before installation.</p>
+</section>
+<section id="arm64-status">
+<span id="id1"></span><h2>ARM64 status<a class="headerlink" href="#arm64-status" title="Link to this heading">#</a></h2>
+<p>ARM64 is experimental. On native ARM64 and x86-64 runners, CI builds the
+image, checks the tool versions, starts the T3 server, runs a Claude Code
+turn against a local fixture and loads a page in the sandboxed preview
+browser.</p>
+<p>These are untested on ARM64:</p>
+<ul class="simple">
+<li><p>launching a workspace with t3-pod and Podman, including its hardening,
+brokers and <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">verify</span></code></p></li>
+<li><p>the T3 window on an ARM64 desktop</p></li>
+<li><p>a Codex turn, or any provider login</p></li>
+</ul>
+<p>Project devcontainers are supported <a class="reference internal" href="devcontainer.html"><span class="std std-doc">only on x86-64</span></a>.</p>
 </section>
 <section id="install-a-wheel-and-choose-the-workspace-image">
 <h2>Install a wheel and choose the workspace image<a class="headerlink" href="#install-a-wheel-and-choose-the-workspace-image" title="Link to this heading">#</a></h2>
@@ -626,6 +639,7 @@ so both images use the same recipe.</p>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#build-locally">Build locally</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#arm64-status">ARM64 status</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#install-a-wheel-and-choose-the-workspace-image">Install a wheel and choose the workspace image</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#upgrade">Upgrade</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#reproduce-the-wheel">Reproduce the wheel</a></li>

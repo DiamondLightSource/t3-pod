@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Use the published workspace image &#8212; t3-pod 0.2.2.dev5+g01e790366 documentation</title>
+    <title>Use the published workspace image &#8212; t3-pod 0.2.2.dev8+gf57f3e798 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=a0f4280e"></script>
+    <script src="../_static/documentation_options.js?v=72af4eda"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -506,8 +506,9 @@
 <h1>Use the published workspace image<a class="headerlink" href="#use-the-published-workspace-image" title="Link to this heading">#</a></h1>
 <p>For each release tag, CI publishes the t3-pod workspace image to
 <a class="reference external" href="https://ghcr.io/diamondlightsource/t3-pod">GitHub Container Registry</a>
-as <code class="docutils literal notranslate"><span class="pre">ghcr.io/diamondlightsource/t3-pod:VERSION</span></code> and <code class="docutils literal notranslate"><span class="pre">latest</span></code>. Images
-are built for x86-64 only.</p>
+as <code class="docutils literal notranslate"><span class="pre">ghcr.io/diamondlightsource/t3-pod:VERSION</span></code> and <code class="docutils literal notranslate"><span class="pre">latest</span></code>. Each
+tag covers x86-64 and ARM64, and Podman selects the host’s architecture.
+ARM64 is <a class="reference internal" href="installation.html#arm64-status"><span class="std std-ref">experimental</span></a>.</p>
 <p>The image is not meant to be started with <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">run</span></code> or <code class="docutils literal notranslate"><span class="pre">podman</span> <span class="pre">run</span></code>
 directly. The launcher supplies the mounts, user namespace, network
 isolation and brokers that make up the workspace. For a released
@@ -526,10 +527,11 @@ devcontainer. <code class="docutils literal notranslate"><span class="pre">runti
 is a symbolic link to the root <code class="docutils literal notranslate"><span class="pre">Dockerfile</span></code>, and the sdist and wheel
 contain it as a regular file. <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">build</span></code> builds its <code class="docutils literal notranslate"><span class="pre">runtime</span></code> stage
 with the installed folder as the context.</p>
-<p>The container CI job builds the <code class="docutils literal notranslate"><span class="pre">runtime</span></code> stage on every push and pull
-request and checks <code class="docutils literal notranslate"><span class="pre">--version</span></code>. Only tag pushes publish, after the tests
-pass. The registry image takes its OCI labels, including the version
-and source, from the tag and repository.</p>
+<p>The container CI job builds the <code class="docutils literal notranslate"><span class="pre">runtime</span></code> stage natively for x86-64 and
+ARM64 on every push and pull request, and runs <code class="docutils literal notranslate"><span class="pre">tests/image.sh</span></code> on each.
+Only tag pushes publish. The tags are created after the unit tests and
+both image builds pass. The registry image takes its OCI labels, including
+the version and source, from the tag and repository.</p>
 </section>
 </section>
 
