@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Reach devices over TCP &#8212; t3-pod 0.2.0 documentation</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="../_static/graphviz.css?v=4ae1632d" />
+    <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=6a604523" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="../_static/documentation_options.js?v=938c9ccc"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="../_static/copybutton.js?v=30646c52"></script>
+    <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../_static/design-tabs.js?v=fcb327ea"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'how-to/tcp-relay';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://DiamondLightSource.github.io/t3-pod/switcher.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.2.0';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            false;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="icon" href="../_static/dls-logo.svg"/>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Work from the terminal" href="terminal.html" />
+    <link rel="prev" title="Run the test suites" href="run-tests.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.2.0" />
+  
+    
+    <script src="../_static/searchtools.js"></script>
+    <script src="../_static/language_data.js"></script>
+    <script src="../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+    
+    
+      
+    
+    
+    <img src="../_static/dls-logo.svg" class="logo__image only-light" alt=""/>
+    <img src="../_static/dls-logo.svg" class="logo__image only-dark pst-js-only" alt=""/>
+  
+  
+    <p class="title logo__title">t3-pod</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../tutorials/try-it.html">
+    Tutorial
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="../how-to.html">
+    How-to Guides
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explanations.html">
+    Explanations
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../reference.html">
+    Reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/DiamondLightSource/t3-pod" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://pypi.org/project/t3-pod" title="PyPI" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fas fa-cube fa-lg" aria-hidden="true"></i><span class="visually-hidden">PyPI</span></a>
+        </li>
+</ul></div>
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../tutorials/try-it.html">
+    Tutorial
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="../how-to.html">
+    How-to Guides
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explanations.html">
+    Explanations
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../reference.html">
+    Reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/DiamondLightSource/t3-pod" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://pypi.org/project/t3-pod" title="PyPI" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fas fa-cube fa-lg" aria-hidden="true"></i><span class="visually-hidden">PyPI</span></a>
+        </li>
+</ul></div>
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="acceptance.html">Compare release acceptance results</a></li>
+<li class="toctree-l1"><a class="reference internal" href="appearance.html">Share appearance and other T3 settings</a></li>
+<li class="toctree-l1"><a class="reference internal" href="contribute.html">Contribute to the project</a></li>
+<li class="toctree-l1"><a class="reference internal" href="deployment.html">Check a prospective deployment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="devcontainer.html">Launch a project’s devcontainer</a></li>
+<li class="toctree-l1"><a class="reference internal" href="dls.html">Check a DLS test workstation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="github-access.html">Give a workspace GitHub access</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gitlab-access.html">Give a workspace GitLab access</a></li>
+<li class="toctree-l1"><a class="reference internal" href="https-policy.html">Control outbound HTTPS</a></li>
+<li class="toctree-l1"><a class="reference internal" href="installation.html">Build or upgrade the workspace image</a></li>
+<li class="toctree-l1"><a class="reference internal" href="migration.html">Check workspace migration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="mount-extra-paths.html">Mount extra files and directories</a></li>
+<li class="toctree-l1"><a class="reference internal" href="pr-super-cycle.html">Take an issue through review in T3 Code</a></li>
+<li class="toctree-l1"><a class="reference internal" href="provider-profiles.html">Share provider profiles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="remember-launch-options.html">Remember launch options</a></li>
+<li class="toctree-l1"><a class="reference internal" href="run-container.html">Use the published workspace image</a></li>
+<li class="toctree-l1"><a class="reference internal" href="run-tests.html">Run the test suites</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Reach devices over TCP</a></li>
+<li class="toctree-l1"><a class="reference internal" href="terminal.html">Work from the terminal</a></li>
+<li class="toctree-l1"><a class="reference internal" href="verify-workspace.html">Verify a running workspace</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="../how-to.html" class="nav-link">How-to Guides</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Reach devices over TCP</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="reach-devices-over-tcp">
+<h1>Reach devices over TCP<a class="headerlink" href="#reach-devices-over-tcp" title="Link to this heading">#</a></h1>
+<p>By default the workspace reaches nothing but the HTTPS broker. To let it use
+TCP to an approved device or internal host, such as <code class="docutils literal notranslate"><span class="pre">ssh</span></code> and <code class="docutils literal notranslate"><span class="pre">telnet</span></code> to a
+motion controller or an IOC’s asyn and StreamDevice ports, grant its
+address. Clients and IOC startup scripts work unchanged: they connect to the
+device’s real address or name, and the host makes the connection.</p>
+<section id="forward-a-workspace-server-to-the-host">
+<h2>Forward a workspace server to the host<a class="headerlink" href="#forward-a-workspace-server-to-the-host" title="Link to this heading">#</a></h2>
+<p>From a host terminal in the project, publish a preview listening on the
+workspace’s <code class="docutils literal notranslate"><span class="pre">127.0.0.1:8000</span></code>, list forwards and withdraw it:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>forward<span class="w"> </span><span class="m">8000</span>:18000
+t3-pod<span class="w"> </span>forward
+t3-pod<span class="w"> </span>forward<span class="w"> </span>--revoke<span class="w"> </span><span class="m">8000</span>:18000
+</pre></div>
+</div>
+<p>Open <code class="docutils literal notranslate"><span class="pre">http://127.0.0.1:18000</span></code> on the host. Omit <code class="docutils literal notranslate"><span class="pre">:18000</span></code> to use port
+8000 on both sides. For a remembered launch option, use
+<code class="docutils literal notranslate"><span class="pre">--forward</span> <span class="pre">8000:18000</span></code> (repeatable). Nothing is discovered automatically.
+Any local process on the host can connect. Any workspace process can take
+over the port if the server exits. Revoke the forward when finished.</p>
+<p>Use a separate browser profile for previews you don’t trust. Cookies for
+<code class="docutils literal notranslate"><span class="pre">127.0.0.1</span></code> can be sent to servers on other ports, including your preview.
+Keep the client write side open while waiting for a reply. The forward’s
+socat process can exit shortly after a half-close.</p>
+</section>
+<section id="grant-a-host-service-to-the-workspace">
+<h2>Grant a host service to the workspace<a class="headerlink" href="#grant-a-host-service-to-the-workspace" title="Link to this heading">#</a></h2>
+<p>Use the same port on both sides. For example, to reach a local model server:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>tcp<span class="w"> </span>--grant<span class="w"> </span><span class="m">127</span>.0.0.1:11434
+t3-pod<span class="w"> </span>tcp<span class="w"> </span>--revoke<span class="w"> </span><span class="m">127</span>.0.0.1:11434
+</pre></div>
+</div>
+<p>At launch use <code class="docutils literal notranslate"><span class="pre">--allow-ip</span> <span class="pre">127.0.0.1:11434</span></code>. Only the literal address with
+one explicit port per grant works. All workspace processes can use whatever
+listens there, even if the host service changes. Avoid privileged APIs,
+including container engines on custom ports.</p>
+<p>Both directions bind IPv4 loopback only. A busy listening port fails.
+Ports 2375, 2376 (container APIs), 3773 (T3), 8181, 8182 and 8183 (brokers)
+are reserved. A reverse grant cannot overlap either end of a forward.
+Revoking closes existing connections. See <a class="reference internal" href="remember-launch-options.html"><span class="std std-doc">saved launch options</span></a>
+for which changes survive a restart.</p>
+</section>
+<section id="grant-a-private-address-at-launch">
+<h2>Grant a private address at launch<a class="headerlink" href="#grant-a-private-address-at-launch" title="Link to this heading">#</a></h2>
+<p>Give <code class="docutils literal notranslate"><span class="pre">--allow-ip</span></code> once per grant. Each grant is a private IPv4 address, a
+CIDR range or a host name, optionally followed by a comma-separated list of
+TCP ports. Without ports, every TCP port at that address is granted.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>--allow-ip<span class="w"> </span>pmac-01<span class="w"> </span>--allow-ip<span class="w"> </span><span class="m">172</span>.23.10.0/24:22,23
+</pre></div>
+</div>
+<p>The host resolves names and checks grants on every launch. The summary
+lists grants, resolved addresses and port forwards on first launch, when
+access changes or with <code class="docutils literal notranslate"><span class="pre">--show-access</span></code>. A plain relaunch reuses saved
+grants even if a name resolves to a different allowed address.</p>
+<p>Live changes last for the desktop session. Foreground
+launches can <a class="reference internal" href="remember-launch-options.html"><span class="std std-doc">save changes at exit</span></a>.</p>
+</section>
+<section id="grant-and-revoke-during-a-session">
+<h2>Grant and revoke during a session<a class="headerlink" href="#grant-and-revoke-during-a-session" title="Link to this heading">#</a></h2>
+<p>From a <strong>host</strong> terminal, list, add or withdraw grants for the running
+project with the same syntax:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>tcp<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span>
+t3-pod<span class="w"> </span>tcp<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--grant<span class="w"> </span>pmac-02:22,23
+t3-pod<span class="w"> </span>tcp<span class="w"> </span>--project<span class="w"> </span><span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span><span class="w"> </span>--revoke<span class="w"> </span><span class="m">172</span>.23.10.0/24:22,23
+</pre></div>
+</div>
+<p>Revoke a grant exactly as it is listed (ports in any order). Revoking closes
+the grant’s open connections at once, unless another grant still covers
+them.</p>
+</section>
+<section id="in-the-workspace">
+<h2>In the workspace<a class="headerlink" href="#in-the-workspace" title="Link to this heading">#</a></h2>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>ssh<span class="w"> </span>pmac-01
+telnet<span class="w"> </span><span class="m">172</span>.23.10.5
+</pre></div>
+</div>
+<ul class="simple">
+<li><p>A host name is resolved on the host when it is granted, and written to the
+workspace’s <code class="docutils literal notranslate"><span class="pre">/etc/hosts</span></code>; there is no DNS in the workspace. Use the name as
+granted: <code class="docutils literal notranslate"><span class="pre">pmac-01</span></code> does not also grant <code class="docutils literal notranslate"><span class="pre">pmac-01.diamond.ac.uk</span></code>. Re-grant a
+name to pick up a new address.</p></li>
+<li><p>Each granted address answers inside the workspace. An ungranted port on a
+granted address refuses the connection; an ungranted address has no
+route.</p></li>
+<li><p>The connection leaves from the host with the host’s network identity, so
+the device sees the workstation’s address.</p></li>
+<li><p>HTTPS clients use the broker by default, which refuses private addresses.
+Bypass it for a granted device, for example
+<code class="docutils literal notranslate"><span class="pre">curl</span> <span class="pre">--noproxy</span> <span class="pre">pmac-01</span> <span class="pre">https://pmac-01</span></code> or <code class="docutils literal notranslate"><span class="pre">NO_PROXY=pmac-01</span> <span class="pre">&lt;command&gt;</span></code>.</p></li>
+<li><p>Up to 64 connections are relayed at once; more are closed at once. After
+a client closes or half-closes its side, the device has 30 seconds to
+finish its reply.</p></li>
+<li><p>Only TCP over IPv4. UDP searches and beacons do not cross the relay.</p></li>
+</ul>
+</section>
+<section id="epics-ca-tcp">
+<span id="read-an-epics-channel-access-pv-over-tcp"></span><h2>Read an EPICS Channel Access PV over TCP<a class="headerlink" href="#epics-ca-tcp" title="Link to this heading">#</a></h2>
+<p>Use a disposable IOC with a known PV (here <code class="docutils literal notranslate"><span class="pre">T3:TEST</span></code>) and a free, fixed
+TCP port. The IOC must accept CA searches over TCP and serve the PV on
+the same endpoint. <strong>The relay allows writes</strong> if the server does. Enforce
+read-only access and PV restrictions at the IOC or CA gateway before
+sharing it. Any local host process can use a forward and any workspace
+process can use a grant.</p>
+<p>For either direction, start the test IOC in a separate shell with these
+settings so it listens on loopback and sends no beacons to site addresses.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">export</span><span class="w"> </span><span class="nv">EPICS_CAS_INTF_ADDR_LIST</span><span class="o">=</span><span class="m">127</span>.0.0.1<span class="w"> </span><span class="nv">EPICS_CAS_SERVER_PORT</span><span class="o">=</span><span class="m">15064</span>
+<span class="nb">export</span><span class="w"> </span><span class="nv">EPICS_CAS_AUTO_BEACON_ADDR_LIST</span><span class="o">=</span>NO<span class="w"> </span><span class="nv">EPICS_CAS_BEACON_ADDR_LIST</span><span class="o">=</span><span class="s1">''</span>
+<span class="nb">export</span><span class="w"> </span><span class="nv">EPICS_CA_AUTO_ADDR_LIST</span><span class="o">=</span>NO<span class="w"> </span><span class="nv">EPICS_CA_ADDR_LIST</span><span class="o">=</span><span class="s1">''</span>
+</pre></div>
+</div>
+<p>For a host client, run the IOC inside the workspace. Run these commands
+on the host in the project directory.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>forward<span class="w"> </span><span class="m">15064</span>
+<span class="nv">EPICS_CA_AUTO_ADDR_LIST</span><span class="o">=</span>NO<span class="w"> </span><span class="nv">EPICS_CA_ADDR_LIST</span><span class="o">=</span><span class="s1">''</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span><span class="nv">EPICS_CA_NAME_SERVERS</span><span class="o">=</span><span class="m">127</span>.0.0.1:15064<span class="w"> </span>caget<span class="w"> </span>-w<span class="w"> </span><span class="m">10</span><span class="w"> </span>T3:TEST
+t3-pod<span class="w"> </span>forward<span class="w"> </span>--revoke<span class="w"> </span><span class="m">15064</span>
+</pre></div>
+</div>
+<p>For Phoebus on the host, put the forwarded endpoint in the <code class="docutils literal notranslate"><span class="pre">settings.ini</span></code>
+passed with <code class="docutils literal notranslate"><span class="pre">-settings</span></code>, then restart Phoebus. A Phoebus container needs
+host networking to reach the host’s loopback.</p>
+<div class="highlight-ini notranslate"><div class="highlight"><pre><span></span><span class="na">org.phoebus.pv.ca/name_servers</span><span class="o">=</span><span class="s">127.0.0.1:15064</span>
+</pre></div>
+</div>
+<p>Phoebus still broadcasts searches on the host’s networks, so it could find
+and write to a real PV with the same name. Use PV names unique to the test.</p>
+<p>For the opposite direction, run the IOC on host loopback instead. On the
+host run <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">tcp</span> <span class="pre">--grant</span> <span class="pre">127.0.0.1:15064</span></code>, run the same <code class="docutils literal notranslate"><span class="pre">caget</span></code> command
+with all three variables <strong>inside the workspace</strong>, then run
+<code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">tcp</span> <span class="pre">--revoke</span> <span class="pre">127.0.0.1:15064</span></code> on the host.</p>
+<p>The <a class="reference external" href="https://docs.epics-controls.org/en/latest/ca-ref/configuration.html">EPICS client settings</a>
+used with <code class="docutils literal notranslate"><span class="pre">caget</span></code> disable automatic and explicit UDP search destinations and select TCP
+name servers. Clients that rely on broadcast will not work.
+<a class="reference external" href="https://docs.epics-controls.org/en/latest/internal/ca_protocol.html">CA search</a>
+returns a server address and port. The client opens or reuses a TCP circuit
+to that endpoint. The relay does not rewrite search replies.</p>
+<ul class="simple">
+<li><p>Keep the same port on both sides. Check the actual IOC port, since a
+second IOC may get a dynamic one. A host forward cannot make an advertised
+private workspace address reachable. For multiple IOCs consider a CA
+gateway that serves the PVs itself on one forwarded loopback endpoint.</p></li>
+<li><p>For a workspace client using an approved private name server, grant its
+TCP port <strong>and</strong> each distinct returned IOC address and TCP port with
+<code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">tcp</span> <span class="pre">--grant</span></code>. A name server alone grants no additional access.</p></li>
+</ul>
+<p>To repeat the local check from the source tree:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">T3_TEST_EPICS</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>--with<span class="w"> </span>aioca<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>tests/test_epics.py
+</pre></div>
+</div>
+<p>This reads a synthetic PV through both relay directions using an EPICS
+Base soft IOC and aioca (libca). Two loopback addresses stand in for
+Podman namespaces. It does not test <code class="docutils literal notranslate"><span class="pre">caget</span></code>, the launcher CLI, a gateway, private
+networks or Phoebus. PV Access and X11 remain outside this example
+(<a class="reference external" href="https://github.com/DiamondLightSource/t3-pod/issues/33">t3-pod#33</a>).</p>
+</section>
+<section id="how-it-works">
+<h2>How it works<a class="headerlink" href="#how-it-works" title="Link to this heading">#</a></h2>
+<p>The workspace has loopback only and no network capabilities. For each private grant
+the launcher, from outside and through Podman’s own user namespace
+(<code class="docutils literal notranslate"><span class="pre">podman</span> <span class="pre">unshare</span> <span class="pre">nsenter</span></code>), adds the approved addresses to the container’s
+loopback interface and an nftables redirect that sends TCP for them to one
+listener. The host created that listener in the container’s network
+namespace and keeps it: no process in the workspace relays the traffic. For
+each connection the host reads the original destination, checks it against
+the current grants and connects. The rules are set again at every start of a
+kept container.</p>
+<p>The host needs <code class="docutils literal notranslate"><span class="pre">nsenter</span></code>, <code class="docutils literal notranslate"><span class="pre">ip</span></code> and <code class="docutils literal notranslate"><span class="pre">nft</span></code>, as on RHEL 8 and most
+distributions.</p>
+</section>
+<section id="risks">
+<h2>Risks<a class="headerlink" href="#risks" title="Link to this heading">#</a></h2>
+<p>Any process in the workspace can exchange arbitrary bytes with every granted
+address and port. A proxy, jump host or other forwarding service at a
+granted address could give wider access. Grant the narrowest addresses and
+ports that the work needs.</p>
+<p>For private devices, the following restrictions apply. Every address of a grant, or
+that its name resolves to, must lie in a private (<code class="docutils literal notranslate"><span class="pre">10.0.0.0/8</span></code>,
+<code class="docutils literal notranslate"><span class="pre">172.16.0.0/12</span></code>, <code class="docutils literal notranslate"><span class="pre">192.168.0.0/16</span></code>), shared (<code class="docutils literal notranslate"><span class="pre">100.64.0.0/10</span></code>), IETF
+(<code class="docutils literal notranslate"><span class="pre">192.0.0.0/24</span></code>), benchmarking (<code class="docutils literal notranslate"><span class="pre">198.18.0.0/15</span></code>) or documentation range.
+Public, loopback, link-local, multicast and reserved addresses are refused;
+public hosts stay with the <a class="reference internal" href="https-policy.html"><span class="std std-doc">HTTPS allowlist</span></a>.</p>
+<p>Private grants exclude the workstation’s own services: a single address or name
+that is one of the host’s interface addresses is refused, and a granted range
+that contains the host still never connects to the host’s own addresses,
+checked again for each connection, including addresses gained later such as
+from a VPN. These grants are separate from the HTTPS allowlist: they do not
+open the broker to private addresses, and HTTPS rules do not open TCP
+grants. See
+<a class="reference internal" href="../explanations/security-model.html"><span class="std std-doc">Security model and limits</span></a>.</p>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="run-tests.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Run the test suites</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="terminal.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Work from the terminal</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#forward-a-workspace-server-to-the-host">Forward a workspace server to the host</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#grant-a-host-service-to-the-workspace">Grant a host service to the workspace</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#grant-a-private-address-at-launch">Grant a private address at launch</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#grant-and-revoke-during-a-session">Grant and revoke during a session</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#in-the-workspace">In the workspace</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#epics-ca-tcp">Read an EPICS Channel Access PV over TCP</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#how-it-works">How it works</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#risks">Risks</a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  
+  <div class="tocsection editthispage">
+    <a href="https://github.com/DiamondLightSource/t3-pod/edit/0.2.0/docs/how-to/tcp-relay.md">
+      <i class="fa-solid fa-pencil"></i>
+      
+      
+        
+          Edit on GitHub
+        
+      
+    </a>
+  </div>
+</div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="../_sources/how-to/tcp-relay.md.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>
