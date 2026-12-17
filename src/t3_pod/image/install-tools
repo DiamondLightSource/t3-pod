@@ -6,6 +6,8 @@ arch=$(dpkg --print-architecture)
 case "$arch" in
     amd64)
         platform=x64
+        chrome=linux64
+        chrome_sha=63401333cc587645bfaeea7f0c90958b327d249251e23954a47f30112ca23d5b
         cpu=x86_64
         t3_sha=f1ba7ef3a640126cfdffd328e2ddbc3d634aa251189889f10b2242a481d413ca
         codex_sha=5723c51c71532ed4b14f842a1378b1662ec893164613f639aa61a6bdb13248e9
@@ -13,6 +15,8 @@ case "$arch" in
         ;;
     arm64)
         platform=arm64
+        chrome=linux-arm64
+        chrome_sha=9f89b7ef6574e4bbf6ddda9f17f1fab5626e93d6f7d852653232d0d3554df975
         cpu=aarch64
         t3_sha=44663d582c950774ef9fb1507349d96102dd3e71f5b728a88e20acf67b447c04
         codex_sha=708fa553af00bb0ced3695b4d461517a27274aa95bb0d4431061e71f962c0f94
@@ -35,6 +39,8 @@ download() {
 download "https://github.com/pingdotgg/t3code/releases/download/v0.1.16/t3-0.1.16-linux-$platform.tar.gz" /tmp/t3.tar.gz "$t3_sha"
 download "https://github.com/openai/codex/releases/download/rust-v0.177.4/codex-package-$cpu-unknown-linux-musl.tar.gz" /tmp/codex.tar.gz "$codex_sha"
 download "https://downloads.claude.ai/claude-code-releases/2.1.346/linux-$platform/claude" /usr/local/bin/claude "$claude_sha"
+chrome_version=158.0.8127.88
+download "https://storage.googleapis.com/chrome-for-testing-public/$chrome_version/$chrome/chrome-headless-shell-$chrome.zip" /tmp/chrome.zip "$chrome_sha"
 # Pinned commits: neither project has releases.
 omz=00c141115932577ef6b619e18e9238bf3ffdb283
 download "https://github.com/ohmyzsh/ohmyzsh/archive/$omz.tar.gz" /tmp/omz.tar.gz 6a81f128901457a26c0c263e1d913446fe474a8ba63b5d8e3b2c01e1a8df61ff
@@ -44,8 +50,20 @@ download "https://github.com/DiamondLightSource/ubuntu-devcontainer/archive/$def
 mkdir /opt/t3 /opt/codex
 tar xzf /tmp/t3.tar.gz --strip-components=1 -C /opt/t3
 tar xzf /tmp/codex.tar.gz -C /opt/codex
-rm /tmp/t3.tar.gz /tmp/codex.tar.gz
 chmod 755 /usr/local/bin/claude
+
+# T3 would download the same Chrome into /root, where uid 1000 cannot run it,
+# and start it as root. It uses a browser it finds at its install path, so
+# start links that path to t3-browser here.
+grep -aq "$chrome_sha" /opt/t3/t3 || {
+    echo "This T3 build pins another Chrome" >&2
+    exit 1
+}
+python3 -m zipfile -e /tmp/chrome.zip /opt
+mv "/opt/chrome-headless-shell-$chrome" /opt/chrome-headless-shell
+chmod 755 /opt/chrome-headless-shell/chrome-headless-shell
+mkdir -p "/opt/t3-browser/$chrome/$chrome_version"
+ln -s /usr/local/bin/t3-browser "/opt/t3-browser/$chrome/$chrome_version/chrome-headless-shell"
 
 # The shell setup of python-copier-template devcontainers, whose users' files
 # load ~/terminal-config and ~/.oh-my-zsh. start copies /opt/home to the home.
@@ -57,7 +75,6 @@ tar xzf /tmp/omz.tar.gz --no-same-permissions --strip-components=1 \
     "$top/themes" "$top/tools" "$top/plugins/git"
 tar xzf /tmp/defaults.tar.gz --no-same-permissions --strip-components=2 \
     -C /opt/terminal-config --wildcards "*/terminal-config/*-default*"
-rm /tmp/omz.tar.gz /tmp/defaults.tar.gz
 ln -s /opt/oh-my-zsh /opt/home/.oh-my-zsh
 ln -s /opt/terminal-config /opt/home/terminal-config
 ln -s /user-terminal-config/inputrc /opt/home/.inputrc
@@ -77,3 +94,4 @@ if [[ -n $T3_POD_TAG ]]; then
     unset T3_POD_TAG
 fi
 EOF
+rm /tmp/t3.tar.gz /tmp/codex.tar.gz /tmp/chrome.zip /tmp/omz.tar.gz /tmp/defaults.tar.gz

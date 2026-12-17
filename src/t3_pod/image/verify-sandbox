@@ -144,14 +144,15 @@ check(
 mounts = {
     line.split()[4] for line in Path("/proc/self/mountinfo").read_text().splitlines()
 }
-env_file = "/user-terminal-config/.env"
+config = "/user-terminal-config" if devcontainer else "/root/.user-terminal-config"
+env_file = config + "/.env"
 if "/root/.env" in mounts:  # --env-file, for a profile without its own.
     env_file = "/root/.env"
 check(
     "shared provider mounts" if shared else "temporary provider homes",
     lambda: (
         # The dedicated image shares the whole folder, a devcontainer does not.
-        ("/user-terminal-config" in mounts) == (shared and not devcontainer)
+        (config in mounts) == (shared and not devcontainer)
         and all(
             (p in mounts) == shared
             for p in (f"{home}/.codex", f"{home}/.claude", f"{home}/.claude.json")

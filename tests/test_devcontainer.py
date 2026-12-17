@@ -1246,7 +1246,7 @@ def test_verifier_launch_settings(
         for name in ("zshrc", ".env", "work.env"):
             (profile / name).touch()
         env_file = profile / "work.env"
-        mounts = ["/user-terminal-config"]
+        mounts = ["/root/.user-terminal-config"]
         mounts += [f"{mounts[0]}/{n}" for n in ("zshrc", ".env", "work.env")]
         mounts += [f"/root/{n}" for n in (".codex", ".claude", ".claude.json")]
     else:
@@ -1291,8 +1291,8 @@ def test_verifier_launch_settings(
         assert exit_code.value.code == 0, output
         assert "PASS T3 volume mounted" in output
         if dedicated:
-            assert "PASS read-only /user-terminal-config/zshrc" in output
-            assert "PASS read-only /user-terminal-config/work.env" in output
+            assert "PASS read-only /root/.user-terminal-config/zshrc" in output
+            assert "PASS read-only /root/.user-terminal-config/work.env" in output
         else:
             assert "PASS devcontainer init visible" in output
             assert "PASS read-only /t3pod" in output

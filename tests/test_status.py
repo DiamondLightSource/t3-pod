@@ -207,7 +207,7 @@ def test_not_running(
             f"{profile}/.codex -> /root/.codex",
             f"{profile}/.claude -> /root/.claude",
             f"{profile}/.claude.json -> /root/.claude.json",
-            f"{profile} -> /user-terminal-config",
+            f"{profile} -> /root/.user-terminal-config",
         ]
         assert rows["GitHub"] == ["readonly, if saved in the keyring"]
 
@@ -233,7 +233,7 @@ def test_not_running(
     assert rows["Read/write"][1:] == ["/data/out -> /mnt/out"]
     assert rows["Read-only"] == [
         "/data/in -> /mnt/in",
-        "/data/secrets -> /user-terminal-config/.env",
+        "/data/secrets -> /root/.user-terminal-config/.env",
     ]
     assert rows["GitHub"] == ["edit (asked at launch)"]
     settings.save(space, LaunchOptions(allow=[]), [])
@@ -241,7 +241,7 @@ def test_not_running(
 
 
 CONFIG = "~/.config/terminal-config"
-TARGET = "/user-terminal-config"
+TARGET = "/root/.user-terminal-config"
 
 
 @pytest.mark.parametrize("running", [False, True])
@@ -315,10 +315,11 @@ def test_not_running_devcontainer(project: Path, capsys: pytest.CaptureFixture[s
     assert run(project, capsys)["Read-only"][:-1] == [
         f"{CONFIG}/bashrc -> {TARGET}/bashrc (dedicated image only)",
         "/data/secrets -> /root/.env (dedicated image only)",
-        f"/data/secrets -> {TARGET}/.env (devcontainer only)",
+        "/data/secrets -> /user-terminal-config/.env (devcontainer only)",
     ]
     (folder / ".env").touch()
-    assert f"/data/secrets -> {TARGET}/.env" in run(project, capsys)["Read-only"]
+    row = f"/data/secrets -> {TARGET}/.env (dedicated image only)"
+    assert row in run(project, capsys)["Read-only"]
     chosen = LaunchOptions(devcontainer=True, strict=True, writable_parent=True)
     settings.save(space, chosen, [])
     rows = run(project, capsys)

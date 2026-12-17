@@ -15,6 +15,9 @@ mounts the whole profile folder. Devcontainers get
 | `.claude.json` | `/root/.claude.json` | Read/write |
 | `.env` if present | `/user-terminal-config/.env` | Read-only |
 
+In the dedicated image, `/user-terminal-config` is a link to
+`/root/.user-terminal-config`, the path that `t3-pod status` shows.
+
 **Agents can read and change everything else in the folder**, including
 [shell history](shell-settings), files you
 add later and any of the three shell files or `.env` that didn't exist at

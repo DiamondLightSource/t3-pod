@@ -22,6 +22,8 @@ from pathlib import Path
 assert (os.getuid(), os.getgid()) == (0, 0)
 status = Path('/proc/self/status').read_text()
 assert 'CapEff:\t00000000800000cb' in status and 'NoNewPrivs:\t1' in status
+# Chrome's sandbox calls chroot in a user namespace, without container privilege.
+subprocess.run(['unshare', '--map-root-user', 'chroot', '/', 'true'], check=True)
 assert socket.if_nameindex() == [(1, 'lo')]
 assert Path('input').read_text() == 'host'
 Path('output').write_text('container')
@@ -52,6 +54,8 @@ def check_container(project: Path, root: Path):
     folder = f"/workspaces/{project.name}"
     bridge = root / "bridge"
     bridge.mkdir()
+    seccomp = root / "seccomp.json"
+    seccomp.write_text(hardening.seccomp_profile())
     (project / "input").write_text("host")
     with socket.socket(socket.AF_UNIX) as listener:
         listener.bind(str(bridge / "proxy"))
@@ -71,7 +75,7 @@ def check_container(project: Path, root: Path):
                 "run",
                 "--rm",
                 # The default profile: root with six capabilities.
-                *hardening.run_args(False),
+                *hardening.run_args(False, seccomp),
                 "--mount",
                 f"type=bind,src={project},dst={folder},bind-nonrecursive",
                 f"--workdir={folder}",

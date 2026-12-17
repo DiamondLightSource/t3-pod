@@ -90,6 +90,8 @@ def run(workspace: Workspace, profile: Path) -> None:
     (profile / ".env").write_text("FIXTURE=visible\n")
     (profile / "bashrc").write_text(". ~/terminal-config/bashrc-default\n")
     (profile / "zshrc").write_text("ZSH_THEME=dst\n. ~/terminal-config/zshrc-default\n")
+    # As many hosts have it. The preview browser's uid must still not read it.
+    profile.chmod(0o755)
     with workspace.session(profile=profile, env_file=profile / ".env") as (
         cid,
         broker,
@@ -106,6 +108,8 @@ def run(workspace: Workspace, profile: Path) -> None:
                 if rm -f /user-terminal-config/$name; then exit 1; fi
             done
             test ! -e /user-terminal-config/inputrc
+            if [ "$(id -u)" = 0 ] && setpriv --reuid 1000 --regid 1000 \\
+                --clear-groups cat /user-terminal-config/bashrc; then exit 1; fi
             cat /proc/[0-9]*/environ | tr '\\0' '\\n' | grep -qx SHELL=/usr/bin/zsh
             zsh -ic '[[ $ZSH_THEME == dst ]] && (( $+functions[git_prompt_info] ))'
             bash -ic 'history -s echo bash-fixture; history -a'

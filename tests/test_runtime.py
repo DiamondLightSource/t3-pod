@@ -1,4 +1,6 @@
 import json
+import os
+import stat
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -135,6 +137,132 @@ def test_loopback_bypasses_proxy(strict: bool):
         assert f"{name}=127.0.0.1,localhost,::1" in args
 
 
+def test_seccomp_option_is_exact():
+    """Dedicated launches need the derived profile; devcontainers refuse one."""
+    info = config()
+    path = Path("/state/seccomp.json")
+    options = info["HostConfig"]["SecurityOpt"]
+    assert not hardening.check(info, True, {"/root"}, path)
+    for value, dedicated in (
+        (f"seccomp={path}", True),
+        ("seccomp=unconfined", False),
+        ("seccomp=/state/other.json", False),
+    ):
+        info["HostConfig"]["SecurityOpt"] = [*options, value]
+        assert hardening.check(info, True, {"/root"}, path) is dedicated
+        assert not hardening.check(info, True, {"/root"})
+
+
+def test_seccomp_profile_only_adds_chroot(tmp_path: Path):
+    """As in containers-common: chroot depends on CAP_SYS_CHROOT."""
+    source = tmp_path / "seccomp.json"
+    caps = {"caps": ["CAP_SYS_CHROOT"]}
+    general: dict[str, Any] = {"names": ["read", "mount"], "action": "SCMP_ACT_ALLOW"}
+    bpf: dict[str, Any] = {
+        "names": ["bpf"],
+        "action": "SCMP_ACT_ERRNO",
+        "excludes": {"caps": ["CAP_SYS_ADMIN"]},
+    }
+    profile: dict[str, Any] = {
+        "defaultAction": "SCMP_ACT_ERRNO",
+        "archMap": [{"architecture": "SCMP_ARCH_X86_64"}],
+        "syscalls": [
+            general,
+            {"names": ["chroot"], "action": "SCMP_ACT_ALLOW", "includes": caps},
+            {"names": ["chroot"], "action": "SCMP_ACT_ERRNO", "excludes": caps},
+            bpf,
+        ],
+    }
+    source.write_text(json.dumps(profile))
+    with patch("subprocess.check_output", return_value=f"{source}\n"):
+        derived = json.loads(hardening.seccomp_profile())
+    allow = {"names": ["chroot"], "action": "SCMP_ACT_ALLOW"}
+    assert derived == profile | {"syscalls": [general, bpf, allow]}
+    with (
+        patch("subprocess.check_output", return_value="\n"),
+        pytest.raises(ValueError, match="no seccomp profile"),
+    ):
+        hardening.seccomp_profile()
+
+
+@pytest.mark.parametrize("uid", [0, 1000])
+def test_browser_wrapper(tmp_path: Path, uid: int):
+    """Chrome gets uid 1000, a folder it can reach and Playwright's pipes."""
+    chrome = tmp_path / "chrome"
+    chrome.write_text('#!/bin/sh\necho "HOME=$HOME"\nprintf "%s\\n" "$@"\ncat <&3\n')
+    log = tmp_path / "log"
+    for name, body in {
+        "id": f"echo {uid}",
+        "chown": f'echo "chown $*" >> {log}',
+        "setpriv": f'echo "setpriv $*" >> {log}; shift 5; exec "$@"',
+    }.items():
+        (tmp_path / name).write_text(f"#!/bin/sh\n{body}\n")
+    for name in ("id", "chown", "setpriv", "chrome"):
+        (tmp_path / name).chmod(0o755)
+    script = (ROOT / "t3_pod/image/t3-browser").read_text()
+    home, moved = tmp_path / "root", tmp_path / "var"
+    for old, new in (
+        ("/opt/chrome-headless-shell/chrome-headless-shell", chrome),
+        ("/root/", f"{home}/"),
+        ("/var/lib/t3-browser", moved),
+        ("-user 0", f"-user {os.getuid()}"),
+    ):
+        assert old in script
+        script = script.replace(old, str(new))
+
+    wrapper = tmp_path / "t3-browser"
+    wrapper.write_text(script)
+    temporary = tmp_path / "tmp"
+    temporary.mkdir()
+
+    def run(data: Path) -> list[str]:
+        command = ["bash", "-c", 'exec sh "$@" 3<<<piped', "bash", str(wrapper)]
+        return subprocess.check_output(
+            [*command, f"--user-data-dir={data}", "about:blank"],
+            env={
+                "PATH": f"{tmp_path}:{os.environ['PATH']}",
+                "HOME": "/old",
+                "TMPDIR": str(temporary),
+            },
+            text=True,
+        ).splitlines()
+
+    profile = home / "profiles/default"
+    profile.mkdir(parents=True)
+    proxy = "--proxy-server=http://127.0.0.1:8181"
+    stock = [proxy, f"--user-data-dir={profile}", "about:blank"]
+    if uid:
+        assert run(profile) == ["HOME=/old", *stock, "piped"]
+        assert not log.exists() and not moved.exists()
+        return
+    data = moved / "default"
+    expected = [f"HOME={data}", *stock, f"--user-data-dir={data}", "piped"]
+    assert run(profile) == expected
+    assert log.read_text().splitlines()[0] == f"chown 1000:1000 {data}"
+    assert "setpriv --reuid 1000 --regid 1000 --clear-groups" in log.read_text()
+    # The profile is kept until T3 clears its own folder.
+    (data / "cookies").touch()
+    run(profile)
+    assert (data / "cookies").exists()
+    (profile / ".t3-pod").unlink()
+    run(profile)
+    assert not (data / "cookies").exists()
+    # Chrome can write to Playwright's download folders, and no others.
+    assert "chown -h" not in log.read_text()
+    downloads = temporary / "playwright-artifacts-x"
+    downloads.mkdir(mode=0o700)
+    (temporary / "other").mkdir()
+    assert run(profile) == expected
+    handed = [s for s in log.read_text().splitlines() if s.startswith("chown -h")]
+    assert handed == [f"chown -h 1000:1000 {downloads}"]
+    # A temporary profile stays where T3 removes it.
+    private = tmp_path / "t3-html-preview"
+    private.mkdir(mode=0o700)
+    assert f"--user-data-dir={private}/profile" in run(private / "profile")[-2]
+    assert (private / "profile").is_dir()
+    assert stat.S_IMODE(private.stat().st_mode) == 0o701
+
+
 def test_mounts():
     for key, value in (("RW", True), ("Source", "/other")):
         info = config()
@@ -175,6 +303,7 @@ def test_installed_image():
         "gh-auth.md",
         "verify-sandbox",
         "start",
+        "t3-browser",
         "policy.json",
         "SKILL.md",
     ):
@@ -184,6 +313,8 @@ def test_installed_image():
         "codex",
         "claudeAgent",
     }
+    browser = policy["settings"]["enableAgentBrowserAccess"]
+    assert browser == {"value": False, "locked": True}
 
 
 def test_profile_selection(tmp_path: Path):
@@ -275,7 +406,8 @@ def test_provider_mounts(tmp_path: Path):
 def test_dedicated_mounts(tmp_path: Path):
     profile = tmp_path / "profile"
     project = tmp_path / "project"
-    target = "/user-terminal-config"
+    # In /root, so that the preview browser cannot reach it.
+    target = "/root/.user-terminal-config"
 
     def mounts(env_file: Path | None = None, folder: Path | None = profile):
         found = dedicated_mounts(folder, project, env_file)
@@ -505,6 +637,9 @@ def test_dedicated_container_reuse_and_failure(
     info["Mounts"][0]["Destination"] = workspace.folder
     info["Mounts"][1]["Source"] = str(tmp_path)
     info["Mounts"][2]["Name"] = workspace.volume
+    seccomp = workspace.state / "seccomp.json"
+    info["HostConfig"]["SecurityOpt"].append(f"seccomp={seccomp}")
+    monkeypatch.setattr(hardening, "seccomp_profile", lambda: "{}")
     calls: list[tuple[object, ...]] = []
 
     def podman(*args: object) -> str:
@@ -527,7 +662,7 @@ def test_dedicated_container_reuse_and_failure(
         ReadonlyRootfs=False, UsernsMode="", IDMappings=None, Tmpfs={}
     )
     with (
-        patch.object(workspace, "reuse", return_value=True),
+        patch.object(workspace, "reuse", return_value=True) as reuse,
         patch.object(hardening, "apt") as apt,
         patch.object(hardening, "ready", return_value=True),
         workspace.container(tmp_path, None, None, ()) as running,
@@ -548,3 +683,7 @@ def test_dedicated_container_reuse_and_failure(
     ):
         pass
     assert calls[0][0] == "create" and calls[-1][:2] == ("rm", "--ignore")
+    assert f"--security-opt=seccomp={seccomp}" in calls[0]
+    assert seccomp.read_text() == "{}"
+    # A container kept with other rules is recreated.
+    assert "seccomp profile" in reuse.call_args.args[0]

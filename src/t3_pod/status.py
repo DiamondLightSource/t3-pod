@@ -169,16 +169,14 @@ def planned(workspace: "Workspace") -> Rows:
     home = devcontainer.HOME if dev and options.strict else "/root"
     if folder:
         writable += [bound(folder / name, f"{home}/{name}") for name in PROVIDER_FILES]
-    env = env_file and bound(env_file, f"{TERMINAL_CONFIG}/.env")
-    either = folder and dev and options.devcontainer is None
-    if folder and (either or not dev):
+    either = dev and options.devcontainer is None
+    if either or not dev:
         for source, path, rw in folder_mounts(folder, env_file):
-            row = bound(source, path)
-            if either and row != env:
-                row += " (dedicated image only)"
+            row = bound(source, path) + (" (dedicated image only)" if either else "")
             (writable if rw else readonly).append(row)
-    if env and env not in readonly and (dev or not folder):
-        readonly.append(env + (" (devcontainer only)" if either else ""))
+    if env_file and dev:
+        row = bound(env_file, f"{TERMINAL_CONFIG}/.env")
+        readonly.append(row + (" (devcontainer only)" if either else ""))
     if dev:
         if options.writable_parent:
             writable.append("Any parent workspace the devcontainer mounts")

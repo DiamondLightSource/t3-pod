@@ -33,6 +33,9 @@ REGISTRY = "ghcr.io/diamondlightsource/t3-pod"
 VERSION_LABEL = "org.opencontainers.image.version"
 STATE = Path.home() / ".local/share/t3-pod"
 TERMINAL_CONFIG = "/user-terminal-config"
+# The dedicated image links TERMINAL_CONFIG here. T3's preview browser runs as
+# uid 1000, which cannot enter /root whatever the host's file permissions.
+DEDICATED_CONFIG = "/root/.user-terminal-config"
 # From the host terminal-config: shell settings, never credentials.
 SHELL_FILES = ("bashrc", "zshrc", "inputrc")
 
@@ -266,15 +269,20 @@ def shell_mounts(folder: Path, target: str) -> list[Mount]:
     return mounts
 
 
-def folder_mounts(profile: Path, env_file: Path | None) -> list[Mount]:
+def folder_mounts(profile: Path | None, env_file: Path | None) -> list[Mount]:
     """The dedicated image's whole profile folder, with its shell settings and
     the environment file read-only on top. The folder is shared, not only its
     history files, because zsh replaces its history file when a shell exits."""
+    target = f"{DEDICATED_CONFIG}/.env"
+    if profile is None:
+        return [(env_file, target, False)] if env_file else []
     hidden = profile / ".env"
     if hidden.is_symlink():
         raise ValueError(f"Refusing symlink in terminal config: {hidden}")
-    mounts = [(profile, TERMINAL_CONFIG, True), *shell_mounts(profile, TERMINAL_CONFIG)]
-    target = f"{TERMINAL_CONFIG}/.env"
+    mounts = [
+        (profile, DEDICATED_CONFIG, True),
+        *shell_mounts(profile, DEDICATED_CONFIG),
+    ]
     if env_file is None:
         if hidden.exists():
             mounts.append((Path("/dev/null"), target, False))
@@ -283,7 +291,7 @@ def folder_mounts(profile: Path, env_file: Path | None) -> list[Mount]:
     mounts.append((env_file, target if hidden.exists() else "/root/.env", False))
     if env_file.is_relative_to(profile):
         # Another file in the folder is also visible at its own path.
-        path = f"{TERMINAL_CONFIG}/{env_file.relative_to(profile)}"
+        path = f"{DEDICATED_CONFIG}/{env_file.relative_to(profile)}"
         if path not in [target for _, target, _ in mounts]:
             mounts.append((env_file, path, False))
     return mounts
@@ -294,8 +302,6 @@ def dedicated_mounts(
 ) -> list[Mount]:
     """Provider files and, with a profile, its whole folder."""
     mounts = provider_mounts(profile, project, env_file)
-    if profile is None:
-        return mounts
     providers = [mount for mount in mounts if mount[0] != env_file]
     return [*folder_mounts(profile, env_file), *providers]
 
@@ -308,10 +314,11 @@ def validate(
     image: str,
     binds: list[Mount] | None = None,
     strict: bool = True,
+    seccomp: Path | None = None,
 ):
     if not (
         info["Image"] == image
-        and hardening.check(info, strict, {"/root"} if strict else set())
+        and hardening.check(info, strict, {"/root"} if strict else set(), seccomp)
     ):
         raise ValueError("Unsafe container configuration")
     expected = {
@@ -571,7 +578,12 @@ class Workspace:
         image = workspace_image()
         binds = extra_mounts(mounts, self.project, profile, env_file)
         binds.extend(dedicated_mounts(profile, self.project, env_file))
-        extra = hardening.run_args(self.strict)
+        # Podman copies the rules into the container at create. The pod cannot
+        # write the state directory.
+        seccomp = self.state / "seccomp.json"
+        rules = hardening.seccomp_profile()
+        seccomp.write_text(rules)
+        extra = hardening.run_args(self.strict, seccomp)
         for name, value in self.git.items():
             extra += ["-e", f"{name}={value}"]
         if self.strict:
@@ -586,7 +598,8 @@ class Workspace:
             )
         mounted = [[str(s), d, w] for s, d, w in binds]
         launch = {"workspace": "dedicated", "image": image, "profile": self.strict}
-        if self.reuse(launch | {"mounts": mounted}):
+        digest = hashlib.sha256(rules.encode()).hexdigest()
+        if self.reuse(launch | {"mounts": mounted, "seccomp profile": digest}):
             cid = podman(
                 *hardening.QUIET, "container", "inspect", "-f", "{{.Id}}", self.name
             )
@@ -623,6 +636,7 @@ class Workspace:
                 image,
                 binds,
                 self.strict,
+                seccomp,
             )
             podman("start", cid)
             self.record.write_text(cid)

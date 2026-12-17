@@ -49,6 +49,29 @@ What the default profile gives up compared with `--strict`:
   default profile verification checks the configuration, not an adversary.
   Only a `--strict` verification can be trusted against a malicious agent.
 
+The dedicated image uses your host's own Podman seccomp profile with one
+change: it always allows `chroot`. The sandbox of T3's preview browser calls
+`chroot` in its own user namespace, and Podman otherwise ties the call to
+`SYS_CHROOT`, which neither profile has. The kernel still checks for that
+capability in the caller's own user namespace, so `chroot` gives a process
+nothing in the container itself. The launcher writes the profile outside the
+pod, recreates a kept container if the rules have changed and refuses one
+that names another profile. Devcontainers keep Podman's unmodified profile.
+
+T3 starts Chrome with its sandbox on, as uid 1000. In the default profile
+that is a separate account without capabilities, which cannot enter `/root`.
+The provider files and your terminal-config folder are mounted inside it.
+Under `--strict` it is T3's own account, so a page that escaped Chrome's
+sandbox could read the provider logins. Pages can connect to the pod's
+loopback ports. These include T3's server, which gives its version details
+without a login, any server you run there and host services opened to the
+pod with `t3-pod tcp --grant`. The GitHub and GitLab brokers refuse requests
+that come from a browser.
+
+In the default profile T3 cannot force-stop a Chrome that hangs. Restart the
+session instead. Browser data, including logins, is kept in the container
+and lost when it is recreated.
+
 `SETFCAP` lets root write file capabilities. With `no-new-privileges` they
 cannot raise privileges in the pod, and the host ignores them. Another of
 your rootless containers that mounts the same folder without
@@ -239,7 +262,8 @@ container, the launcher (for devcontainers, its Podman wrapper) inspects it
 and refuses to start it unless all of these hold:
 
 - no network, private PID and IPC namespaces, no privileges or devices;
-- security options exactly `no-new-privileges` and `label=disable`;
+- security options exactly `no-new-privileges` and `label=disable`, plus the
+  seccomp profile above for the dedicated image;
 - for the default profile: root in the default rootless mapping, a writable
   root filesystem, effective and bounding capabilities exactly the six
   above, and no tmpfs mounts;
