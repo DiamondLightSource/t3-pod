@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Give a workspace GitHub access &#8212; t3-pod 0.1.2.dev7+g5eb080eb8 documentation</title>
+    <title>Give a workspace GitHub access &#8212; t3-pod 0.1.2.dev10+g0cfe6cc97 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=266bbbda"></script>
+    <script src="../_static/documentation_options.js?v=6ee62a9a"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -533,10 +533,13 @@ projects, when HTTPS allows <code class="docutils literal notranslate"><span cla
 permissions directly, including private reads or writes.</strong> The broker
 blocks writes through <code class="docutils literal notranslate"><span class="pre">readonly</span></code>, but cannot restrict a copied PAT. Keep
 write access in separate broker profiles.</p>
-<p>Adding a profile again replaces its PAT after validation. For <code class="docutils literal notranslate"><span class="pre">readonly</span></code>
-you choose sharing again. To disable sharing, add it again and press Enter
-at the prompt. <code class="docutils literal notranslate"><span class="pre">--saved</span></code> lists names. <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">gh-auth</span> <span class="pre">--delete</span> <span class="pre">NAME</span></code> deletes
-a local entry. Revoke the PAT separately on GitHub to invalidate copies.</p>
+<p>Adding a saved profile again asks before replacing its PAT, which affects
+every session using it. Press Enter to keep the saved PAT and change nothing.
+Answer <code class="docutils literal notranslate"><span class="pre">y</span></code> to enter a new one, which is saved after validation. For <code class="docutils literal notranslate"><span class="pre">readonly</span></code>
+you then choose sharing again. To disable sharing, replace it and press
+Enter at the sharing prompt. <code class="docutils literal notranslate"><span class="pre">--saved</span></code> lists names.
+<code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">gh-auth</span> <span class="pre">--delete</span> <span class="pre">NAME</span></code> deletes a local entry. Revoke the PAT
+separately on GitHub to invalidate copies.</p>
 <p>The shared <code class="docutils literal notranslate"><span class="pre">gh-auth</span></code> keyring entry remains a bare PAT. Older launchers
 may only accept fine-grained PATs. t3-pod stores consent separately as a
 secret digest tied to that exact PAT. Replacing it externally with a different
