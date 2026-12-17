@@ -143,7 +143,8 @@ These are replaced:
   `~/.config/terminal-config` at `/user-terminal-config`. t3-pod mounts the
   [provider profile](provider-profiles.md)'s folder there instead, as in the
   dedicated image. That is the same folder unless you use `--config-profile`:
-  - the whole folder is read/write, with the shell history
+  - the whole folder is read/write, even if the project asks for read-only,
+    with the shell history
     (`.bash_eternal_history` and `.zsh_eternal_history`) that your VS Code
     devcontainers and other t3-pod projects use. **Agents can read and change
     everything in it** except the files below;

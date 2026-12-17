@@ -306,9 +306,8 @@ def test_not_running_devcontainer(project: Path, capsys: pytest.CaptureFixture[s
     assert "known only at launch" in rows["Read-only"][-1]
     either = f"{CONFIG} -> {TARGET} (dedicated image only)"
     assert either in rows["Read/write"]
-    usual = "/user-terminal-config"
-    mounted = "(devcontainer with terminal-config only)"
-    assert f"{CONFIG} -> {usual} {mounted}" in rows["Read/write"]
+    mounted = f"{CONFIG} (if the devcontainer mounts terminal-config; "
+    assert any(row.startswith(mounted) for row in rows["Read/write"])
     space = Workspace(project)
     # The image still to be chosen decides where the environment file goes.
     folder = project.parent / ".config/terminal-config"
@@ -318,21 +317,22 @@ def test_not_running_devcontainer(project: Path, capsys: pytest.CaptureFixture[s
     assert run(project, capsys)["Read-only"][:-1] == [
         f"{CONFIG}/bashrc -> {TARGET}/bashrc (dedicated image only)",
         "/data/secrets -> /root/.env (dedicated image only)",
-        f"{CONFIG}/bashrc -> {usual}/bashrc {mounted}",
-        f"/data/secrets -> /root/.env {mounted}",
-        f"/data/secrets -> {usual}/.env (devcontainer without terminal-config only)",
+        "/data/secrets -> /user-terminal-config/.env (devcontainer only)",
     ]
     (folder / ".env").touch()
     row = f"/data/secrets -> {TARGET}/.env (dedicated image only)"
-    rows = run(project, capsys)
-    assert row in rows["Read-only"]
-    assert f"/data/secrets -> {usual}/.env (devcontainer only)" in rows["Read-only"]
+    assert row in run(project, capsys)["Read-only"]
     chosen = LaunchOptions(devcontainer=True, strict=True, writable_parent=True)
     settings.save(space, chosen, [])
     rows = run(project, capsys)
     assert "asked" not in rows["Image"][0] and either not in rows["Read/write"]
     assert "Any parent workspace the devcontainer mounts" in rows["Read/write"]
     assert any("/home/ubuntu/.claude" in row for row in rows["Read/write"])
-    assert f"{CONFIG}/.env -> {usual}/.env" in rows["Read-only"]
+    assert f"{CONFIG}/.env -> /user-terminal-config/.env" in rows["Read-only"]
+    # Only a launch that mounts the folder refuses a symlinked shell file.
+    (folder / "bashrc").unlink()
+    (folder / "bashrc").symlink_to("/data/bashrc")
+    assert run(project, capsys)["Read/write"] == rows["Read/write"]
+    (folder / "bashrc").unlink()
     settings.save(space, LaunchOptions(devcontainer=False), [])
     assert run(project, capsys)["Image"] == ["Dedicated t3-pod image"]

@@ -440,8 +440,8 @@ class Plan:
             )
         if self.replaced:
             detail(
-                f"Terminal-config mount {display(self.replaced)}: the provider "
-                "profile's folder, or nothing with --isolated."
+                f"Terminal-config mount {display(self.replaced)}: your provider "
+                "profile's folder, read/write, or nothing with --isolated."
             )
         for source, target, writable in self.binds:
             access = "read/write" if writable else "read-only"
