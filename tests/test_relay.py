@@ -405,7 +405,7 @@ def test_unanswered_check_keeps_grants_and_only_removes():
         ports = [s.getsockname()[1] for s in (first, second)]
     forward, reverse = f"{ports[0]}:{ports[0]}", f"127.0.0.1:{ports[1]}"
     with (
-        namespace() as (identity, *_),
+        namespace() as (identity, inspect, configure, hosts),
         patch.object(relay, "listen", side_effect=listen),
         session() as (folder, control),
     ):
@@ -422,7 +422,9 @@ def test_unanswered_check_keeps_grants_and_only_removes():
             for command in ("list", "forward", "grant 192.0.2.3", "forward 8001"):
                 with pytest.raises(ValueError, match="Podman did not answer"):
                     relay.request(folder, command)
-            # The answer can also stop coming after the first check.
+            # The answer can also stop coming after the first check, when the
+            # container may have restarted with another PID.
+            inspect.return_value = "9999 /other\n"
             for command in ("grant 127.0.0.1:8002", "forward 8001"):
                 state.side_effect = [b"t0", None]
                 with pytest.raises(ValueError, match="Podman did not answer"):
@@ -431,7 +433,11 @@ def test_unanswered_check_keeps_grants_and_only_removes():
             assert control.grants == grants and len(control.forwards) == 1
             assert list(control.reverse) == [reverse]
             assert control.relay
-            relay.request(folder, "revoke 192.0.2.2")
+            assert (control.pid, control.hosts) == (4321, "/hosts")
+            configure.reset_mock()
+            hosts.reset_mock()
+            reply = relay.request(folder, "revoke 192.0.2.2")
+            assert "/etc/hosts may be stale" in reply
             live.sendall(b"open")
             assert peer.recv(4) == b"open"
             relay.request(folder, "revoke 192.0.2.1")
@@ -440,8 +446,69 @@ def test_unanswered_check_keeps_grants_and_only_removes():
         assert relay.request(folder, f"revoke {reverse}") == "TCP grants: none"
         assert relay.request(folder, f"unforward {forward}") == "Forwards: none"
         assert not control.reverse
+        configure.assert_not_called()
+        hosts.assert_not_called()
         state.return_value = b"t0"
         assert relay.request(folder, "list") == "TCP grants: none"
+        # The next private grant replaces the stale rules and names.
+        assert relay.request(folder, "grant 192.0.2.4") == "TCP grants: 192.0.2.4"
+        assert configure.call_args.args[2] == [relay.parse("192.0.2.4")]
+        assert hosts.call_args.args[1] == [relay.parse("192.0.2.4")]
+
+
+def test_revoke_after_an_unanswered_one_updates_the_container():
+    with namespace() as (identity, _, configure, hosts), session() as (folder, _):
+        relay.request(folder, "grant 192.0.2.1")
+        relay.request(folder, "grant 192.0.2.2")
+        identity.return_value.state.return_value = None
+        relay.request(folder, "revoke 192.0.2.1")
+        identity.return_value.state.return_value = b"t0"
+        assert relay.request(folder, "revoke 192.0.2.2") == "TCP grants: none"
+        assert configure.call_args.args[2] == hosts.call_args.args[1] == []
+
+
+def test_unanswered_revoke_stays_revoked_through_stale_rules():
+    targets: dict[int, tuple[str, int]] = {}
+    with (
+        loopback(0) as fixture,
+        namespace(targets) as (identity, *_),
+        session() as (folder, control),
+    ):
+        fixture.settimeout(0.2)
+        relay.request(folder, "grant 192.0.2.1")
+        target = fixture.getsockname()
+        control.grants["fixture"] = grant(target)
+        identity.return_value.state.return_value = None
+        relay.request(folder, "revoke fixture")
+        # The pod's rule still redirects to the relay, which refuses it.
+        with dial(control, targets, target) as client:
+            assert client.recv(1) == b""
+        with pytest.raises(TimeoutError):
+            fixture.accept()
+
+
+@pytest.mark.parametrize(
+    "command, answer, states",
+    [
+        ("grant 127.0.0.1:8002", "9999 /other\n", [b"t0", b"t1"]),
+        ("grant 127.0.0.1:8002", "0 \n", [b"t0", None]),
+        ("forward 8001", "", [b"t0", b"t1"]),
+    ],
+)
+def test_change_found_at_the_second_check_clears_access(
+    command: str, answer: str, states: list[bytes | None]
+):
+    with loopback(0) as fixture:
+        port = fixture.getsockname()[1]
+    with namespace() as (identity, inspect, *_), session() as (folder, control):
+        relay.request(folder, "grant 192.0.2.1")
+        relay.request(folder, f"forward {port}")
+        inspect.return_value = answer
+        identity.return_value.state.side_effect = states
+        with pytest.raises(ValueError, match="lifetime"):
+            relay.request(folder, command)
+        assert control.grants == {} and control.relay is None
+        assert not control.forwards and not control.reverse
 
 
 @pytest.mark.parametrize(

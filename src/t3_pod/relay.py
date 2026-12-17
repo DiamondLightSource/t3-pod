@@ -464,13 +464,17 @@ class Control(socketserver.UnixStreamServer):
             with self.lock:
                 del self.active[client, upstream]
 
-    def confirm(self):
-        """Add access only on Podman's word that this lifetime continues."""
+    def confirm(self, removing: bool = False) -> bool:
+        """Whether Podman says this container lifetime continues. If it says
+        otherwise, clear all access. Without an answer, access stays and can
+        only be removed."""
         state = self.session.state()
-        if state is None:
+        if state is None and not removing:
             raise ValueError("Podman did not answer. Try again")
-        if state != self.session.started:
+        if state is not None and state != self.session.started:
+            self.clear()
             raise ValueError("Container lifetime changed")
+        return state is not None
 
     def inspect(self):
         info = subprocess.check_output(
@@ -481,10 +485,12 @@ class Control(socketserver.UnixStreamServer):
             text=True,
             timeout=30,
         ).split(" ", 1)
-        self.pid, self.hosts = int(info[0]), info[1].strip()
-        if self.pid <= 0:
+        pid, hosts = int(info[0]), info[1].strip()
+        if pid <= 0:
+            self.clear()
             raise ValueError("Container lifetime changed")
         self.confirm()
+        self.pid, self.hosts = pid, hosts
 
     def start(self):
         self.inspect()
@@ -498,8 +504,9 @@ class Control(socketserver.UnixStreamServer):
                 if not any(g.permits(*target) for g in grants.values()):
                     close(pair)
 
-    def update(self, grants: dict[str, Grant]) -> str:
-        """Apply ``grants``. Return a warning if /etc/hosts was not updated."""
+    def update(self, grants: dict[str, Grant], confirmed: bool = True) -> str:
+        """Apply ``grants``. Return a warning if the container's side was not
+        updated, as when its lifetime is not ``confirmed``."""
         # Dedicated listeners avoid redirecting an occupied pod port or
         # adding the host loopback address to the private-address rules.
         local = {k: g for k, g in grants.items() if g.local}
@@ -522,6 +529,15 @@ class Control(socketserver.UnixStreamServer):
         if private == [g for g in self.grants.values() if not g.local]:
             self.commit(grants)
             return ""
+        if not confirmed:
+            # The PID and hosts path could now belong to something else. Stale
+            # rules only lead to the relay, which refuses what is not granted.
+            self.commit(grants)
+            return (
+                " (warning: Podman did not answer, so the workspace's redirect "
+                "rules and /etc/hosts may be stale until the next change to a "
+                "private address)"
+            )
         if self.relay is None:
             self.start()
         assert self.relay
@@ -578,13 +594,7 @@ class Control(socketserver.UnixStreamServer):
 
     def apply(self, command: str) -> str:
         action, _, value = command.partition(" ")
-        state = self.session.state()
-        if state is not None and state != self.session.started:
-            self.clear()
-            raise ValueError("Container lifetime changed")
-        # Without an answer, existing access stays and can only be removed.
-        if state is None and action not in ("revoke", "unforward"):
-            raise ValueError("Podman did not answer. Try again")
+        confirmed = self.confirm(removing=action in ("revoke", "unforward"))
         warning = ""
         if command != "list":
             if action in ("forward", "unforward"):
@@ -599,7 +609,7 @@ class Control(socketserver.UnixStreamServer):
                 if text not in self.grants:
                     raise ValueError("Not granted")
                 warning = self.update(
-                    {k: g for k, g in self.grants.items() if k != text}
+                    {k: g for k, g in self.grants.items() if k != text}, confirmed
                 )
             else:
                 raise ValueError("Invalid action")
