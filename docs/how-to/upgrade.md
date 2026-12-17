@@ -50,6 +50,9 @@ Also new:
 
 - The T3 window stays open when Podman is slow to answer. Before, it could
   close and end the session, stopping its agents.
+- TCP grants and port forwards are kept when Podman doesn't answer. Before, the
+  session could drop them all. You can still revoke them, but
+  [can't add any](tcp-live-grants) until it answers.
 - A failed launch no longer deletes a container that has worked before, so its
   `apt` packages are kept. If it keeps failing, `t3-pod reset` removes it.
 - The bundled guidance now tells agents to send GitHub writes through

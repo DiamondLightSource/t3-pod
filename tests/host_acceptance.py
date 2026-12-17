@@ -250,6 +250,8 @@ def test_terminal_config(project: Project, strict: bool):
             done
             grep -qx FIXTURE=visible ~/.env
             test ~/.config/terminal-config/bashrc -ef bashrc
+            cat /etc/claude-code/.claude/skills/gh-auth/SKILL.md > /dev/null
+            cat /etc/claude-code/.claude/skills/verify-sandbox/SKILL.md > /dev/null
             bash -ic 'history -s echo bash-fixture; history -a'
             zsh -ic 'print -s echo zsh-fixture; fc -W'
         """)

@@ -242,7 +242,11 @@ connection's original destination, checks it against the current grants and
 connects from its own network identity. The container gets no route, no
 capability, no device and no socket that could add a grant, and its
 validation is unchanged. Revoking a grant removes its addresses and rules
-and closes its open connections.
+and closes its open connections. If Podman doesn't answer, nothing can be
+added. A revoke still takes effect on the host, which refuses the address, but
+the container's rules and `/etc/hosts` can stay out of date until the next
+change to a private address. If Podman says the container has stopped or
+restarted, all grants and forwards are cleared.
 
 What a grant opens: any process in the workspace can send arbitrary TCP
 traffic to every granted address and port, as the host. Granting a range

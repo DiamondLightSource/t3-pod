@@ -82,6 +82,11 @@ Revoke a grant exactly as it is listed (ports in any order). Revoking closes
 the grant's open connections at once, unless another grant still covers
 them.
 
+If you see `Podman did not answer. Try again`, existing grants and forwards are
+kept. You can't list or add any until Podman answers, but `--revoke` still
+works. If Podman says the container has stopped or restarted, t3-pod clears
+them all.
+
 ## In the workspace
 
 ```bash
