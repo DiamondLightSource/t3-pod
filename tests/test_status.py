@@ -13,8 +13,8 @@ from t3_pod import cli, control, proxy, relay, runtime, settings, status
 from t3_pod.runtime import (
     PROVIDER_FILES,
     Workspace,
-    dedicated_mounts,
     grant_directory,
+    profile_mounts,
     provider_sources,
     serving,
 )
@@ -282,7 +282,7 @@ def test_terminal_config(
     launch = LaunchOptions(**options)
     settings.save(Workspace(project), launch, [])
     if running:
-        binds = dedicated_mounts(folder, project, provider_sources(launch)[1])
+        binds = profile_mounts(folder, project, provider_sources(launch)[1])
         with session(project, None, *(bind(*mount) for mount in binds)):
             rows = run(project, capsys)
     else:
@@ -306,6 +306,9 @@ def test_not_running_devcontainer(project: Path, capsys: pytest.CaptureFixture[s
     assert "known only at launch" in rows["Read-only"][-1]
     either = f"{CONFIG} -> {TARGET} (dedicated image only)"
     assert either in rows["Read/write"]
+    usual = "/user-terminal-config"
+    mounted = "(devcontainer with terminal-config only)"
+    assert f"{CONFIG} -> {usual} {mounted}" in rows["Read/write"]
     space = Workspace(project)
     # The image still to be chosen decides where the environment file goes.
     folder = project.parent / ".config/terminal-config"
@@ -315,16 +318,21 @@ def test_not_running_devcontainer(project: Path, capsys: pytest.CaptureFixture[s
     assert run(project, capsys)["Read-only"][:-1] == [
         f"{CONFIG}/bashrc -> {TARGET}/bashrc (dedicated image only)",
         "/data/secrets -> /root/.env (dedicated image only)",
-        "/data/secrets -> /user-terminal-config/.env (devcontainer only)",
+        f"{CONFIG}/bashrc -> {usual}/bashrc {mounted}",
+        f"/data/secrets -> /root/.env {mounted}",
+        f"/data/secrets -> {usual}/.env (devcontainer without terminal-config only)",
     ]
     (folder / ".env").touch()
     row = f"/data/secrets -> {TARGET}/.env (dedicated image only)"
-    assert row in run(project, capsys)["Read-only"]
+    rows = run(project, capsys)
+    assert row in rows["Read-only"]
+    assert f"/data/secrets -> {usual}/.env (devcontainer only)" in rows["Read-only"]
     chosen = LaunchOptions(devcontainer=True, strict=True, writable_parent=True)
     settings.save(space, chosen, [])
     rows = run(project, capsys)
     assert "asked" not in rows["Image"][0] and either not in rows["Read/write"]
     assert "Any parent workspace the devcontainer mounts" in rows["Read/write"]
     assert any("/home/ubuntu/.claude" in row for row in rows["Read/write"])
+    assert f"{CONFIG}/.env -> {usual}/.env" in rows["Read-only"]
     settings.save(space, LaunchOptions(devcontainer=False), [])
     assert run(project, capsys)["Image"] == ["Dedicated t3-pod image"]

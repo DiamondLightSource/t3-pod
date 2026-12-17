@@ -3,6 +3,7 @@ import io
 import json
 import os
 import runpy
+import shutil
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -24,6 +25,7 @@ def expected(root: bool = False) -> dict[str, Any]:
         "home": "/root" if root else HOME,
         "user": "root" if root else "ubuntu",
         "strict": not root,
+        "tmpfs": [] if root else [HOME, "/var/devcontainer"],
         "mounts": [
             ["/t3pod", "image", "imageid", False],
             ["/egress", "bind", "/bridge", False],
@@ -689,42 +691,94 @@ def test_plan_refuses_while_session_runs(project: Path):
             devcontainer.plan(workspace)
 
 
-def test_terminal_config_mount_is_replaced(
-    project: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("strict", [False, True])
+def test_terminal_config_mount(
+    project: Path, monkeypatch: pytest.MonkeyPatch, strict: bool
 ):
-    login = project.parent.parent / "config"
-    login.mkdir()
-    for name in ("bashrc", "inputrc", "forge_auth"):
-        (login / name).write_text("x")
+    """The profile in use replaces the project's terminal-config mount."""
+    root = project.parent.parent
+    login, work = root / "config", root / "profiles/work"
+    for folder in (login, work):
+        folder.mkdir(parents=True)
+        for name in ("bashrc", "inputrc", "forge_auth"):
+            (folder / name).write_text("x")
+    old = login / "t3-pod-history/key/.bash_eternal_history"
+    old.parent.mkdir(parents=True)
+    old.write_text("old")
     monkeypatch.setattr(devcontainer, "profile_path", MagicMock(return_value=login))
     data = configuration(project)
     data["configuration"]["mounts"][0]["source"] = str(login)
-    _, plan = make_plan(project, data)
-    assert plan.replaced == "/user-terminal-config"
-    assert all(target != "/user-terminal-config" for _, target, _ in plan.binds)
-    binds = plan.terminal_binds()
-    history = login / "t3-pod-history" / plan.state.name
-    assert binds == [
-        (login / "bashrc", "/user-terminal-config/bashrc", False),
-        (login / "inputrc", "/user-terminal-config/inputrc", False),
-        (
-            history / ".bash_eternal_history",
-            "/user-terminal-config/.bash_eternal_history",
-            True,
-        ),
-        (
-            history / ".zsh_eternal_history",
-            "/user-terminal-config/.zsh_eternal_history",
-            True,
-        ),
-    ]
-    assert (history / ".bash_eternal_history").is_file()
+    workspace, plan = make_plan(project, data, strict=strict)
+    target = "/user-terminal-config"
+    assert plan.replaced == target
+    assert all(path != target for _, path, _ in plan.binds)
     assert login.resolve() in devcontainer.protected()
-    (login / "zshrc").symlink_to(login / "forge_auth")
-    with pytest.raises(ValueError, match="symlink"):
-        plan.terminal_binds()
+
+    def launch(
+        profile: Path | None, env_file: Path | None = None
+    ) -> tuple[set[tuple[Any, ...]], list[str], str]:
+        """The terminal-config and home mounts, the tmpfs mounts and the start
+        command. The reuse record holds the same mounts."""
+        bridge = root / "bridge"
+        bridge.mkdir()
+        with (
+            patch.object(devcontainer, "workspace_image", return_value="imageid"),
+            patch.object(workspace, "reuse") as reuse,
+            patch.object(workspace, "finish"),
+            patch.object(plan, "up", return_value="c" * 64),
+            patch.object(subprocess, "Popen", return_value=MagicMock(pid=1)) as popen,
+            patch.object(devcontainer.hardening, "ready", return_value=True),
+            patch.object(devcontainer.os, "killpg"),
+        ):
+            with plan.container(workspace, bridge, profile, env_file, ()):
+                pass
+        shutil.rmtree(bridge)
+        expected = json.loads((plan.folder / "expected.json").read_text())
+        assert list(map(list, reuse.call_args.args[0]["mounts"])) == expected["mounts"]
+        mounts = {
+            (dest, source, rw)
+            for dest, _, source, rw in expected["mounts"]
+            if dest.startswith((target, plan.home)) and not dest.endswith("/.t3")
+        }
+        return mounts, expected["tmpfs"], popen.call_args.args[0][-1]
+
+    def shared(folder: Path) -> set[tuple[Any, ...]]:
+        names = (".codex", ".claude", ".claude.json")
+        return {
+            (target, str(folder), True),
+            (f"{target}/bashrc", str(folder / "bashrc"), False),
+            (f"{target}/inputrc", str(folder / "inputrc"), False),
+            *((f"{plan.home}/{name}", str(folder / name), True) for name in names),
+        }
+
+    tmpfs = [HOME, "/var/devcontainer"] if strict else []
+    for folder in (login, work):
+        assert launch(folder)[:2] == (shared(folder), tmpfs)
+        assert not (folder / "zshrc").exists()  # t3-pod itself creates no files.
+    assert old.read_text() == "old"
+    # Without the folder, a read-only system still needs somewhere for history.
+    assert launch(None)[:2] == (set(), [*tmpfs, target] if strict else [])
+
+    other = root / "other.env"
+    other.touch()
+    mounts, _, start = launch(login, other)
+    assert mounts == shared(login) | {(f"{plan.home}/.env", str(other), False)}
+    assert f"[ ! -e {target}/.env ] || ln -sfn {target}/.env ~/.env; " in start
+    env = login / ".env"
+    env.touch()
+    assert launch(login, env)[0] == shared(login) | {
+        (f"{target}/.env", str(env), False)
+    }
+    hidden = (f"{target}/.env", "/dev/null", False)
+    assert launch(login)[0] == shared(login) | {hidden}
+    assert launch(None, other)[0] == {(f"{target}/.env", str(other), False)}
+
+    # Other projects get the provider files and .env only.
     plan.replaced = None
-    assert plan.terminal_binds() == []
+    mounts, tmpfs_now, _ = launch(login, env)
+    files = {m for m in shared(login) if not m[0].startswith(target)}
+    assert mounts == files | {(f"{target}/.env", str(env), False)}
+    assert tmpfs_now == tmpfs and launch(None)[1] == tmpfs
 
 
 @pytest.mark.parametrize("kind", ["linked", "external", "config"])
@@ -1230,27 +1284,47 @@ def test_mounts_overlapping_podman_storage_are_refused(project: Path):
         make_plan(project, data)
 
 
-@pytest.mark.parametrize("dedicated", [False, True])
+@pytest.mark.parametrize(
+    ("dedicated", "replaced", "isolated"),
+    [
+        (True, False, False),
+        (False, False, True),
+        (False, False, False),
+        (False, True, True),
+        (False, True, False),
+    ],
+)
 @pytest.mark.parametrize("strict", [False, True])
 def test_verifier_launch_settings(
-    project: Path, strict: bool, dedicated: bool, capsys: pytest.CaptureFixture[str]
+    project: Path,
+    strict: bool,
+    dedicated: bool,
+    replaced: bool,
+    isolated: bool,
+    capsys: pytest.CaptureFixture[str],
 ):
     """Run the image script against a simulated Codex namespace."""
     workspace, plan = make_plan(project, strict=strict)
     plan.folder_in_pod = "/workspaces"
     home, profile, env_file = plan.home, None, None
-    mounts: list[str] = []
+    config = "/user-terminal-config"
     if dedicated:
-        home, profile = "/root", project.parent / "profile"
+        home, config = "/root", "/root/.user-terminal-config"
+    else:
+        workspace.devcontainer = plan
+        plan.replaced = config if replaced else None
+    folder_shared = dedicated or (replaced and not isolated)
+    # --strict --isolated has a temporary folder there.
+    mounts = [config] if folder_shared or (replaced and strict) else []
+    if not isolated:
+        profile = project.parent / "profile"
         profile.mkdir()
         for name in ("zshrc", ".env", "work.env"):
             (profile / name).touch()
         env_file = profile / "work.env"
-        mounts = ["/root/.user-terminal-config"]
-        mounts += [f"{mounts[0]}/{n}" for n in ("zshrc", ".env", "work.env")]
-        mounts += [f"/root/{n}" for n in (".codex", ".claude", ".claude.json")]
-    else:
-        workspace.devcontainer = plan
+        names = ("zshrc", ".env", "work.env") if folder_shared else (".env",)
+        mounts += [f"{config}/{n}" for n in names]
+        mounts += [f"{home}/{n}" for n in (".codex", ".claude", ".claude.json")]
     bridge = project.parent / "bridge"
     verifier = runtime.ROOT / "t3_pod/image/verify-sandbox"
     uid = 1000 if strict else 0
@@ -1290,10 +1364,9 @@ def test_verifier_launch_settings(
         output = capsys.readouterr().out
         assert exit_code.value.code == 0, output
         assert "PASS T3 volume mounted" in output
-        if dedicated:
-            assert "PASS read-only /root/.user-terminal-config/zshrc" in output
-            assert "PASS read-only /root/.user-terminal-config/work.env" in output
-        else:
+        for name in ("zshrc", "work.env"):
+            assert (f"PASS read-only {config}/{name}" in output) == folder_shared
+        if not dedicated:
             assert "PASS devcontainer init visible" in output
             assert "PASS read-only /t3pod" in output
         assert "INCOMPLETE: Codex sandbox" in output
