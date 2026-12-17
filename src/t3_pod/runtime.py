@@ -410,8 +410,10 @@ class Workspace:
     def saved(self) -> dict[str, Any] | None:
         """The existing container's launch record, or None without a container."""
         record = self.state / "launch.json"
-        if subprocess.run(["podman", "container", "exists", self.name]).returncode:
+        found = subprocess.run(["podman", "container", "exists", self.name])
+        if found.returncode == 1:
             return None
+        found.check_returncode()  # Any other failure says nothing.
         return json.loads(record.read_text()) if record.exists() else {}
 
     def kept(self) -> bool:
@@ -451,7 +453,8 @@ class Workspace:
                 raise
             # Do not hide why the launch failed.
             print(f"{self.name} may still be running: {error}", file=sys.stderr)
-        self.record.unlink(missing_ok=True)
+        finally:
+            self.record.unlink(missing_ok=True)
         if keep and not ready:
             print(
                 "Kept this project's container. If it keeps failing to start, "

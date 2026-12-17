@@ -551,6 +551,40 @@ def test_container_reused_until_launch_changes(
     assert not (workspace.state / "launch.json").exists()
 
 
+def test_unanswered_exists_keeps_the_launch_record(workspace: Any):
+    from t3_pod import runtime
+
+    record = workspace.state / "launch.json"
+    record.write_text('{"saved": true}')
+    result = subprocess.CompletedProcess[str]([], 125)
+    with (
+        patch.object(subprocess, "run", return_value=result),
+        patch.object(runtime, "podman") as podman,
+    ):
+        with pytest.raises(subprocess.CalledProcessError):
+            workspace.reuse({"workspace": "dedicated"})
+        assert record.read_text() == '{"saved": true}'
+        result.returncode = 1
+        assert not workspace.reuse({"workspace": "dedicated"})
+        podman.assert_not_called()
+    assert "saved" not in json.loads(record.read_text())
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_failed_stop_after_a_session_forgets_it(workspace: Any, strict: bool):
+    from t3_pod import runtime
+
+    workspace.strict = strict
+    workspace.record.write_text("c" * 64)
+    error = subprocess.CalledProcessError(125, "podman")
+    with (
+        patch.object(runtime, "podman", side_effect=error),
+        pytest.raises(subprocess.CalledProcessError),
+    ):
+        workspace.finish(True)
+    assert not workspace.record.exists()
+
+
 def test_reset_refused_while_session_runs(workspace: Any):
     import fcntl
 

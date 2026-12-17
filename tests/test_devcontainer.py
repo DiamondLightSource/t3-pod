@@ -237,7 +237,14 @@ def test_restart_path_is_validated(folder: Path):
         pytest.raises(ValueError),
     ):
         engine.guarded(folder, ["start", "abc"])
-    assert (folder / "unsafe").exists()
+    # A later check that would pass does not undo the failure.
+    safe = json.dumps([inspection()])
+    with (
+        patch.object(engine, "podman", return_value=safe),
+        pytest.raises(FileExistsError),
+    ):
+        engine.guarded(folder, ["start", "abc"])
+    assert (folder / "unsafe").exists() and not (folder / "checked").exists()
 
 
 def test_unanswered_inspection_is_not_a_failed_check(folder: Path):
