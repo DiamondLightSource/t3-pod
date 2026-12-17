@@ -95,7 +95,8 @@ def session(
         control.Control(path, policy, lambda _: gitlab) as https,
         serving(https),
     ):
-        endpoint.return_value.changed.return_value = False
+        endpoint.return_value.state.return_value = b"t0"
+        endpoint.return_value.started = b"t0"
         with relay.control(folder) as tcp, serving(tcp):
             yield folder, tcp
 

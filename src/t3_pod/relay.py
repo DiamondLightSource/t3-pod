@@ -464,6 +464,14 @@ class Control(socketserver.UnixStreamServer):
             with self.lock:
                 del self.active[client, upstream]
 
+    def confirm(self):
+        """Add access only on Podman's word that this lifetime continues."""
+        state = self.session.state()
+        if state is None:
+            raise ValueError("Podman did not answer. Try again")
+        if state != self.session.started:
+            raise ValueError("Container lifetime changed")
+
     def inspect(self):
         info = subprocess.check_output(
             [
@@ -474,8 +482,9 @@ class Control(socketserver.UnixStreamServer):
             timeout=30,
         ).split(" ", 1)
         self.pid, self.hosts = int(info[0]), info[1].strip()
-        if self.pid <= 0 or self.session.changed():
+        if self.pid <= 0:
             raise ValueError("Container lifetime changed")
+        self.confirm()
 
     def start(self):
         self.inspect()
@@ -538,8 +547,7 @@ class Control(socketserver.UnixStreamServer):
 
     def bind(self, listener: socket.socket, pod: int | None) -> Loopback:
         try:
-            if self.session.changed():
-                raise ValueError("Container lifetime changed")
+            self.confirm()
             server = Loopback(listener, self, pod)
             threading.Thread(
                 target=server.serve_forever, args=(0.05,), daemon=True
@@ -569,12 +577,16 @@ class Control(socketserver.UnixStreamServer):
         return "Forwards: " + (shown or "none")
 
     def apply(self, command: str) -> str:
-        if self.session.changed():
+        action, _, value = command.partition(" ")
+        state = self.session.state()
+        if state is not None and state != self.session.started:
             self.clear()
             raise ValueError("Container lifetime changed")
+        # Without an answer, existing access stays and can only be removed.
+        if state is None and action not in ("revoke", "unforward"):
+            raise ValueError("Podman did not answer. Try again")
         warning = ""
         if command != "list":
-            action, _, value = command.partition(" ")
             if action in ("forward", "unforward"):
                 return self.forward(action, value)
             if action == "grant":

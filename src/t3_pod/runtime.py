@@ -379,13 +379,13 @@ class Workspace:
             self.state.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.record = self.state / "container"
 
-    def current(self):
+    def current(self, ask_podman: bool = True):
         if not self.record.exists():
             raise ValueError("No running session recorded for this project")
         cid = self.record.read_text()
-        if (
-            not re.fullmatch("[a-f0-9]{64}", cid)
-            or podman("container", "inspect", "-f", "{{.Id}}", self.name) != cid
+        if not re.fullmatch("[a-f0-9]{64}", cid) or (
+            ask_podman
+            and podman("container", "inspect", "-f", "{{.Id}}", self.name) != cid
         ):
             raise ValueError("Container identity changed")
         return cid
