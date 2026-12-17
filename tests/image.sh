@@ -1,6 +1,6 @@
 #!/bin/bash
 # Check a built image with Docker, without a desktop or credentials.
-set -eux
+set -euxo pipefail
 image=$1
 
 # The default profile's user. Docker's own seccomp and AppArmor profiles stop
