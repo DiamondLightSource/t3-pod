@@ -410,8 +410,10 @@ class Workspace:
     def saved(self) -> dict[str, Any] | None:
         """The existing container's launch record, or None without a container."""
         record = self.state / "launch.json"
-        if subprocess.run(["podman", "container", "exists", self.name]).returncode:
+        found = subprocess.run(["podman", "container", "exists", self.name])
+        if found.returncode == 1:
             return None
+        found.check_returncode()  # Any other failure says nothing.
         return json.loads(record.read_text()) if record.exists() else {}
 
     def kept(self) -> bool:
@@ -435,15 +437,30 @@ class Workspace:
         (self.state / "launch.json").write_text(json.dumps(launch))
         return False
 
-    def finish(self, ready: bool) -> None:
-        """Keep a default-profile container that started T3 for the next launch.
-        A failed one, such as a hook stopped by a download, is not reused."""
-        if self.strict or not ready:
-            podman("rm", "--ignore", "-f", "-t", "5", self.name)
+    def finish(self, ready: bool, worked: bool = False) -> None:
+        """Keep a default-profile container that started T3, in this launch or
+        (``worked``) an earlier one, for the next launch. A new one that failed,
+        such as a hook stopped by a download, is not reused."""
+        keep = not self.strict and (ready or worked)
+        if not keep:
+            # First, so that a container Podman fails to remove is not reused.
             (self.state / "launch.json").unlink(missing_ok=True)
-        else:
-            podman("stop", "--ignore", "-t", "5", self.name)
-        self.record.unlink(missing_ok=True)
+        command = ("stop", "--ignore") if keep else ("rm", "--ignore", "-f")
+        try:
+            podman(*command, "-t", "5", self.name)
+        except (OSError, subprocess.SubprocessError) as error:
+            if ready:
+                raise
+            # Do not hide why the launch failed.
+            print(f"{self.name} may still be running: {error}", file=sys.stderr)
+        finally:
+            self.record.unlink(missing_ok=True)
+        if keep and not ready:
+            print(
+                "Kept this project's container. If it keeps failing to start, "
+                "t3-pod reset removes it and what was installed in it.",
+                file=sys.stderr,
+            )
 
     def running(self) -> bool:
         """Whether a launch holds this project's session lock."""
@@ -618,7 +635,8 @@ class Workspace:
         mounted = [[str(s), d, w] for s, d, w in binds]
         launch = {"workspace": "dedicated", "image": image, "profile": self.strict}
         digest = hashlib.sha256(rules.encode()).hexdigest()
-        if self.reuse(launch | {"mounts": mounted, "seccomp profile": digest}):
+        reused = self.reuse(launch | {"mounts": mounted, "seccomp profile": digest})
+        if reused:
             cid = podman(
                 *hardening.QUIET, "container", "inspect", "-f", "{{.Id}}", self.name
             )
@@ -646,9 +664,12 @@ class Workspace:
                 image,
             )
         ready = False
+        worked = reused
         try:
+            info = json.loads(podman(*hardening.QUIET, "container", "inspect", cid))[0]
+            worked = False  # Never keep a container that fails the checks.
             validate(
-                json.loads(podman(*hardening.QUIET, "container", "inspect", cid))[0],
+                info,
                 self.project,
                 bridge,
                 self.volume,
@@ -657,6 +678,7 @@ class Workspace:
                 self.strict,
                 seccomp,
             )
+            worked = reused
             podman("start", cid)
             self.record.write_text(cid)
             if not self.strict:
@@ -666,4 +688,4 @@ class Workspace:
                 raise ValueError("T3 did not start. Check podman logs " + cid)
             yield cid
         finally:
-            self.finish(ready)
+            self.finish(ready, worked)
