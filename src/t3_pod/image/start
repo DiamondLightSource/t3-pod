@@ -17,6 +17,10 @@ if [[ ${T3_POD_SHARED:-0} != 1 ]]; then
     ln -sfn /etc/codex/skills/{verify-sandbox,gh-auth} /root/.claude/skills/
 fi
 ln -sfn /etc/codex/skills/{verify-sandbox,gh-auth} /root/.agents/skills/
+# T3 finds its preview browser here, so it does not download another.
+mkdir -p /root/.t3/tools
+rm -rf /root/.t3/tools/chrome-headless-shell
+ln -s /opt/t3-browser /root/.t3/tools/chrome-headless-shell
 socat TCP-LISTEN:8183,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:/egress/gitlab &
 socat TCP-LISTEN:8182,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:/egress/github &
 socat TCP-LISTEN:8181,bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:/egress/proxy &

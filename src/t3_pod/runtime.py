@@ -259,10 +259,11 @@ def validate(
     image: str,
     binds: list[Mount] | None = None,
     strict: bool = True,
+    seccomp: Path | None = None,
 ):
     if not (
         info["Image"] == image
-        and hardening.check(info, strict, {"/root"} if strict else set())
+        and hardening.check(info, strict, {"/root"} if strict else set(), seccomp)
     ):
         raise ValueError("Unsafe container configuration")
     expected = {
@@ -519,7 +520,12 @@ class Workspace:
         image = workspace_image()
         binds = extra_mounts(mounts, self.project, profile, env_file)
         binds.extend(provider_mounts(profile, self.project, env_file))
-        extra = hardening.run_args(self.strict)
+        # Podman copies the rules into the container at create. The pod cannot
+        # write the state directory.
+        seccomp = self.state / "seccomp.json"
+        rules = hardening.seccomp_profile()
+        seccomp.write_text(rules)
+        extra = hardening.run_args(self.strict, seccomp)
         for name, value in self.git.items():
             extra += ["-e", f"{name}={value}"]
         if self.strict:
@@ -534,7 +540,8 @@ class Workspace:
             )
         mounted = [[str(s), d, w] for s, d, w in binds]
         launch = {"workspace": "dedicated", "image": image, "profile": self.strict}
-        if self.reuse(launch | {"mounts": mounted}):
+        digest = hashlib.sha256(rules.encode()).hexdigest()
+        if self.reuse(launch | {"mounts": mounted, "seccomp profile": digest}):
             cid = podman(
                 *hardening.QUIET, "container", "inspect", "-f", "{{.Id}}", self.name
             )
@@ -571,6 +578,7 @@ class Workspace:
                 image,
                 binds,
                 self.strict,
+                seccomp,
             )
             podman("start", cid)
             self.record.write_text(cid)

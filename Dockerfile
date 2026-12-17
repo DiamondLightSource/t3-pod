@@ -12,8 +12,13 @@ RUN apt-get update -y && apt-get install -y --no-install-recommends \
 # the same recipe, with IMAGE_DIR=. and the image folder as the build context.
 FROM docker.io/library/ubuntu:26.04 AS runtime
 ARG IMAGE_DIR=src/t3_pod/image
+# The second group is for T3's preview browser: Chrome's libraries and a font.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates curl git python3 python3-venv ripgrep socat tini zstd \
+    fontconfig fonts-liberation libasound2t64 libatk-bridge2.0-0t64 \
+    libatk1.0-0t64 libatspi2.0-0t64 libdbus-1-3 libgbm1 libnss3 libx11-6 \
+    libxcb1 libxcomposite1 libxdamage1 libxext6 libxfixes3 libxkbcommon0 \
+    libxrandr2 \
     && rm -rf /var/lib/apt/lists/*
 COPY ${IMAGE_DIR}/install-tools /tmp/install-tools
 RUN sh /tmp/install-tools && rm /tmp/install-tools
@@ -25,7 +30,8 @@ COPY --chmod=0755 ${IMAGE_DIR}/gh-auth /usr/local/bin/gh-auth
 COPY --chmod=0755 ${IMAGE_DIR}/glab /usr/local/bin/glab
 RUN ln -s gh-auth /usr/local/bin/gh
 COPY ${IMAGE_DIR}/policy.json /etc/t3code/policy.json
-COPY --chmod=0755 ${IMAGE_DIR}/verify-sandbox ${IMAGE_DIR}/start /usr/local/bin/
+COPY --chmod=0755 ${IMAGE_DIR}/verify-sandbox ${IMAGE_DIR}/start ${IMAGE_DIR}/t3-browser /usr/local/bin/
+RUN t3-browser --version
 COPY ${IMAGE_DIR}/SKILL.md /etc/codex/skills/verify-sandbox/SKILL.md
 COPY ${IMAGE_DIR}/gh-auth.md /etc/codex/skills/gh-auth/SKILL.md
 RUN mkdir -p /user-terminal-config /etc/claude-code/.claude && ln -s /etc/codex/skills /etc/claude-code/.claude/skills && ln -s /root/.claude /root/.codex /root/.claude.json /user-terminal-config/
