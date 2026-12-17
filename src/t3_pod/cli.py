@@ -554,6 +554,8 @@ def main(args: Sequence[str] | None = None) -> int:
         opts.command = "glab-auth"
         if opts.internal_ip is not None and not opts.grant:
             parser.error("--internal-ip requires --grant")
+        if opts.internal and not opts.grant:
+            parser.error("--internal requires --grant")
     elif auth:
         parser.prog += " gh-auth"
         parser.set_defaults(command="gh-auth", allow=None)

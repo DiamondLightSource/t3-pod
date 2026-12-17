@@ -91,6 +91,81 @@ def test_host_commands(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
     assert server.profiles() == []
 
 
+def glab_grant(*args: str) -> int:
+    return cli.main(["glab-auth", "--host", HOST, "--grant", "readonly", *args])
+
+
+def dns_answers(*ips: str):
+    return [(0, 0, 0, "", (ip, 443)) for ip in ips]
+
+
+def test_internal_grant(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    with (
+        patch.object(cli, "Workspace") as space,
+        patch.object(cli, "podman", return_value="true"),
+        patch.object(gitlab, "keyring", return_value=TOKEN),
+        patch.object(
+            control, "command", return_value={f"{HOST} readonly {PIN}"}
+        ) as command,
+        # Repeated answers for one address are still a single address.
+        patch("socket.getaddrinfo", return_value=dns_answers(PIN, PIN)) as dns,
+    ):
+        space.return_value.state = tmp_path
+        space.return_value.current.return_value = "session"
+        assert glab_grant("--internal") == 0
+        dns.assert_called_once_with(HOST + ".", 443, socket.AF_INET, socket.SOCK_STREAM)
+        pinned = call(tmp_path / "session", "gitlab", ["grant", HOST, "readonly", PIN])
+        assert command.call_args_list == [pinned]
+        assert f"Pinned {HOST} to {PIN}." in capsys.readouterr().out
+        # An explicit pin sends the same grant without a lookup.
+        assert glab_grant("--internal-ip", PIN) == 0
+        assert command.call_args_list == [pinned, pinned]
+        dns.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    ("answers", "message"),
+    [
+        (socket.gaierror(), f"Cannot resolve {HOST}"),
+        ([PIN, "10.20.30.41"], f"more than one IPv4 address ({PIN}, 10.20.30.41)"),
+        ([PIN, "1.1.1.1"], f"more than one IPv4 address (1.1.1.1, {PIN})"),
+        (["1.1.1.1"], "public address (1.1.1.1). Grant without --internal."),
+        (["1.0.0.1", "1.1.1.1"], "Grant without --internal."),
+        (["127.0.0.1"], "resolves to 127.0.0.1. Expected an RFC 1918 address"),
+        (["100.64.0.1"], "resolves to 100.64.0.1. Expected an RFC 1918 address"),
+    ],
+)
+def test_internal_refused(
+    answers: list[str] | OSError, message: str, capsys: pytest.CaptureFixture[str]
+):
+    dns = [answers] if isinstance(answers, OSError) else [dns_answers(*answers)]
+    with (
+        patch.object(cli, "Workspace"),
+        patch.object(cli, "podman", return_value="true"),
+        patch.object(gitlab, "keyring", return_value=TOKEN),
+        patch.object(control, "command") as command,
+        patch("socket.getaddrinfo", side_effect=dns),
+    ):
+        assert glab_grant("--internal") == 1
+        command.assert_not_called()
+    assert message in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (["--grant", "edit", "--internal", "--internal-ip", PIN], "not allowed with"),
+        (["--remove", "edit", "--internal"], "--internal requires --grant"),
+    ],
+)
+def test_internal_usage(
+    args: list[str], message: str, capsys: pytest.CaptureFixture[str]
+):
+    with pytest.raises(SystemExit):
+        cli.main(["glab-auth", "--host", HOST, *args])
+    assert message in capsys.readouterr().err
+
+
 def test_reject_invalid_grant():
     for host in ("10.1.2.3", "a.local", "*.example.org", HOST + ":443", "x/y"):
         with pytest.raises(ValueError):
@@ -155,6 +230,12 @@ def test_broker(tmp_path: Path):
         routes.return_value = [ipaddress.IPv4Network("10.0.0.0/8")]
         dns.return_value = [answer, (0, 0, 0, "", ("1.1.1.1", 443))]
         assert b"403" in request(path, target)
+        # A moved server is refused with advice, without naming either address.
+        dns.return_value = dns_answers("10.20.30.41")
+        reply = request(path, target)
+        assert b"403 GitLab address does not match the grant." in reply
+        assert b"Grant again on the host." in reply
+        assert b"10.20.30" not in reply
         ring.assert_not_called()
         dial.assert_not_called()
         dns.return_value = [answer]
