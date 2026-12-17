@@ -54,14 +54,14 @@ jobs:
     uses: ./.github/workflows/_dist.yml
 
   pypi:
-    needs: [dist, test, lint]
+    needs: [dist, test, lint, container]
     if: github.event_name == 'push' && github.ref_type == 'tag'
     uses: ./.github/workflows/_pypi.yml
     permissions:
       id-token: write
 
   release:
-    needs: [dist, test, lint, publish-docs]
+    needs: [dist, test, lint, container, publish-docs]
     if: github.event_name == 'push' && github.ref_type == 'tag'
     uses: ./.github/workflows/_release.yml
     permissions:

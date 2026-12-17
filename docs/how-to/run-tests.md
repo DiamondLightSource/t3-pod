@@ -17,6 +17,9 @@ uv run --locked python -m tests.providers
 uv run --locked python -m tests.smoke
 ```
 
+`tests/image.sh IMAGE` checks a built image with Docker, without a desktop
+or credentials. CI runs it on x86-64 and ARM64.
+
 The TCP grant smoke test uses a disposable rootless workspace and synthetic
 listeners on the host's LAN address. It checks that a grant of that own
 address is refused, then lifts the refusal so the address stands in for a

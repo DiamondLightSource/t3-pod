@@ -2,8 +2,9 @@
 
 For each release tag, CI publishes the t3-pod workspace image to
 [GitHub Container Registry](https://ghcr.io/diamondlightsource/t3-pod)
-as `ghcr.io/diamondlightsource/t3-pod:VERSION` and `latest`. Images
-are built for x86-64 only.
+as `ghcr.io/diamondlightsource/t3-pod:VERSION` and `latest`. Each
+tag covers x86-64 and ARM64, and Podman selects the host's architecture.
+ARM64 is [experimental](arm64-status).
 
 The image is not meant to be started with `docker run` or `podman run`
 directly. The launcher supplies the mounts, user namespace, network
@@ -26,10 +27,11 @@ is a symbolic link to the root `Dockerfile`, and the sdist and wheel
 contain it as a regular file. `t3-pod build` builds its `runtime` stage
 with the installed folder as the context.
 
-The container CI job builds the `runtime` stage on every push and pull
-request and checks `--version`. Only tag pushes publish, after the tests
-pass. The registry image takes its OCI labels, including the version
-and source, from the tag and repository.
+The container CI job builds the `runtime` stage natively for x86-64 and
+ARM64 on every push and pull request, and runs `tests/image.sh` on each.
+Only tag pushes publish. The tags are created after the unit tests and
+both image builds pass. The registry image takes its OCI labels, including
+the version and source, from the tag and repository.
 
 ## Reproduce the wheel
 

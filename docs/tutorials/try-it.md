@@ -5,8 +5,8 @@ a prompt and check the container's isolation.
 
 You need:
 
-- an x86-64 Linux desktop with rootless Podman, iproute2 and
-  [uv](https://docs.astral.sh/uv/). At DLS, see
+- an x86-64 or [experimental ARM64](arm64-status) Linux desktop with rootless
+  Podman, iproute2 and [uv](https://docs.astral.sh/uv/). At DLS, see
   [Use t3-pod at DLS](../how-to/use-at-dls.md) first
 - Chrome or Chromium
 - a Claude account

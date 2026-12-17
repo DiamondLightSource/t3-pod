@@ -656,16 +656,39 @@ def test_launch_summary(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
         assert launch.call_args.args[1].tcp == ()
 
 
-def test_window_outlasts_a_podman_hiccup():
+def test_window_outlasts_a_slow_or_failing_podman():
     from t3_pod.endpoint import Endpoint
 
-    answers = [b"t0", None, None, b"t0", *[None] * 4]
-    with patch.object(Endpoint, "state", side_effect=[b"t0", *answers, None]):
+    def ran(code: int, out: bytes, err: bytes = b""):
+        return subprocess.CompletedProcess([], code, out, err)
+
+    misses = [
+        subprocess.TimeoutExpired("podman", 5),
+        OSError("cannot fork"),
+        ran(125, b"", b"Error: database is locked\n"),
+    ] * 5
+    for last in (b"\n", b"t1\n"):  # stopped, then restarted
+        answers = [ran(0, b"t0\n"), *misses, ran(0, b"t0\n"), ran(0, last)]
+        with patch.object(subprocess, "run", side_effect=answers):
+            endpoint = Endpoint("c" * 64)
+            assert [endpoint.ended() for _ in misses] == [None] * len(misses)
+            assert endpoint.ended() is None
+            assert endpoint.ended() == "the T3 container stopped or restarted"
+
+
+def test_connections_recover_after_a_slow_podman():
+    from t3_pod.endpoint import Endpoint
+
+    with (
+        patch.object(Endpoint, "state", side_effect=[b"t0", None, b"t0", b"t0"]),
+        patch.object(subprocess, "Popen") as popen,
+    ):
         endpoint = Endpoint("c" * 64)
-        assert [endpoint.ended() for _ in answers] == [None] * len(answers)
-        assert endpoint.ended() == "podman stopped answering about the T3 container"
-    with patch.object(Endpoint, "state", side_effect=[b"t0", b""]):
-        assert Endpoint("c" * 64).ended() == "the T3 container stopped or restarted"
+        with pytest.raises(ConnectionRefusedError):
+            endpoint.connect()
+        popen.assert_not_called()
+        endpoint.connect().close()
+        popen.assert_called_once()
 
 
 def test_removed_container_ends_the_window_at_once():

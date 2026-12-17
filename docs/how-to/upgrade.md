@@ -47,8 +47,8 @@ Also new:
 - Agents send GitHub pushes, pull requests and other writes through
   [your grants](github-access.md), not T3's own tools, which can't use them.
 - The dedicated image is published for ARM64 too, so you no longer need to build
-  it. ARM64 is still experimental: nobody has tried a real launch or the T3
-  window on an ARM64 machine.
+  it. ARM64 is [still experimental](arm64-status): nobody has tried a real
+  launch or the T3 window on an ARM64 machine.
 
 ## What to expect in 0.2.1
 
