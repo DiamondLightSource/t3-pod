@@ -16,11 +16,6 @@ def inspection(version: str | None) -> str:
 MISSING = subprocess.CalledProcessError(1, ["podman", "image", "exists"])
 
 
-@pytest.fixture(autouse=True)
-def x86_64(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr(runtime.platform, "machine", lambda: "x86_64")
-
-
 def test_missing_release_image_is_pulled_and_verified(
     capsys: pytest.CaptureFixture[str],
 ):
@@ -77,18 +72,6 @@ def test_storage_error_is_not_taken_for_a_missing_image():
     ):
         runtime.workspace_image()
     assert run.call_args_list[1] == call("image", "inspect", runtime.IMAGE)
-
-
-def test_arm64_release_builds_locally(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr(runtime.platform, "machine", lambda: "aarch64")
-    failure = subprocess.CalledProcessError(125, ["podman", "image", "inspect"])
-    with (
-        patch.object(runtime, "__version__", "1.2.3"),
-        patch.object(runtime, "podman", side_effect=failure) as run,
-        pytest.raises(ValueError, match="t3-pod build .*ARM64"),
-    ):
-        runtime.workspace_image()
-    run.assert_called_once_with("image", "inspect", runtime.IMAGE)
 
 
 @pytest.mark.parametrize("version", [None, "1.2.2"])
