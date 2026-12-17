@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Choosing between claude-sandbox and t3-pod</title>
+<style>
+  :root { color-scheme: light dark; font: 100%/1.5 system-ui, sans-serif; }
+  body { max-width: 68rem; margin: auto; padding: 1rem; }
+  h1, h2 { line-height: 1.2; font-size: 1.35rem; }
+  h1 { margin-top: 0; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; vertical-align: top; padding: .65rem; }
+  tr { border-bottom: 1px solid #8888; }
+  thead, tbody tr:nth-child(even) { background: #6989aa18; }
+  code, th, td { overflow-wrap: anywhere; }
+  @media (max-width: 38rem) {
+    th, td { padding: .4rem; }
+    body { padding: .25rem; font-size: .9rem; }
+  }
+</style>
+</head>
+<body>
+<h1>Which workspace fits your project?</h1>
+<p>Both run Claude Code from a terminal. Choose t3-pod for T3 threads and
+diff review, or claude-sandbox if you need its VS Code workflow or device access.</p>
+<table>
+<thead>
+<tr><th scope="col">Task</th><th scope="col">claude-sandbox 5.5.0-beta.1</th><th scope="col">t3-pod 0.1.0b8</th></tr>
+</thead>
+<tbody>
+<tr>
+  <th scope="row">Start work</th>
+  <td>Use the standalone image or run inside a VS Code devcontainer. Supports Claude Code, Codex and Pi.</td>
+  <td>Run <code>t3-pod claude</code> or <code>t3-pod codex</code> directly, or open T3 with <code>t3-pod</code>. Use the dedicated image or launch a supported python-copier-template devcontainer without VS Code.</td>
+</tr>
+<tr>
+  <th scope="row">Install tools</th>
+  <td>The standalone image includes uv and Node. Root can install packages.</td>
+  <td>The dedicated image has a smaller toolset. In either workspace, apt installs persist until recreation by default. <code>--strict</code> makes the system read-only and removes the container at exit.</td>
+</tr>
+<tr>
+  <th scope="row">Share files</th>
+  <td>Configure additional writable paths with <code>allow-write</code>.</td>
+  <td>The project is writable. A devcontainer parent workspace is read-only by default. Add read-only or writable paths with <code>--mount</code> or <code>--mount-rw</code>.</td>
+</tr>
+<tr>
+  <th scope="row">Sign in</th>
+  <td>Provider homes are separated inside the agent jail.</td>
+  <td>Sign in through the CLI or T3 Providers. Supported PR, sign-in and terminal links open in your desktop browser with its usual logins. Check destinations. All workspace processes can read shared provider files and the profile’s optional <code>.env</code>. Use <code>--isolated</code> for temporary provider homes.</td>
+</tr>
+<tr>
+  <th scope="row">Use GitHub or GitLab</th>
+  <td>Use gh and glab in the container. Agents can read tokens stored there.</td>
+  <td>Host brokers offer restricted Git and API operations. A saved GitHub <code>readonly</code> grant is automatic when allowed, even with <code>--isolated</code>. Raw token sharing is opt-in and lets every process copy the token. <code>--no-gh-auth</code> skips startup grants. GitLab grants are explicit and expire at session end.</td>
+</tr>
+<tr>
+  <th scope="row">Limit networking</th>
+  <td>The agent jail blocks private ranges by default. Devcontainer terminals outside the jail have host networking.</td>
+  <td>Agents and terminals share a proxy for public IPv4 HTTPS on port 443 by default. Allow exact names with other permitted ports. After sign-in, <code>t3-pod https --agents-only</code> narrows access to provider hosts. <code>t3-pod https --reset</code> restores the launch policy.</td>
+</tr>
+<tr>
+  <th scope="row">Reach a service</th>
+  <td>Host networking outside the jail, with local and callback port relays for the agent.</td>
+  <td>Publish a workspace server on host loopback with <code>t3-pod forward</code>. Grant access to a host loopback port or private device with <code>t3-pod tcp --grant</code>. Revoke each separately with <code>--revoke</code>. HTTPS rules do not affect these connections.</td>
+</tr>
+<tr>
+  <th scope="row">Use hardware</th>
+  <td>Device and GPU options, X11 and host networking for EPICS tools.</td>
+  <td>No device mounts, GPU, workspace X11 or UDP discovery. A TCP grant can reach a known device address and port.</td>
+</tr>
+</tbody>
+</table>
+<h2>After 0.1.0b8</h2>
+<p>On main, unchanged launches omit the access summary unless you pass
+<code>--show-access</code>. T3 Settings can discover an explicitly shared
+GitHub account through the bundled gh client. In b8, token lookup can work
+even when Settings reports the CLI unavailable.</p>
+<details><summary>Other differences from the b7 audit</summary>
+<p>The audit also flagged named host environment variables, shared download
+caches, cross-project cleanup, locale settings, terminal status indicators
+and bundled skills as differences to revisit.</p></details>
+<h2>What still needs checking</h2>
+<p>The <a href="https://github.com/DiamondLightSource/t3-pod/issues/66" target="_blank" rel="noopener">embedded browser</a>
+works in the prebuilt image after 0.1.2. In devcontainers it can still fail
+when running as root. External links use the host browser.</p>
+<p>A b7 devcontainer passed 30/30 verification checks. That run did not test
+b8 sign-in, desktop links or forwarding. Check these on your own host
+(see <a href="https://github.com/DiamondLightSource/t3-pod/issues/51" target="_blank" rel="noopener">#51</a>).
+<a href="https://github.com/DiamondLightSource/t3-pod/issues/38" target="_blank" rel="noopener">Device access</a>
+and an <a href="https://github.com/DiamondLightSource/t3-pod/issues/33" target="_blank" rel="noopener">EPICS gateway</a>
+are proposals.</p>
+</body>
+</html>
