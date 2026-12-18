@@ -136,6 +136,8 @@ def test_running(project: Path, capsys: pytest.CaptureFixture[str]):
         with patch.object(tcp, "forward", return_value="Forwards: 8000:18000"):
             rows = run(project, capsys)
         assert rows == {
+            # Named when first used after an upgrade, before its next launch.
+            "Pod": ["demo (launched from ~/demo)"],
             "Project": ["~/demo"],
             "Session": ["Running. This is the access in force now."],
             "Image": ["Dedicated t3-pod image"],

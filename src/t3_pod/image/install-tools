@@ -85,11 +85,15 @@ cat >> /opt/home/.bashrc <<'EOF'
 [ ! -f "$USER_TERMINAL_CONFIG/bashrc" ] || . "$USER_TERMINAL_CONFIG/bashrc"
 # A nested bash would cut an inherited history file to the 2000 lines set above.
 export -n HISTFILE
+# T3's own terminals show the pod's name. t3-pod shell adds its own tag.
+[ -n "$__t3_pod_tag" ] || [ -z "$T3_POD_NAME" ] || PS1="[t3-pod $T3_POD_NAME] $PS1"
 EOF
 cat > /opt/home/.zshrc <<'EOF'
 # The user's own settings, if any.
 [[ ! -f $USER_TERMINAL_CONFIG/zshrc ]] || source $USER_TERMINAL_CONFIG/zshrc
 # Set by t3-pod shell. psvar keeps prompt expansion off the project name.
+# T3's own terminals show the pod's name from the container's environment.
+: ${T3_POD_TAG:=${T3_POD_NAME:+[t3-pod $T3_POD_NAME]}}
 if [[ -n $T3_POD_TAG ]]; then
     psvar[9]=$T3_POD_TAG
     PROMPT="%F{white}%9v%f $PROMPT"

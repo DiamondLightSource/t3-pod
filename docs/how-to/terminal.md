@@ -141,9 +141,10 @@ once. A closed owner terminal stops the session without asking.
 ## See what a project can reach
 
 Run `t3-pod status` on the host, in the project folder or with
-`--project PATH`:
+`--project PATH` or `--pod NAME`:
 
 ```text
+Pod           demo (dedicated, launched from ~/code/demo)
 Project       ~/code/demo
 Session       Running. This is the access in force now.
 Image         Dedicated t3-pod image
@@ -162,6 +163,36 @@ For a running session this comes from the live brokers and the container's
 real mounts, so it includes grants changed since launch. Otherwise it shows
 what the next plain `t3-pod` would use, from saved options and host defaults,
 and marks what only a launch can settle. It starts and changes nothing.
+
+(pod-names)=
+
+## Tell pods apart
+
+Each pod has a name: its folder's name, made safe for Podman and given a
+`-2`, `-3` suffix if another pod already has it. Choose one at launch with
+`--name NAME`. A name never changes on its own, and it shows in
+`t3-pod status`, the access summary, the shell prompt and the hints the
+in-pod `gh-auth` prints. `t3-pod list` shows them all:
+
+```text
+NAME          STATE    MODE          LAUNCH FOLDER        MOUNTED ROOT       GITHUB
+builder2ibek  running  devcontainer  ~/work/builder2ibek  ~/work (writable)  readonly, edit
+work          stopped  dedicated     ~/work               ~/work             -
+```
+
+Every command that takes `--project PATH` also takes `--pod NAME`, as in
+`t3-pod gh-auth --pod builder2ibek --grant edit`. Without either, the current
+folder picks the pod. A devcontainer launched with `--writable-parent`, or one
+that mounts its parent read-only, also mounts the folders beside it, so two
+pods can share a folder. Then a command run there names the other running
+pod on stderr:
+
+```text
+Applying to pod work (dedicated). Pod builder2ibek (devcontainer) also mounts this folder; use --pod builder2ibek for it.
+```
+
+Pods launched before names existed get one the next time a command uses
+them, and show in `t3-pod list` from then on.
 
 ## Open desktop links
 

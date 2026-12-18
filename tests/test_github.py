@@ -764,6 +764,50 @@ def test_client(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
         assert "url.http://127.0.0.1:8182/edit/.insteadOf=https://github.com/" in args
 
 
+def test_client_names_the_missing_grant(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+):
+    client = str(Path(github.__file__).parent / "image/gh-auth")
+    gh = tmp_path / "gh"
+    gh.symlink_to(client)
+    monkeypatch.setenv("T3_POD_NAME", "builder2ibek")
+    monkeypatch.setenv("T3_POD_PROJECT", "/work/builder2ibek")
+    with patch("http.client.HTTPConnection") as http:
+        conn = http.return_value
+        conn.getresponse.return_value = io.BytesIO(b'["readonly"]')
+        monkeypatch.setattr(sys, "argv", ["gh-auth", "--list"])
+        with pytest.raises(SystemExit):
+            runpy.run_path(client)
+        out, err = capsys.readouterr()
+        # Only profile names on stdout, for scripts.
+        assert out == "readonly\n"
+        assert err == (
+            "Pod builder2ibek, launched from /work/builder2ibek\n"
+            "Grant on the host: t3-pod gh-auth --pod builder2ibek --grant NAME\n"
+        )
+        conn.getresponse.return_value = io.BytesIO(b'["readonly"]')
+        monkeypatch.setattr(sys, "argv", ["gh-auth", "edit", "git", "push"])
+        with (
+            patch("os.execv") as execute,
+            pytest.raises(SystemExit, match="1"),
+        ):
+            runpy.run_path(client)
+        execute.assert_not_called()
+        assert capsys.readouterr().err == (
+            "Profile edit is not granted to this pod.\n"
+            "Grant on the host: t3-pod gh-auth --pod builder2ibek --grant edit\n"
+        )
+        # An API refusal checks the grants too.
+        response = MagicMock(status=403)
+        conn.getresponse.side_effect = [response, io.BytesIO(b"[]")]
+        monkeypatch.setattr(sys, "argv", ["gh", "api", "repos/org/repo/issues"])
+        with pytest.raises(SystemExit, match="HTTP 403"):
+            runpy.run_path(str(gh))
+        assert "--grant readonly" in capsys.readouterr().err
+
+
 def test_secret_service(capsys: pytest.CaptureFixture[str]):
     from t3_pod import _keyring
 

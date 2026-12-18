@@ -29,6 +29,7 @@ from .runtime import (
     VERSION_LABEL,
     Workspace,
     extra_mounts,
+    pod_project,
     podman,
     provider_sources,
     workspace_image,
@@ -36,6 +37,7 @@ from .runtime import (
 from .settings import LaunchOptions, confirm, hosts, https, keep, resolve_launch
 from .settings import access as access_summary
 from .status import show as show_status
+from .status import show_pods
 from .terminal import ask, detail, display_path, report_error, report_ready, style
 
 
@@ -144,7 +146,7 @@ def in_pod(workspace: Workspace, cid: str, command: list[str] | None) -> list[st
     """Run a command, or the tagged shell for None, in the validated
     container, in the project folder, as the profile's user with the
     devcontainer's environment."""
-    name = workspace.project.name
+    name = workspace.pod_name
     # Written by the wrapper before the session records the container.
     checked = workspace.state / "devcontainer/checked"
     if workspace.devcontainer or (checked.exists() and checked.read_text() == cid):
@@ -214,6 +216,14 @@ def prepare(workspace: Workspace, opts: object, yes: bool) -> Prepared | None:
         workspace.devcontainer = devcontainer.plan(workspace, options.writable_parent)
     elif devcontainer.config_file(workspace.project) is not None:
         options.devcontainer = False  # Otherwise ask once there is one.
+    dev = workspace.devcontainer
+    root = dev.workspace[0] if dev else workspace.project
+    workspace.named(
+        getattr(opts, "name", None),
+        mode="devcontainer" if dev else "dedicated",
+        root=str(root),
+        writable_parent=bool(dev and root != workspace.project and dev.workspace[2]),
+    )
     if options.strict and workspace.kept():
         print(
             "WARNING: --strict removes this project's kept container and "
@@ -225,9 +235,7 @@ def prepare(workspace: Workspace, opts: object, yes: bool) -> Prepared | None:
         for paths, writable in ((options.mount, False), (options.mount_rw, True))
         for path in paths
     )
-    dev = workspace.devcontainer
-    writable = dev.workspace[0] if dev else workspace.project
-    binds = extra_mounts(requests, writable, profile, env_file)
+    binds = extra_mounts(requests, root, profile, env_file)
     reviewed = dev and dev.approve(yes)
     context = [f"Provider profile {profile}" if profile else "Temporary provider homes"]
     if env_file:
@@ -250,7 +258,8 @@ def prepare(workspace: Workspace, opts: object, yes: bool) -> Prepared | None:
 
     def show() -> None:
         kind = "Devcontainer" if dev else "Dedicated container"
-        detail(f"{kind} in {display_path(workspace.project)}")
+        where = display_path(workspace.project)
+        detail(f"{kind} in {where} (pod {workspace.pod_name})")
         if dev and not reviewed:
             dev.summary()
         if options.strict:
@@ -486,6 +495,7 @@ COMMANDS = {
     "Workspace": {
         "window": "Open a window for a running session",
         "status": "Show all network access, mounts and grants",
+        "list": "List every pod by name, with its folder and grants",
         "verify": "Check sandbox isolation and network access",
         "stop": "End the session",
         "reset": "Remove the container and saved launch options",
@@ -499,6 +509,37 @@ COMMANDS = {
         "glab-auth": "Manage GitLab credentials and grants",
     },
 }
+
+
+# Commands for an existing pod, which warn when the folder picks one of several.
+HOST = (
+    "status",
+    "window",
+    "verify",
+    "stop",
+    "reset",
+    "https",
+    "tcp",
+    "forward",
+    "gh-auth",
+    "glab-auth",
+)
+
+
+def shared(workspace: Workspace) -> None:
+    """Name the other running pods that also mount the current folder."""
+    own = workspace.pod()
+    for other in workspace.neighbours():
+        head = (
+            f"Applying to pod {own['name']} ({own.get('mode', 'unknown')}). "
+            if own
+            else ""
+        )
+        print(
+            f"{head}Pod {other['name']} ({other.get('mode', 'unknown')}) also mounts "
+            f"this folder; use --pod {other['name']} for it.",
+            file=sys.stderr,
+        )
 
 
 class LauncherParser(argparse.ArgumentParser):
@@ -515,11 +556,14 @@ def main(args: Sequence[str] | None = None) -> int:
     rest: list[str] = []
     defaults: dict[str, object] = {}
     parser.add_argument("-v", "--version", action="version", version=__version__)
-    parser.add_argument(
+    target = parser.add_mutually_exclusive_group()
+    target.add_argument(
         "--project",
         type=Path,
-        default=Path.cwd(),
         help="trusted read/write folder (default: current directory)",
+    )
+    target.add_argument(
+        "--pod", metavar="NAME", help="the named pod's folder (see t3-pod list)"
     )
     if args[:1] == ["https"]:
         parser.prog += " https"
@@ -670,6 +714,11 @@ def main(args: Sequence[str] | None = None) -> int:
             help="run as uid 1000 with a read-only system and no capabilities or apt",
         )
         container.add_argument(
+            "--name",
+            metavar="NAME",
+            help="name this folder's pod (default: the folder's name)",
+        )
+        container.add_argument(
             "--writable-parent",
             action="store_true",
             help="allow writes to the devcontainer parent workspace",
@@ -724,6 +773,8 @@ def main(args: Sequence[str] | None = None) -> int:
             parser.error("mount options apply at launch only")
         if opts.writable_parent and opts.dedicated:
             parser.error("--writable-parent applies to devcontainers only")
+        if opts.name is not None and opts.command not in launching:
+            parser.error("--name applies only when starting a workspace")
         if opts.show_access and opts.command not in launching:
             parser.error("--show-access applies only when starting a workspace")
         if (
@@ -736,6 +787,8 @@ def main(args: Sequence[str] | None = None) -> int:
             parser.error("--allow and --allow-ip apply only when starting a workspace")
     os.umask(0o077)
     try:
+        picked = opts.project is None and opts.pod is None
+        opts.project = pod_project(opts.pod) if opts.pod else opts.project or Path.cwd()
         if (
             auth
             and not opts.grant
@@ -776,6 +829,11 @@ def main(args: Sequence[str] | None = None) -> int:
             )
             workspace_image()
             return 0
+        if opts.command == "list":
+            show_pods(sys.stdout)
+            return 0
+        if picked and opts.command in HOST:
+            shared(Workspace(opts.project, create=False))
         if opts.command == "status":
             # Reading leaves no trace, even for a project never launched.
             show_status(Workspace(opts.project, create=False), sys.stdout)
@@ -797,7 +855,9 @@ def main(args: Sequence[str] | None = None) -> int:
         if opts.command == "gh-auth":
             if opts.add and not workspace.record.exists():
                 command = ["t3-pod", "gh-auth", "--grant", *opts.add]
-                if opts.project.resolve() != Path.cwd().resolve():
+                if opts.pod:
+                    command[2:2] = ["--pod", opts.pod]
+                elif opts.project.resolve() != Path.cwd().resolve():
                     command[2:2] = ["--project", str(opts.project)]
                 print("Granting needs a running session:", shlex.join(command))
                 return 0
@@ -863,7 +923,8 @@ def main(args: Sequence[str] | None = None) -> int:
             changed = [
                 key
                 for key, value in vars(opts).items()
-                if key not in ("command", "project", "yes") and value != defaults[key]
+                if key not in ("command", "project", "pod", "yes")
+                and value != defaults[key]
             ]
             if changed:
                 parser.error("a session is running: launch options apply when starting")

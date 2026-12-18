@@ -1,8 +1,9 @@
 # Command reference
 
 Run these in a **host terminal** in the project folder, or add
-`--project PATH`. For the access commands, `--project` goes after the command
-name. `t3-pod --help` shows the launch options for your installed version. The
+`--project PATH`, or `--pod NAME` to choose a pod by the name that
+`t3-pod list` shows. For the access commands, `--project` and `--pod` go after
+the command name. `t3-pod --help` shows the launch options for your installed version. The
 access commands have their own help, such as `t3-pod https --help`.
 
 ## Start or join a session
@@ -24,6 +25,7 @@ The last four join the running session, or start one if there is none. See
 | --- | --- |
 | `t3-pod window` | Reopen the T3 window of a running session |
 | `t3-pod status` | [Show what the project can reach](project-status): network, mounts and grants. Without a session, shows what the next launch would use |
+| `t3-pod list` | [List every pod](pod-names) by name: running or not, image, folders and GitHub grants |
 | `t3-pod verify` | [Check the isolation](../how-to/verify-workspace.md) of a running session |
 | `t3-pod stop` | End the session, even with terminals attached |
 | `t3-pod reset` | Remove the stopped container and saved launch options. Keeps files, T3 threads and logins in provider profiles |
@@ -73,6 +75,7 @@ a session, and t3-pod
 | `--mount PATH`, `--mount-rw PATH` | [Mount extra files](../how-to/mount-extra-paths.md) at `/mnt/<name>`, read-only or writable. Repeatable |
 | `--devcontainer`, `--dedicated` | Use the [project's devcontainer](../how-to/devcontainer.md) or the dedicated image without asking |
 | `--writable-parent` | Let agents write to the devcontainer's parent workspace |
+| `--name NAME` | [Name the pod](pod-names) instead of after its folder. Lowercase letters, digits and hyphens; unique. Kept for later launches |
 | `--strict` | Run as uid 1000 with a read-only system and no `apt`. Removes the container at exit |
 | `--isolated` | Use [separate agent logins and settings](isolated-logins), not your shared ones |
 | `--config-profile NAME` | Use a separate, persistent [provider profile](../how-to/provider-profiles.md) |

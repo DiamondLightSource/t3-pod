@@ -352,6 +352,43 @@ def serving(server: Broker | GitHub | GitLab | Control | relay.Control):
         server.shutdown()
 
 
+# A pod's readable name and where it was launched, in its state folder.
+POD = "pod.json"
+POD_NAME = r"[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?"
+
+
+def pods(state: Path | None = None) -> list[dict[str, Any]]:
+    """Every named pod's record, with its state folder as "state"."""
+    found: list[dict[str, Any]] = []
+    for path in sorted((state or STATE).glob(f"*/{POD}")):
+        with contextlib.suppress(OSError, ValueError):
+            found.append(json.loads(path.read_text()) | {"state": path.parent})
+    return found
+
+
+def pod_project(name: str) -> Path:
+    """The launch folder of the pod called ``name``, for --pod."""
+    known = pods()
+    for pod in known:
+        if pod["name"] == name:
+            return Path(pod["project"])
+    names = ", ".join(sorted(p["name"] for p in known)) or "none yet"
+    raise ValueError(f"No pod named {name!r}. Known pods: {names}")
+
+
+def locked(state: Path) -> bool:
+    """Whether a launch holds the session lock in a pod's state folder."""
+    try:
+        # NFS requires a writable descriptor for an exclusive lock.
+        with (state / "lock").open("r+") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return True
+    except FileNotFoundError:
+        pass
+    return False
+
+
 @contextlib.contextmanager
 def grant_directory(folder: Path):
     folder.mkdir(mode=0o700)
@@ -377,6 +414,53 @@ class Workspace:
         if create:
             self.state.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.record = self.state / "container"
+        # Pods launched before names existed get one when next used.
+        if (self.state / "options.json").exists() and not self.pod():
+            self.named()
+
+    def pod(self) -> dict[str, Any] | None:
+        """This pod's name record, or None before its first launch."""
+        path = self.state / POD
+        return json.loads(path.read_text()) if path.exists() else None
+
+    @property
+    def pod_name(self) -> str:
+        return (self.pod() or {}).get("name", self.name)
+
+    def identity(self) -> dict[str, str]:
+        """What tells agents in the pod which pod they are in."""
+        return {"T3_POD_NAME": self.pod_name, "T3_POD_PROJECT": str(self.project)}
+
+    def named(self, name: str | None = None, **details: object) -> str:
+        """Keep this pod's name, or give it ``name`` or its folder's, made
+        unique, and record ``details`` of its launch beside it."""
+        with (self.state.parent / "names.lock").open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            record = self.pod() or {}
+            others = pods(self.state.parent)
+            taken = {
+                p["name"]: p["project"] for p in others if p["state"] != self.state
+            }
+            if name is not None:
+                if not re.fullmatch(POD_NAME, name):
+                    raise ValueError(
+                        "Use a pod name of up to 40 lowercase letters, digits "
+                        "and inner hyphens"
+                    )
+                if name in taken:
+                    raise ValueError(f"Pod name {name} is taken by {taken[name]}")
+            elif not (name := record.get("name")):
+                base = re.sub(r"[^a-z0-9]+", "-", self.project.name.lower())
+                base = base.strip("-")[:37].strip("-") or "pod"
+                name, count = base, 1
+                while name in taken:
+                    count += 1
+                    name = f"{base}-{count}"
+            record |= {"name": name, "project": str(self.project), **details}
+            new = self.state / (POD + ".new")
+            new.write_text(json.dumps(record))
+            new.replace(self.state / POD)
+        return name
 
     def current(self, ask_podman: bool = True):
         if not self.record.exists():
@@ -464,15 +548,18 @@ class Workspace:
 
     def running(self) -> bool:
         """Whether a launch holds this project's session lock."""
-        try:
-            # NFS requires a writable descriptor for an exclusive lock.
-            with (self.state / "lock").open("r+") as lock:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            return True
-        except FileNotFoundError:
-            pass
-        return False
+        return locked(self.state)
+
+    def neighbours(self) -> list[dict[str, Any]]:
+        """Other running pods that mount this project, as a parent's
+        devcontainer can."""
+        return [
+            pod
+            for pod in pods(self.state.parent)
+            if pod["state"] != self.state
+            and self.project.is_relative_to(pod.get("root", pod["project"]))
+            and locked(pod["state"])
+        ]
 
     @contextlib.contextmanager
     def attached(self, kind: str = "terminals"):
@@ -633,7 +720,14 @@ class Workspace:
                 ]
             )
         mounted = [[str(s), d, w] for s, d, w in binds]
-        launch = {"workspace": "dedicated", "image": image, "profile": self.strict}
+        for name, value in self.identity().items():
+            extra += ["-e", f"{name}={value}"]
+        launch = {
+            "workspace": "dedicated",
+            "image": image,
+            "profile": self.strict,
+            "pod name": self.pod_name,
+        }
         digest = hashlib.sha256(rules.encode()).hexdigest()
         reused = self.reuse(launch | {"mounts": mounted, "seccomp profile": digest})
         if reused:

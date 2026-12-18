@@ -24,11 +24,12 @@ needed. Report uncertain outcomes and stop.
 Run `gh-auth --list`, choose a suitable granted profile and use
 `gh-auth NAME gh api ...`. Names are hints. The broker blocks writes
 through `readonly`. If no granted profile can write, post nothing. Tell the
-user which access is missing and to run this on the host, in the project
-folder, with the name of a saved profile that can write to the repository:
+user which access is missing and to run the host command that `gh-auth`
+prints on stderr, with the name of a saved profile that can write to the
+repository. It names this pod, as in:
 
 ```bash
-t3-pod gh-auth --grant NAME
+t3-pod gh-auth --pod NAME-OF-THIS-POD --grant NAME
 ```
 
 `t3-pod gh-auth --saved` on the host lists saved names. Don't suggest adding

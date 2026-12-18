@@ -16,7 +16,9 @@ from .runtime import (
     PROVIDER_FILES,
     TERMINAL_CONFIG,
     folder_mounts,
+    locked,
     podman,
+    pods,
     provider_sources,
 )
 from .settings import https, resolve_launch
@@ -31,9 +33,53 @@ Rows = list[tuple[str, list[str]]]
 
 def show(workspace: "Workspace", stream: TextIO) -> None:
     rows = live(workspace) if workspace.running() else planned(workspace)
-    for label, values in [("Project", [display_path(workspace.project)]), *rows]:
+    top: Rows = [("Project", [display_path(workspace.project)])]
+    if pod := workspace.pod():
+        top.insert(0, ("Pod", [describe(pod)]))
+    for label, values in [*top, *rows]:
         for i, value in enumerate(values or ["none"]):
             print(style(f"{'' if i else label:<14}", stream) + value, file=stream)
+
+
+def describe(pod: dict[str, Any]) -> str:
+    """A pod's name, mode, launch folder and any writable parent."""
+    details = [pod["mode"]] if "mode" in pod else []
+    details.append(f"launched from {display_path(Path(pod['project']))}")
+    if pod.get("writable_parent"):
+        details.append(f"writable parent {display_path(Path(pod['root']))}")
+    return f"{pod['name']} ({', '.join(details)})"
+
+
+def show_pods(stream: TextIO) -> None:
+    """Every named pod: whether it runs, its mode, folders and GitHub grants."""
+    rows = [("NAME", "STATE", "MODE", "LAUNCH FOLDER", "MOUNTED ROOT", "GITHUB")]
+    for pod in sorted(pods(), key=lambda p: p["name"]):
+        state: Path = pod["state"]
+        running = locked(state)
+        grants: list[str] = []
+        record = state / "container"
+        if running and record.exists():
+            grants = active_profiles(state / record.read_text().strip())
+        root = display_path(Path(pod.get("root", pod["project"])))
+        if pod.get("writable_parent"):
+            root += " (writable)"
+        rows.append(
+            (
+                pod["name"],
+                "running" if running else "stopped",
+                pod.get("mode", "-"),
+                display_path(Path(pod["project"])),
+                root,
+                ", ".join(grants) or "-",
+            )
+        )
+    if len(rows) == 1:
+        print("No pods yet. A launch names its pod.", file=stream)
+        return
+    widths = [max(len(row[i]) for row in rows) for i in range(len(rows[0]))]
+    for row in rows:
+        line = "  ".join(v.ljust(w) for v, w in zip(row, widths, strict=True))
+        print(line.rstrip(), file=stream)
 
 
 def network(rules: list[str], grants: list[str], forwards: list[str]) -> Rows:

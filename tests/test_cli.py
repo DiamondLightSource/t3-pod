@@ -287,3 +287,60 @@ def test_question_stays_on_terminal_with_redirected_stderr():
     finally:
         os.close(slave)
         os.close(master)
+
+
+def test_pods_by_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    monkeypatch.setattr(runtime, "STATE", tmp_path / "state")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("CONTAINER_HOST", raising=False)
+    monkeypatch.delenv("CONTAINER_CONNECTION", raising=False)
+    monkeypatch.setattr(cli, "podman", Mock(return_value="true"))
+    (tmp_path / "work/builder2ibek").mkdir(parents=True)
+    assert cli.main(["list"]) == 0
+    assert capsys.readouterr().out == "No pods yet. A launch names its pod.\n"
+    work = runtime.Workspace(tmp_path / "work")
+    work.named(mode="dedicated", root=str(work.project))
+    tool = runtime.Workspace(tmp_path / "work/builder2ibek")
+    tool.named(mode="devcontainer", root=str(work.project), writable_parent=True)
+    cid = "c" * 64
+    tool.record.write_text(cid)
+    (tool.state / cid).mkdir()
+    (tool.state / cid / "edit.grant").touch()
+    monkeypatch.chdir(work.project)
+    with (tool.state / "lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        assert cli.main(["list"]) == 0
+        assert capsys.readouterr().out.splitlines() == [
+            "NAME          STATE    MODE          LAUNCH FOLDER        "
+            "MOUNTED ROOT       GITHUB",
+            "builder2ibek  running  devcontainer  ~/work/builder2ibek  "
+            "~/work (writable)  edit",
+            "work          stopped  dedicated     ~/work               "
+            "~/work             -",
+        ]
+        # The folder picks the dedicated pod, and names the other one.
+        assert cli.main(["gh-auth", "--list"]) == 1
+        err = capsys.readouterr().err
+        assert (
+            "Applying to pod work (dedicated). Pod builder2ibek (devcontainer) also "
+            "mounts this folder; use --pod builder2ibek for it." in err
+        )
+        assert "No running session" in err
+        # --pod selects that pod, without the warning.
+        assert cli.main(["gh-auth", "--pod", "builder2ibek", "--list"]) == 1
+        err = capsys.readouterr().err
+        assert "Applying" not in err and "No running session" not in err
+    assert cli.main(["status", "--pod", "builder2ibek"]) == 0
+    assert capsys.readouterr().out.startswith(
+        "Pod           builder2ibek (devcontainer, launched from "
+        "~/work/builder2ibek, writable parent ~/work)\n"
+        "Project       ~/work/builder2ibek\n"
+    )
+    assert cli.main(["status", "--pod", "nope"]) == 1
+    assert "Known pods: builder2ibek, work" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        cli.main(["status", "--pod", "work", "--project", "."])
+    with pytest.raises(SystemExit):
+        cli.main(["status", "--name", "x"])

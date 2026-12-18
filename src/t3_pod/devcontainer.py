@@ -650,7 +650,7 @@ class Plan:
                 }
             )
         )
-        self.env |= workspace.git
+        self.env |= workspace.git | workspace.identity()
         (self.folder / "override.json").write_text(json.dumps(self.override(run)))
         for name in ("checked", "relays", "refusal", "unsafe"):
             (self.folder / name).unlink(missing_ok=True)
@@ -661,6 +661,7 @@ class Plan:
                 "devcontainer configuration": self.fingerprint(),
                 "profile": self.strict,
                 "mounts": expected,
+                "pod name": workspace.pod_name,
             }
         )
         ready = False

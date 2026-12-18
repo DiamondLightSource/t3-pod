@@ -718,9 +718,12 @@ def test_dedicated_container_reuse_and_failure(
         pass
     assert calls[0][0] == "create" and calls[-1][:2] == ("rm", "--ignore")
     assert f"--security-opt=seccomp={seccomp}" in calls[0]
+    assert f"T3_POD_PROJECT={workspace.project}" in calls[0]
+    assert f"T3_POD_NAME={workspace.name}" in calls[0]  # Not named yet.
     assert seccomp.read_text() == "{}"
-    # A container kept with other rules is recreated.
+    # A container kept with other rules or another name is recreated.
     assert "seccomp profile" in reuse.call_args.args[0]
+    assert reuse.call_args.args[0]["pod name"] == workspace.name
 
 
 @pytest.mark.parametrize(
@@ -792,3 +795,62 @@ def test_failed_launch_keeps_only_a_container_that_worked(
     shown = capsys.readouterr().err
     assert ("t3-pod reset" in shown) == kept
     assert ("may still be running" in shown) == podman_down
+
+
+def test_pod_names(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    from t3_pod import runtime
+
+    monkeypatch.setattr(runtime, "STATE", tmp_path / "state")
+
+    def pod(path: str) -> runtime.Workspace:
+        (tmp_path / path).mkdir(parents=True, exist_ok=True)
+        return runtime.Workspace(tmp_path / path)
+
+    first = pod("a/My_Project.v2")
+    assert first.pod() is None and first.pod_name == first.name
+    assert first.named(mode="dedicated", root=str(first.project)) == "my-project-v2"
+    # A clash takes a suffix. Names never move once given.
+    second = pod("b/my-project-v2")
+    assert second.named() == "my-project-v2-2"
+    assert pod("c/my-project-v2").named() == "my-project-v2-3"
+    assert second.named(mode="devcontainer") == "my-project-v2-2"
+    assert second.pod() == {
+        "name": "my-project-v2-2",
+        "project": str(second.project),
+        "mode": "devcontainer",
+    }
+    assert pod("d/...").named() == "pod"
+    # --name must be a free, safe label.
+    for bad in ("Caps", "a_b", "-a", "a" * 41, "my-project-v2"):
+        with pytest.raises(ValueError, match="pod name|taken"):
+            second.named(bad)
+    assert second.named("tools") == "tools"
+    assert runtime.pod_project("tools") == second.project
+    with pytest.raises(ValueError, match="Known pods: my-project-v2, my-project-v2-3"):
+        runtime.pod_project("nope")
+    # A pod launched before names existed gets one when next used.
+    (tmp_path / "e/old").mkdir(parents=True)
+    old = runtime.STATE / runtime.Workspace(tmp_path / "e/old").state.name
+    (old / "options.json").write_text("{}")
+    assert runtime.Workspace(tmp_path / "e/old", create=False).pod_name == "old"
+
+
+def test_neighbours_mount_the_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    import fcntl
+
+    from t3_pod import runtime
+
+    monkeypatch.setattr(runtime, "STATE", tmp_path / "state")
+    (tmp_path / "work/tool").mkdir(parents=True)
+    parent = runtime.Workspace(tmp_path / "work")
+    parent.named(mode="dedicated", root=str(parent.project))
+    child = runtime.Workspace(tmp_path / "work/tool")
+    child.named(mode="devcontainer", root=str(parent.project), writable_parent=True)
+    assert parent.neighbours() == child.neighbours() == []  # None running.
+    with (child.state / "lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        assert [p["name"] for p in parent.neighbours()] == ["tool"]
+        assert child.neighbours() == []
+    with (parent.state / "lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        assert [p["name"] for p in child.neighbours()] == ["work"]

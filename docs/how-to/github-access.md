@@ -81,6 +81,14 @@ gh-auth edit gh api repos/OWNER/REPO/pulls \
   -f head=my-branch -f base=main -f title=Example
 ```
 
+`gh-auth --list` prints only profile names on stdout. On stderr it names the
+pod and, when no profile but `readonly` is granted, the host command that
+grants one to this pod, such as
+`t3-pod gh-auth --pod builder2ibek --grant NAME`. A `gh-auth NAME git ...`
+for a profile this pod lacks, or a refused `gh api` call, prints the same
+hint. If several pods share a folder, run that command as printed: in the
+folder alone it might reach [another pod](pod-names).
+
 T3's **Create PR** button can't use a broker grant. Ask the agent to create the
 pull request, or use the commands above.
 

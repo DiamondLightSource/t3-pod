@@ -19,6 +19,20 @@ def shared_token():
             return response.read().decode("ascii")
 
 
+def active():
+    """The profiles granted to this pod."""
+    with closing(http.client.HTTPConnection("127.0.0.1", 8182, timeout=5)) as conn:
+        conn.request("GET", "/profiles")
+        return json.load(conn.getresponse())
+
+
+def grant_hint(profile):
+    """How the owner grants a profile to this pod, on stderr."""
+    pod = os.environ.get("T3_POD_NAME")
+    where = f"--pod {pod} " if pod else ""
+    print(f"Grant on the host: t3-pod gh-auth {where}--grant {profile}", file=sys.stderr)
+
+
 def github_login(token):
     # Use the pod's HTTPS proxy and never follow redirects with the PAT.
     with closing(http.client.HTTPSConnection("127.0.0.1", 8181, timeout=4)) as conn:
@@ -50,11 +64,19 @@ alias = "readonly"
 if os.path.basename(sys.argv[0]) == "gh-auth":
     if args == ["--list"]:
         try:
-            conn = http.client.HTTPConnection("127.0.0.1", 8182, timeout=5)
-            conn.request("GET", "/profiles")
-            print("\n".join(json.load(conn.getresponse())) or "No active profiles.")
+            profiles = active()
         except (OSError, http.client.HTTPException, ValueError):
             sys.exit("GitHub broker unavailable")
+        if os.environ.get("T3_POD_NAME"):
+            # Only the names go to stdout, for scripts.
+            print(
+                f"Pod {os.environ['T3_POD_NAME']}, launched from "
+                f"{os.environ.get('T3_POD_PROJECT', 'unknown')}",
+                file=sys.stderr,
+            )
+        print("\n".join(profiles) or "No active profiles.")
+        if not set(profiles) - {"readonly"}:
+            grant_hint("NAME")
         sys.exit(0)
     if len(args) < 2:
         sys.exit(
@@ -66,6 +88,14 @@ if os.path.basename(sys.argv[0]) == "gh-auth":
         sys.exit("Invalid profile")
     command = args.pop(0)
     if command == "git":
+        # Git's own error would not say which grant is missing.
+        try:
+            if alias not in active():
+                print(f"Profile {alias} is not granted to this pod.", file=sys.stderr)
+                grant_hint(alias)
+                sys.exit(1)
+        except (OSError, http.client.HTTPException, ValueError):
+            pass  # Git reports an unavailable broker.
         prefix = f"url.http://127.0.0.1:8182/{alias}/.insteadOf="
         options = ["-c", "http.postBuffer=33554432"]
         for url in ("https://github.com/", "git@github.com:", "ssh://git@github.com/"):
@@ -153,6 +183,12 @@ try:
                 405: "GitHub refused the merge. Check PR state and branch rules.",
                 409: "The PR head changed. Review the new commits before merging.",
             }.get(response.status, hint)
+        if response.status == 403:
+            try:
+                if alias not in active():
+                    grant_hint(alias)
+            except (OSError, http.client.HTTPException, ValueError):
+                pass
         sys.exit(f"GitHub broker returned HTTP {response.status} {hint}".rstrip())
     payload = response.read()
     if payload:
