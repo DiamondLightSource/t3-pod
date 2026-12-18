@@ -37,7 +37,7 @@ diff review, or claude-sandbox if you need its VS Code workflow or device access
 <tr>
   <th scope="row">Install tools</th>
   <td>The standalone image includes uv and Node. Root can install packages.</td>
-  <td>The dedicated image has a smaller toolset. In either workspace, apt installs persist until recreation by default. <code>--strict</code> makes the system read-only and removes the container at exit.</td>
+  <td>The dedicated image has Python, uv, Git and ripgrep. uv keeps its environments in <code>.venv-pod</code>, leaving the host’s <code>.venv</code> alone. In either workspace, apt installs persist until recreation by default. <code>--strict</code> makes the system read-only and removes the container at exit.</td>
 </tr>
 <tr>
   <th scope="row">Use your shell</th>
@@ -79,7 +79,7 @@ diff review, or claude-sandbox if you need its VS Code workflow or device access
 <h2>What has been checked</h2>
 <p>The t3-pod column was checked against its source and the
 <a href="../how-to/acceptance.html" target="_top">test results</a> for 0.1.1
-to 0.2.1. The claude-sandbox column was checked against that version’s
+to 0.3.0. The claude-sandbox column was checked against that version’s
 documentation, not by running it.</p>
 <p>T3’s <a href="../how-to/preview-browser.html" target="_top">preview browser</a>
 works in the dedicated image but not in devcontainers. <a href="https://github.com/DiamondLightSource/t3-pod/issues/38" target="_blank" rel="noopener">Device access</a>
