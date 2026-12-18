@@ -208,3 +208,18 @@ def test_cancel_desktop_startup(tmp_path: Path, before_setsid: bool):
     else:
         child.assert_not_called()
     wait.assert_called_once_with(1234, 0)
+
+
+def test_no_browser(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(runtime, "STATE", tmp_path / "state")
+    project = tmp_path / "project"
+    project.mkdir()
+    space = runtime.Workspace(project)
+    with (
+        patch.object(space, "current", return_value=CID),
+        patch.object(cli, "Endpoint"),
+        patch.object(cli.window, "window_open", return_value=False),
+        patch.object(cli.window, "find_browser", return_value=None),
+        pytest.raises(ValueError, match="how-to/install-browser.html"),
+    ):
+        cli.open_window(space)
