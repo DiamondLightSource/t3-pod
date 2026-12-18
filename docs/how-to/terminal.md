@@ -168,11 +168,13 @@ and marks what only a launch can settle. It starts and changes nothing.
 
 ## Tell pods apart
 
-Each pod has a name: its folder's name, made safe for Podman and given a
-`-2`, `-3` suffix if another pod already has it. Choose one at launch with
-`--name NAME`. A name never changes on its own, and it shows in
-`t3-pod status`, the access summary, the shell prompt and the hints the
-in-pod `gh-auth` prints. `t3-pod list` shows them all:
+Each pod has a name: its folder's name, made safe for prompts and commands
+and given a `-2`, `-3` suffix if another pod already has it. Choose one at
+launch with `--name NAME`. A name never changes on its own, and it shows in
+`t3-pod status`, the access summary, the hints the in-pod `gh-auth` prints
+and the `[t3-pod NAME]` prompt tag of `t3-pod shell`. T3's own terminals show
+the tag too in the dedicated image, but not in a devcontainer, whose prompt
+comes from the project's image. `t3-pod list` shows them all:
 
 ```text
 NAME          STATE    MODE          LAUNCH FOLDER        MOUNTED ROOT       GITHUB

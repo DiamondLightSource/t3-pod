@@ -344,3 +344,36 @@ def test_pods_by_name(
         cli.main(["status", "--pod", "work", "--project", "."])
     with pytest.raises(SystemExit):
         cli.main(["status", "--name", "x"])
+
+
+def test_joining_from_a_shared_folder_warns(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    monkeypatch.setattr(runtime, "STATE", tmp_path / "state")
+    monkeypatch.delenv("CONTAINER_HOST", raising=False)
+    monkeypatch.delenv("CONTAINER_CONNECTION", raising=False)
+    monkeypatch.setattr(cli, "podman", Mock(return_value="true"))
+    attach = Mock(return_value=0)
+    monkeypatch.setattr(cli, "attach", attach)
+    (tmp_path / "work/builder2ibek").mkdir(parents=True)
+    work = runtime.Workspace(tmp_path / "work")
+    work.named(mode="dedicated", root=str(work.project))
+    tool = runtime.Workspace(tmp_path / "work/builder2ibek")
+    tool.named(mode="devcontainer", root=str(work.project), writable_parent=True)
+    monkeypatch.chdir(work.project)
+    with (
+        (tool.state / "lock").open("w") as other,
+        (work.state / "lock").open("w") as own,
+    ):
+        fcntl.flock(other, fcntl.LOCK_EX)
+        fcntl.flock(own, fcntl.LOCK_EX)
+        for command in (["shell"], ["claude"], ["codex"], ["exec", "--", "true"]):
+            assert cli.main(command) == 0
+            assert (
+                "Applying to pod work (dedicated). Pod builder2ibek (devcontainer) "
+                "also mounts this folder; use --pod builder2ibek for it."
+            ) in capsys.readouterr().err
+        assert cli.main(["shell", "--pod", "work"]) == 0
+        assert cli.main(["shell", "--project", str(work.project)]) == 0
+        assert not capsys.readouterr().err
+    assert attach.call_count == 6

@@ -928,6 +928,8 @@ def main(args: Sequence[str] | None = None) -> int:
             ]
             if changed:
                 parser.error("a session is running: launch options apply when starting")
+            if picked:
+                shared(workspace)
             return attach(workspace, argv)
         prepared = prepare(workspace, opts, opts.yes)
         if prepared is None:
