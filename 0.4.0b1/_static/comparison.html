@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Choosing between claude-sandbox and t3-pod</title>
+<style>
+  :root { color-scheme: light dark; font: 100%/1.5 system-ui, sans-serif; }
+  body { max-width: 68rem; margin: auto; padding: 1rem; }
+  h1, h2 { line-height: 1.2; font-size: 1.35rem; }
+  h1 { margin-top: 0; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; vertical-align: top; padding: .65rem; }
+  tr { border-bottom: 1px solid #8888; }
+  thead, tbody tr:nth-child(even) { background: #6989aa18; }
+  code, td { overflow-wrap: anywhere; }
+  @media (max-width: 38rem) {
+    th, td { padding: .4rem; }
+    body { padding: .25rem; font-size: .9rem; }
+  }
+</style>
+</head>
+<body>
+<h1>Which workspace fits your project?</h1>
+<p>Both run Claude Code from a terminal. Choose t3-pod for T3 threads and
+diff review, or claude-sandbox if you need its VS Code workflow or device access.</p>
+<table>
+<thead>
+<tr><th scope="col">Task</th><th scope="col">claude-sandbox 5.5.0-beta.1</th><th scope="col">t3-pod 0.3.0</th></tr>
+</thead>
+<tbody>
+<tr>
+  <th scope="row">Start work</th>
+  <td>Use the standalone image or run inside a VS Code devcontainer. Supports Claude Code, Codex and Pi.</td>
+  <td>Run <code>t3-pod claude</code> or <code>t3-pod codex</code> directly, or open T3 with <code>t3-pod</code>. Use the dedicated image or launch a supported python-copier-template devcontainer without VS Code.</td>
+</tr>
+<tr>
+  <th scope="row">Install tools</th>
+  <td>The standalone image includes uv and Node. Root can install packages.</td>
+  <td>The dedicated image has Python, uv, Git and ripgrep. uv keeps its environments in <code>.venv-pod</code>, leaving the host’s <code>.venv</code> alone. In either workspace, apt installs persist until recreation by default. <code>--strict</code> makes the system read-only and removes the container at exit.</td>
+</tr>
+<tr>
+  <th scope="row">Use your shell</th>
+  <td><code>claude-sandbox shell</code> follows your launching shell and loads your shared terminal configuration.</td>
+  <td>The dedicated image starts zsh if terminal-config has a <code>zshrc</code>, otherwise bash, with your settings and shared history. Supported devcontainers start bash with the same settings and history if the project mounts terminal-config.</td>
+</tr>
+<tr>
+  <th scope="row">Share files</th>
+  <td>The project is writable. Add folders with <code>--mount</code>, <code>--mount-rw</code> or <code>--peers</code>, or allow more writable paths with <code>allow-write</code>.</td>
+  <td>The project is writable. A devcontainer parent workspace is read-only by default. Add read-only or writable paths with <code>--mount</code> or <code>--mount-rw</code>.</td>
+</tr>
+<tr>
+  <th scope="row">Sign in</th>
+  <td>Provider homes are separated inside the agent jail.</td>
+  <td>Sign in through the CLI or T3 Providers. Supported PR, sign-in and terminal links open in your desktop browser with its usual logins. Check destinations. All workspace processes can read shared provider files and the profile’s optional <code>.env</code>. In the dedicated image, and in devcontainers that mount terminal-config, they can read and change almost everything else in that folder, including shell history. Use <code>--isolated</code> to leave it all out.</td>
+</tr>
+<tr>
+  <th scope="row">Use GitHub or GitLab</th>
+  <td>Use gh and glab in the container. Agents can read tokens stored there.</td>
+  <td>Host brokers offer restricted Git and API operations. A saved GitHub <code>readonly</code> grant is automatic when allowed, even with <code>--isolated</code>. Raw token sharing is opt-in and lets every process copy the token. <code>--no-gh-auth</code> skips startup grants. GitLab grants are explicit and expire at session end.</td>
+</tr>
+<tr>
+  <th scope="row">Limit networking</th>
+  <td>The agent jail reaches the internet but blocks private ranges, apart from addresses opened with <code>allow-ip</code>. It doesn’t filter internet sites by name. Terminals outside the jail aren’t restricted.</td>
+  <td>Agents and terminals share a proxy for public IPv4 HTTPS on port 443 by default. Allow exact names with other permitted ports. After sign-in, <code>t3-pod https --agents-only</code> narrows access to provider hosts. <code>t3-pod https --reset</code> restores the launch policy. <code>t3-pod status</code> shows everything a project can reach.</td>
+</tr>
+<tr>
+  <th scope="row">Reach a service</th>
+  <td>Host networking outside the jail, with local and callback port relays for the agent.</td>
+  <td>Publish a workspace server on host loopback with <code>t3-pod forward</code>. Grant access to a host loopback port or private device with <code>t3-pod tcp --grant</code>. Revoke each separately with <code>--revoke</code>. HTTPS rules do not affect these connections.</td>
+</tr>
+<tr>
+  <th scope="row">Use hardware</th>
+  <td>Pass devices with <code>--device</code>. X11 and host networking for tools outside the jail. The <code>--gpu</code> option is documented as not yet working.</td>
+  <td>No device mounts, GPU or UDP discovery. Workspace X11 programs show their windows through <code>t3-pod display</code> and a host xpra client, without access to the host's X server. A TCP grant can reach a known device address and port.</td>
+</tr>
+</tbody>
+</table>
+<h2>What has been checked</h2>
+<p>The t3-pod column was checked against its source and the
+<a href="../how-to/acceptance.html" target="_top">test results</a> for 0.1.1
+to 0.3.0. The claude-sandbox column was checked against that version’s
+documentation, not by running it.</p>
+<p>T3’s <a href="../how-to/preview-browser.html" target="_top">preview browser</a>
+works in the dedicated image but not in devcontainers. <a href="https://github.com/DiamondLightSource/t3-pod/issues/38" target="_blank" rel="noopener">Device access</a>
+and an <a href="https://github.com/DiamondLightSource/t3-pod/issues/33" target="_blank" rel="noopener">EPICS gateway</a>
+are proposals.</p>
+</body>
+</html>
