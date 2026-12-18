@@ -1,0 +1,116 @@
+"""t3-pod display: the pod's own X display, shown by the host's xpra client.
+
+The pod runs an Xpra server with a virtual X display (t3-display in the
+image). The host's ``xpra attach`` reaches it through a forward on host
+loopback, with a password made for that server. Only pixels, keyboard and
+mouse cross. The pod never sees the host's X server.
+"""
+
+import contextlib
+import os
+import shutil
+import socket
+import subprocess
+import tempfile
+from collections.abc import Generator
+from pathlib import Path
+
+from . import relay
+from .runtime import Workspace
+
+# t3-display's TCP port in the pod.
+PORT = 14500
+DOCS = "https://diamondlightsource.github.io/t3-pod/main/how-to/x11-apps.html"
+# The client's side of the image's xpra.conf: nothing but pixels and input.
+LOCKDOWN = (
+    "--mmap=no",
+    "--clipboard=no",
+    "--file-transfer=no",
+    "--open-files=no",
+    "--open-url=no",
+    "--printing=no",
+    "--notifications=no",
+    "--speaker=off",
+    "--microphone=off",
+    "--webcam=no",
+    "--remote-logging=no",
+)
+
+
+def attach_command(xpra: str, port: int, password: Path) -> list[str]:
+    return [
+        xpra,
+        "attach",
+        f"tcp://127.0.0.1:{port}",
+        f"--password-file={password}",
+        *LOCKDOWN,
+    ]
+
+
+def free_port() -> int:
+    """A host loopback port that is free now, for the forward to take."""
+    with socket.socket() as sock:
+        sock.bind((relay.LOCAL, 0))
+        return sock.getsockname()[1]
+
+
+@contextlib.contextmanager
+def password_file(password: bytes) -> Generator[Path]:
+    fd, name = tempfile.mkstemp(prefix="t3-pod-xpra-")
+    path = Path(name)
+    try:
+        with os.fdopen(fd, "wb") as file:
+            file.write(password)
+        yield path
+    finally:
+        path.unlink(missing_ok=True)
+
+
+@contextlib.contextmanager
+def forwarded(folder: Path) -> Generator[int]:
+    """Publish t3-display's port on a free host port while in use."""
+    host = free_port()
+    relay.request(folder, f"forward {PORT}:{host}")
+    try:
+        yield host
+    finally:
+        relay.request(folder, f"unforward {PORT}:{host}")
+
+
+def start(cid: str) -> bytes:
+    """Start the pod's display if needed, and return its password."""
+    try:
+        subprocess.run(
+            ["podman", "exec", cid, "t3-display"], stdout=subprocess.DEVNULL, check=True
+        )
+    except subprocess.CalledProcessError as error:
+        if error.returncode == 127:
+            raise ValueError(
+                "This pod's image has no t3-display. Stop the session and "
+                "start it again with this version of t3-pod."
+            ) from None
+        raise
+    return subprocess.run(
+        ["podman", "exec", cid, "t3-display", "--password"],
+        capture_output=True,
+        check=True,
+    ).stdout
+
+
+def show(workspace: Workspace) -> int:
+    """Show the pod's X display until the xpra client exits."""
+    cid = workspace.current()
+    folder = workspace.state / cid
+    if (folder / "devcontainer").exists():
+        raise ValueError("t3-pod display needs the dedicated t3-pod image")
+    xpra = shutil.which("xpra")
+    if not xpra:
+        raise ValueError(f"Install xpra on the host. See {DOCS}")
+    password = start(cid)
+    with password_file(password) as path, forwarded(folder) as port:
+        print(
+            f"Showing display :100 of pod {workspace.pod_name}. Programs started "
+            "in the pod open their windows here. Press Ctrl-C to stop.",
+            flush=True,
+        )
+        return subprocess.call(attach_command(xpra, port, path))

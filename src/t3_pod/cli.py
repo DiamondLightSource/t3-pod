@@ -16,7 +16,17 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import NoReturn
 
-from . import __version__, control, devcontainer, engine, gitlab, links, relay, window
+from . import (
+    __version__,
+    control,
+    devcontainer,
+    display,
+    engine,
+    gitlab,
+    links,
+    relay,
+    window,
+)
 from .appearance import script as appearance_script
 from .endpoint import Endpoint
 from .github import auto_readonly, grant_options, manage, manage_profiles, proposed
@@ -428,7 +438,12 @@ def supervise(
         live: dict[str, list[str] | None] = {
             "allow": None if rules is None else sorted(rules),
             "allow_ip": list(tcp.grants),
-            "forward": [f"{pod}:{host}" for pod, host in tcp.forwards.copy()],
+            # t3-pod display makes its own forward each time.
+            "forward": [
+                f"{pod}:{host}"
+                for pod, host in tcp.forwards.copy()
+                if pod != display.PORT
+            ],
         }
         keep(workspace, p.options, live, p.context)
         return status
@@ -494,6 +509,7 @@ COMMANDS = {
     },
     "Workspace": {
         "window": "Open a window for a running session",
+        "display": "Show the pod's X11 windows on this desktop",
         "status": "Show all network access, mounts and grants",
         "list": "List every pod by name, with its folder and grants",
         "verify": "Check sandbox isolation and network access",
@@ -515,6 +531,7 @@ COMMANDS = {
 HOST = (
     "status",
     "window",
+    "display",
     "verify",
     "stop",
     "reset",
@@ -873,6 +890,11 @@ def main(args: Sequence[str] | None = None) -> int:
         if opts.command == "window":
             with workspace.attached("windows"):
                 return open_window(workspace)
+        if opts.command == "display":
+            # Withdraw the forward on terminal close too.
+            for number in (signal.SIGHUP, signal.SIGTERM):
+                signal.signal(number, stop)
+            return display.show(workspace)
         if opts.command == "stop":
             podman("stop", "-t", "5", workspace.current())
             return 0

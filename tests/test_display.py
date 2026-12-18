@@ -1,0 +1,155 @@
+import stat
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from t3_pod import cli, display, runtime
+
+CID = "c" * 64
+
+
+@pytest.fixture
+def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(runtime, "STATE", tmp_path / "state")
+    (tmp_path / "project").mkdir()
+    workspace = runtime.Workspace(tmp_path / "project")
+    (workspace.state / CID).mkdir()
+    monkeypatch.setattr(workspace, "current", lambda: CID)
+
+    def which(name: str) -> str:
+        return f"/usr/bin/{name}"
+
+    monkeypatch.setattr(display.shutil, "which", which)
+    monkeypatch.setattr(display, "free_port", lambda: 40000)
+    return workspace
+
+
+@pytest.fixture
+def pod(monkeypatch: pytest.MonkeyPatch):
+    """The pod's t3-display and the session's forward control."""
+    calls: list[Any] = []
+
+    def run(command: list[str], **_: object):
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 0, b"secret")
+
+    def request(folder: Path, command: str) -> str:
+        assert folder.name == CID
+        calls.append(command)
+        return "Forwards: ..."
+
+    monkeypatch.setattr(display.subprocess, "run", run)
+    monkeypatch.setattr(display.relay, "request", request)
+    return calls
+
+
+def test_attach_command_locks_down_the_client():
+    command = display.attach_command("xpra", 40000, Path("/tmp/pw"))
+    assert command[:4] == [
+        "xpra",
+        "attach",
+        "tcp://127.0.0.1:40000",
+        "--password-file=/tmp/pw",
+    ]
+    for flag in ("--mmap=no", "--clipboard=no", "--file-transfer=no"):
+        assert flag in command
+    for flag in ("--open-url=no", "--printing=no", "--notifications=no"):
+        assert flag in command
+    for flag in ("--speaker=off", "--microphone=off", "--webcam=no"):
+        assert flag in command
+
+
+def test_show_attaches_then_withdraws_the_forward(
+    workspace: Any, pod: list[Any], monkeypatch: pytest.MonkeyPatch
+):
+    seen: list[Path] = []
+
+    def call(command: list[str]) -> int:
+        path = Path(command[3].split("=", 1)[1])
+        assert path.read_bytes() == b"secret"
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+        seen.append(path)
+        pod.append(command[:3])
+        return 4
+
+    monkeypatch.setattr(display.subprocess, "call", call)
+    assert display.show(workspace) == 4
+    assert pod == [
+        ["podman", "exec", CID, "t3-display"],
+        ["podman", "exec", CID, "t3-display", "--password"],
+        "forward 14500:40000",
+        ["/usr/bin/xpra", "attach", "tcp://127.0.0.1:40000"],
+        "unforward 14500:40000",
+    ]
+    assert not seen[0].exists()
+
+
+def test_interrupted_client_still_cleans_up(
+    workspace: Any, pod: list[Any], monkeypatch: pytest.MonkeyPatch
+):
+    seen: list[Path] = []
+
+    def call(command: list[str]) -> int:
+        seen.append(Path(command[3].split("=", 1)[1]))
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(display.subprocess, "call", call)
+    with pytest.raises(KeyboardInterrupt):
+        display.show(workspace)
+    assert pod[-1] == "unforward 14500:40000"
+    assert not seen[0].exists()
+
+
+def test_devcontainer_is_refused(workspace: Any, pod: list[Any]):
+    (workspace.state / CID / "devcontainer").touch()
+    with pytest.raises(ValueError, match="dedicated t3-pod image"):
+        display.show(workspace)
+    assert not pod
+
+
+def test_host_needs_xpra(
+    workspace: Any, pod: list[Any], monkeypatch: pytest.MonkeyPatch
+):
+    def missing(_: str) -> None:
+        return None
+
+    monkeypatch.setattr(display.shutil, "which", missing)
+    with pytest.raises(ValueError, match="Install xpra on the host.*x11-apps"):
+        display.show(workspace)
+    assert not pod
+
+
+def test_older_image_without_t3_display(monkeypatch: pytest.MonkeyPatch):
+    def run(command: list[str], **_: object):
+        raise subprocess.CalledProcessError(127, command)
+
+    monkeypatch.setattr(display.subprocess, "run", run)
+    with pytest.raises(ValueError, match="no t3-display"):
+        display.start(CID)
+
+
+def test_cli_runs_display_for_the_selected_pod(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(runtime, "STATE", tmp_path / "state")
+    monkeypatch.delenv("CONTAINER_HOST", raising=False)
+    monkeypatch.delenv("CONTAINER_CONNECTION", raising=False)
+
+    def podman(*_: str) -> str:
+        return "true"
+
+    monkeypatch.setattr(cli, "podman", podman)
+    (tmp_path / "project").mkdir()
+    shown: list[Path] = []
+
+    def show(workspace: runtime.Workspace) -> int:
+        shown.append(workspace.project)
+        return 0
+
+    monkeypatch.setattr(display, "show", show)
+    assert cli.main(["display", "--project", str(tmp_path / "project")]) == 0
+    assert shown == [tmp_path / "project"]
+    with pytest.raises(SystemExit):
+        cli.main(["--project", str(tmp_path / "project"), "--strict", "display"])
