@@ -1,7 +1,6 @@
 # Share another host folder
 
-The container sees only your project folder. To share another folder, add it
-when you launch:
+To share another host folder, add it when you launch:
 
 ```bash
 cd your_project_folder

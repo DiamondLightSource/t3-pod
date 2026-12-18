@@ -54,7 +54,8 @@ t3-pod glab-auth --host gitlab.diamond.ac.uk --grant dls-gitlab-read --internal
 ```
 
 If the grant says the address is public, run it again without `--internal`. In
-the workspace, agents use `glab --hostname gitlab.diamond.ac.uk`.
+the workspace, agents use it with
+`glab --hostname gitlab.diamond.ac.uk --profile dls-gitlab-read`.
 
 Run `t3-pod status` to see everything the workspace can reach.
 

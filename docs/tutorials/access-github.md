@@ -14,7 +14,7 @@ t3-pod gh-auth --add readonly
 
 Paste the token at the prompt, and press Enter at the sharing question to keep
 it on the host. From the next launch, t3-pod grants `readonly` automatically:
-agents can read GitHub, and T3 shows issues and pull requests. To use it in a
+agents can read GitHub. To use it in a
 session that's already running:
 
 ```bash
@@ -36,15 +36,16 @@ cd your_project_folder
 t3-pod gh-auth --grant dodal-write
 ```
 
-See what's granted, and take write access away:
+t3-pod remembers `dodal-write` for this project, and asks before granting it
+again at the next launch.
+
+See what's granted, and take write access away, which also forgets it for this
+project:
 
 ```bash
 t3-pod gh-auth --list
 t3-pod gh-auth --remove dodal-write
 ```
-
-t3-pod remembers `dodal-write` for this project, and asks before granting it again at
-the next launch.
 
 ## GitLab
 

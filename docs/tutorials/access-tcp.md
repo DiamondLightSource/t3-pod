@@ -1,6 +1,6 @@
 # Reach a device or internal host
 
-By default agents can't reach anything on your network. Grant TCP access to an
+By default agents can't reach private IP addresses. Grant TCP access to an
 address, and the host makes the connection for them. With a session running,
 run these on the host.
 
@@ -11,7 +11,8 @@ cd your_project_folder
 t3-pod tcp --grant pmac-01:22,23
 ```
 
-Agents can now run `ssh pmac-01` in the container. See what's granted:
+Agents can now connect to it, for example with `ssh pmac-01`. The dedicated
+image has no SSH client: install one with `apt-get install openssh-client`. See what's granted:
 
 ```bash
 t3-pod tcp
