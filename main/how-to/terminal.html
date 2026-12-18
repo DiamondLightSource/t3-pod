@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Work from the terminal &#8212; t3-pod 0.2.2.dev18+g55949b0f0 documentation</title>
+    <title>Work from the terminal &#8212; t3-pod 0.2.2.dev21+gcdbeda078 documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=ac792704"></script>
+    <script src="../_static/documentation_options.js?v=dc5d2aba"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -560,6 +560,36 @@ on the host. With <code class="docutils literal notranslate"><span class="pre">-
 folder. Agents can read and change the rest of the folder, including your
 history. See <a class="reference internal" href="provider-profiles.html"><span class="std std-doc">Share provider profiles</span></a>.</p>
 </section>
+<section id="python-projects-in-the-dedicated-image">
+<h2>Python projects in the dedicated image<a class="headerlink" href="#python-projects-in-the-dedicated-image" title="Link to this heading">#</a></h2>
+<p>The dedicated image has <a class="reference external" href="https://docs.astral.sh/uv/">uv</a> and <code class="docutils literal notranslate"><span class="pre">uvx</span></code>, so a
+Python project works without a devcontainer. From the project root of one
+that provides tox and a <code class="docutils literal notranslate"><span class="pre">docs-autobuild</span></code> environment, as
+python-copier-template projects do:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>sync
+uv<span class="w"> </span>run<span class="w"> </span>tox<span class="w"> </span>-e<span class="w"> </span>docs-autobuild
+</pre></div>
+</div>
+<p>The project folder is shared with the host, so the pod keeps its own
+environments beside the host’s: uv uses <code class="docutils literal notranslate"><span class="pre">.venv-pod</span></code> at the project root and
+tox uses <code class="docutils literal notranslate"><span class="pre">.tox-pod</span></code> in the folder it runs from. Your host <code class="docutils literal notranslate"><span class="pre">.venv</span></code> and <code class="docutils literal notranslate"><span class="pre">.tox</span></code>
+are left alone. Both tools put a <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code> in these folders, so Git skips
+them. Host editors can see <code class="docutils literal notranslate"><span class="pre">.venv-pod</span></code> too: keep the host interpreter selected
+there.</p>
+<p>Run tox through <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span></code>. python-copier-template projects use tox-uv-bare,
+which runs commands from the active environment, so plain <code class="docutils literal notranslate"><span class="pre">tox</span> <span class="pre">-e</span> <span class="pre">docs</span></code>
+cannot find <code class="docutils literal notranslate"><span class="pre">sphinx-build</span></code>.</p>
+<p>Downloads need HTTPS access, which <code class="docutils literal notranslate"><span class="pre">--agents-only</span></code> blocks. A restricted
+policy needs <code class="docutils literal notranslate"><span class="pre">pypi.org</span></code> and <code class="docutils literal notranslate"><span class="pre">files.pythonhosted.org</span></code>, plus <code class="docutils literal notranslate"><span class="pre">github.com</span></code> and
+<code class="docutils literal notranslate"><span class="pre">release-assets.githubusercontent.com</span></code> if uv downloads a Python (see
+<a class="reference internal" href="https-policy.html"><span class="std std-doc">Control outbound HTTPS</span></a>). uv keeps its cache and any Python it downloads in
+<code class="docutils literal notranslate"><span class="pre">/root</span></code>. With <code class="docutils literal notranslate"><span class="pre">--strict</span></code> that is a temporary folder, so they are lost at exit
+and the next <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span></code> downloads them again.</p>
+<p>sphinx-autobuild serves on the pod’s <code class="docutils literal notranslate"><span class="pre">127.0.0.1:8000</span></code>. Run
+<code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">forward</span> <span class="pre">8000:18000</span></code> on the host and open <code class="docutils literal notranslate"><span class="pre">http://127.0.0.1:18000</span></code>
+(see <a class="reference internal" href="tcp-relay.html"><span class="std std-doc">Reach devices over TCP</span></a>).</p>
+<p>Devcontainers keep their own uv and settings; this section doesn’t apply.</p>
+</section>
 <section id="sessions">
 <h2>Sessions<a class="headerlink" href="#sessions" title="Link to this heading">#</a></h2>
 <p>Plain <code class="docutils literal notranslate"><span class="pre">t3-pod</span></code> starts a desktop session and returns your host prompt once
@@ -676,6 +706,7 @@ HTTPS. T3’s separate HTML render check may not load scripts from public sites.
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#shell-settings">Shell settings in the dedicated image</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#python-projects-in-the-dedicated-image">Python projects in the dedicated image</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#sessions">Sessions</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#project-status">See what a project can reach</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#open-desktop-links">Open desktop links</a></li>
