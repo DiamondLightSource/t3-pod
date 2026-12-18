@@ -82,7 +82,7 @@ def test_attach_command_locks_down_the_client():
     assert command[:4] == [
         "xpra",
         "attach",
-        "tcp://127.0.0.1:40000",
+        "tcp://root@127.0.0.1:40000",
         "--challenge-handlers=file:filename=/tmp/pw",
     ]
     for flag in ("--mmap=no", "--clipboard=no", "--file-transfer=no"):
@@ -114,7 +114,7 @@ def test_show_attaches_then_withdraws_the_forward(
         ["podman", "exec", CID, "t3-display"],
         ["podman", "exec", CID, "t3-display", "--password"],
         "forward 14500:40000",
-        ["/usr/bin/xpra", "attach", "tcp://127.0.0.1:40000"],
+        ["/usr/bin/xpra", "attach", "tcp://root@127.0.0.1:40000"],
         "unforward 14500:40000",
     ]
     assert not seen[0].exists()

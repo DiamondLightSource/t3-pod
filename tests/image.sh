@@ -28,3 +28,24 @@ docker exec "$cid" timeout 60 t3-browser --user-data-dir=/tmp/browser-check \
 docker exec "$cid" sh -ec 'test "$DISPLAY" = :100; t3-display
     p=$(t3-display --password); t3-display; test "$(t3-display --password)" = "$p"
     test "$(stat -c %a ~/.xpra/t3-display.password)" = 600; test -S /tmp/.X11-unix/X100'
+
+# Xpra loads the window encoder only when a client attaches. Exercise it
+# over the local socket without installing a desktop client in the image.
+docker exec -i "$cid" python3 - <<'PY'
+import socket
+from xpra import __version__
+from xpra.net.protocol.header import FLAGS_RENCODEPLUS, pack_header, unpack_header
+from xpra.net.rencodeplus import rencodeplus
+
+caps = dict(version=__version__, username="root", rencodeplus=True,
+            windows=True, encodings=["rgb", "rgb24", "rgb32"])
+hello = rencodeplus.dumps(("hello", caps))
+with socket.socket(socket.AF_UNIX) as client:
+    client.settimeout(5)
+    client.connect("\0xpra/100")
+    client.sendall(pack_header(FLAGS_RENCODEPLUS, 0, 0, len(hello)) + hello)
+    stream = client.makefile("rb")
+    size = unpack_header(stream.read(8))[-1]
+    packet = rencodeplus.loads(stream.read(size))
+    assert packet[0] == "hello", packet[0]
+PY

@@ -22,7 +22,13 @@ if ! listening; then
     # A new password for each server.
     head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' >"$password"
     # xpra itself returns before the server is ready, or has failed.
-    xpra start "$display" --daemon=yes \
+    # Xpra 6.5.6 imports MmapPointerError on first attach, after mmap=no
+    # blocks the import. Load its definitions early, keeping the transport off.
+    /usr/bin/python3 -c '
+import runpy
+import xpra.net.mmap.common
+runpy.run_path("/usr/bin/xpra", run_name="__main__")
+' start "$display" --daemon=yes \
         "--bind-tcp=127.0.0.1:$port,auth=file,filename=$password" \
         >/dev/null 2>&1 || true
     tries=0

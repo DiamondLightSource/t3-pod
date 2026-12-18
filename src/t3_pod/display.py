@@ -51,7 +51,8 @@ def attach_command(xpra: str, port: int, password: Path) -> list[str]:
     return [
         xpra,
         "attach",
-        f"tcp://127.0.0.1:{port}",
+        # The dedicated image runs Xpra as root and checks the remote username.
+        f"tcp://root@127.0.0.1:{port}",
         # Only this file: no Kerberos or GSS, and no password-file from the
         # host's own xpra configuration, which the client would try first.
         f"--challenge-handlers=file:filename={password}",
