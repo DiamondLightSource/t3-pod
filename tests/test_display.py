@@ -2,6 +2,7 @@ import contextlib
 import os
 import stat
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -106,7 +107,7 @@ def test_show_attaches_then_withdraws_the_forward(
         pod.append(command[:3])
         return 4
 
-    monkeypatch.setattr(display.subprocess, "call", call)
+    monkeypatch.setattr(display, "run_client", call)
     assert display.show(workspace) == 4
     assert pod == [
         ["podman", "exec", CID, "t3-display"],
@@ -127,7 +128,7 @@ def test_interrupted_client_still_cleans_up(
         seen.append(Path(command[3].split("filename=", 1)[1]))
         raise KeyboardInterrupt
 
-    monkeypatch.setattr(display.subprocess, "call", call)
+    monkeypatch.setattr(display, "run_client", call)
     with pytest.raises(KeyboardInterrupt):
         display.show(workspace)
     assert pod[-1] == "unforward 14500:40000"
@@ -216,3 +217,10 @@ def test_password_read_gives_up_on_a_stalled_pod(
 ):
     monkeypatch.setattr(display.subprocess, "Popen", popen(pod, PASSWORD, False))
     assert display.read_password(CID, timeout=0.2) == PASSWORD
+
+
+def test_client_output_cannot_control_the_terminal(capsys: pytest.CaptureFixture[str]):
+    # OSC 52 would set the host's clipboard on terminals that allow it.
+    script = "import sys; sys.stdout.write('\\x1b]52;c;aGk=\\x07bye\\n'); sys.exit(3)"
+    assert display.run_client([sys.executable, "-c", script]) == 3
+    assert capsys.readouterr().out == "?]52;c;aGk=?bye\n"

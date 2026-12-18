@@ -144,6 +144,19 @@ def read_password(cid: str, timeout: float = 30) -> bytes:
     return data
 
 
+def run_client(command: list[str]) -> int:
+    """Run the xpra client, with control characters in its output replaced.
+    It prints messages and names that the pod's server chooses."""
+    with subprocess.Popen(
+        command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT
+    ) as client:
+        assert client.stdout
+        for line in client.stdout:
+            text = line.decode(errors="replace").rstrip("\n")
+            print("".join(c if c.isprintable() else "?" for c in text), flush=True)
+    return client.returncode
+
+
 def show(workspace: Workspace) -> int:
     """Show the pod's X display until the xpra client exits."""
     cid = workspace.current()
@@ -160,4 +173,4 @@ def show(workspace: Workspace) -> int:
             "in the pod open their windows here. Press Ctrl-C to stop.",
             flush=True,
         )
-        return subprocess.call(attach_command(xpra, port, path))
+        return run_client(attach_command(xpra, port, path))

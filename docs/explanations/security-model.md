@@ -245,8 +245,11 @@ a malicious workspace. The host client still decodes pictures, window
 titles, icons and cursors that the workspace chooses, so a bug in the xpra
 client is a residual risk. Keep it up to date. Windows can imitate other
 host windows, and keyboard input sent to them reaches the workspace. The
-client also tells the server about the host: its name, screen and monitor
-layout, desktop and keyboard settings and the client's version.
+client also tells the server about the host: its name, machine ID, user
+name, X display name, screen and monitor layout, desktop and keyboard
+settings and the client's version, but not the host's X cookie. The
+client's messages, which can include text the workspace chose, are shown
+with control characters replaced.
 
 ### TCP grants to private addresses
 
