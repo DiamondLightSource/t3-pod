@@ -1,6 +1,6 @@
 # Build and install from source
 
-Most people should [install the published release](../tutorials/try-it.md) and
+Most people should [install the published release](../tutorials/install.md) and
 let the first launch download its image. Build the image yourself for
 a development version or if the download fails.
 

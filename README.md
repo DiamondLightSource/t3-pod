@@ -7,6 +7,14 @@
 
 Run Claude Code or Codex in a rootless Podman container for each project.
 
+What            | Where
+:---:           | :---:
+Source          | <https://github.com/DiamondLightSource/t3-pod>
+PyPI            | `uv tool install t3-pod`
+Image           | `ghcr.io/diamondlightsource/t3-pod`, pulled at first launch
+Documentation   | <https://diamondlightsource.github.io/t3-pod>
+Releases        | <https://github.com/DiamondLightSource/t3-pod/releases>
+
 - **Terminal** — Run `t3-pod claude`, `t3-pod codex`, `t3-pod shell` or
   `t3-pod exec -- COMMAND` from your project folder.
 - **Desktop** — Run `t3-pod` to open the T3 Code window.
@@ -34,4 +42,4 @@ history and everything else in `~/.config/terminal-config`. Keep secrets out of 
 
 <!-- README only content. Anything below this line won't be included in index.md -->
 
-[Start your first Claude session](https://diamondlightsource.github.io/t3-pod/main/tutorials/try-it.html)
+[Install t3-pod](https://diamondlightsource.github.io/t3-pod/main/tutorials/install.html), then [start your first Claude session](https://diamondlightsource.github.io/t3-pod/main/tutorials/try-it.html)

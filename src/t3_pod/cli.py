@@ -51,7 +51,10 @@ def open_window(workspace: Workspace, ready: Callable[[], None] | None = None) -
         raise ValueError("Window already open")
     browser = window.find_browser(os.environ)
     if not browser:
-        raise ValueError("Install Chrome or Chromium, or use t3-pod shell")
+        raise ValueError(
+            "Install Chrome or Chromium, or use t3-pod shell. See "
+            "https://diamondlightsource.github.io/t3-pod/main/how-to/install-browser.html"
+        )
     appearance = appearance_script(workspace.project)
     window.check()
     window.restrict(profile)

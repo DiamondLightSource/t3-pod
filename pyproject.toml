@@ -38,6 +38,7 @@ dev = [
 
 [project.scripts]
 t3-pod = "t3_pod.cli:main"
+tp = "t3_pod.cli:main"
 
 [tool.setuptools.package-data]
 t3_pod = ["image/*"]

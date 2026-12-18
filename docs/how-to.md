@@ -1,18 +1,25 @@
 # How-to guides
 
-New to t3-pod? [Start your first session](tutorials/try-it.md) first.
+New to t3-pod? Start with the [tutorials](tutorials.md).
+
+```{toctree}
+:caption: Set up
+:maxdepth: 1
+
+how-to/use-at-dls
+how-to/install-browser
+how-to/upgrade
+```
 
 ```{toctree}
 :caption: Everyday use
 :maxdepth: 1
 
-how-to/use-at-dls
 how-to/terminal
 how-to/remember-launch-options
 how-to/appearance
 how-to/preview-browser
 how-to/verify-workspace
-how-to/upgrade
 how-to/troubleshooting
 ```
 

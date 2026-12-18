@@ -1,34 +1,18 @@
 # Start your first Claude session
 
-You'll install t3-pod, open T3 Code in a container, sign in to Claude, run
-a prompt and check the container's isolation.
-
 You need:
 
-- an x86-64 or [experimental ARM64](arm64-status) Linux desktop with rootless
-  Podman, iproute2 and [uv](https://docs.astral.sh/uv/). At DLS, see
-  [Use t3-pod at DLS](../how-to/use-at-dls.md) first
-- Chrome or Chromium
+- t3-pod [installed](install.md)
 - a Claude account
 - a project folder you trust, not your home directory
 
-Run every command below in a **host terminal**, an ordinary terminal
-outside the container, in that project folder.
-
-## Install
-
-```bash
-uv tool install t3-pod
-t3-pod --version
-```
-
-If the command isn't found, run `uv tool update-shell` and reopen your
-terminal in the project folder.
+Run every command below in a **host terminal**.
 
 (first-launch)=
 ## Open T3 Code
 
 ```bash
+cd your_project_folder
 t3-pod
 ```
 
@@ -87,6 +71,13 @@ t3-pod verify
 
 Every check should pass. If one fails, stop the session with `t3-pod stop`
 and see [Verify a running workspace](../how-to/verify-workspace.md).
+
+To see everything the workspace can reach, such as websites, devices, mounts
+and GitHub grants:
+
+```bash
+t3-pod status
+```
 
 ## Finish and reopen
 

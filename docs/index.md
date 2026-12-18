@@ -6,7 +6,7 @@ html_theme.sidebar_secondary.remove: true
 :end-before: <!-- README only content
 ```
 
-**[Start your first Claude session](tutorials/try-it.md)**
+**[Install t3-pod](tutorials/install.md), then [start your first Claude session](tutorials/try-it.md)**
 
 [Use t3-pod at DLS](how-to/use-at-dls.md) ·
 [Troubleshooting](how-to/troubleshooting.md) ·
@@ -18,7 +18,7 @@ html_theme.sidebar_secondary.remove: true
 :hidden:
 :maxdepth: 1
 
-Tutorial <tutorials/try-it>
+tutorials
 how-to
 explanations
 reference

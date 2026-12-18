@@ -22,7 +22,13 @@ t3-pod --version
 ```
 
 If the command isn't found, run `uv tool update-shell` and reopen your
-terminal. Then follow the tutorial from [Open T3 Code](first-launch).
+terminal.
+
+The T3 window needs Chrome or Chromium: Firefox won't do. If
+`command -v google-chrome chromium` prints nothing, install Chromium
+[in your home folder](browser-home-install). It needs no `sudo`.
+
+Then follow the tutorial from [Open T3 Code](first-launch).
 
 ## Reach DLS systems
 
@@ -37,6 +43,18 @@ work needs. Every process in the workspace can use a grant.
 | Another workstation or a device | [A TCP grant](tcp-live-grants), such as `t3-pod tcp --grant HOST:22` |
 | An IOC in the workspace, from Phoebus | [A forwarded Channel Access port](epics-ca-tcp) |
 | Files outside the project | [An extra mount](mount-extra-paths.md) of the narrowest folder |
+
+For the DLS GitLab, save a token with `read_api` and `read_repository`, then
+grant it to a running session:
+
+```bash
+t3-pod glab-auth --host gitlab.diamond.ac.uk --add dls-gitlab-read
+cd your_project_folder
+t3-pod glab-auth --host gitlab.diamond.ac.uk --grant dls-gitlab-read --internal
+```
+
+If the grant says the address is public, run it again without `--internal`. In
+the workspace, agents use `glab --hostname gitlab.diamond.ac.uk`.
 
 Run `t3-pod status` to see everything the workspace can reach.
 
