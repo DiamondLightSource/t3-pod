@@ -2,8 +2,9 @@
 
 The pod runs an Xpra server with a virtual X display (t3-display in the
 image). The host's ``xpra attach`` reaches it through a forward on host
-loopback, with a password made for that server. Only pixels, keyboard and
-mouse cross. The pod never sees the host's X server.
+loopback, with a password made for that server. Everything but pixels,
+keyboard and mouse is turned off, though the client still sends some host
+details. The pod never sees the host's X server.
 """
 
 import contextlib
@@ -151,8 +152,12 @@ def read_password(cid: str, timeout: float = 30) -> bytes:
 def run_client(command: list[str]) -> int:
     """Run the xpra client, with control characters in its output replaced.
     It prints messages and names that the pod's server chooses."""
-    # The client would tell the server where the host's SSH agent is.
-    env = {k: v for k, v in os.environ.items() if k != "SSH_AUTH_SOCK"}
+    # Not the host's SSH agent path, and no optimisation that would skip
+    # the client's asserts.
+    drop = ("SSH_AUTH_SOCK", "PYTHONOPTIMIZE")
+    env = {k: v for k, v in os.environ.items() if k not in drop}
+    # Not the host's icon theme names or colour profile.
+    env |= {"XPRA_EXPORT_ICON_DATA": "0", "XPRA_SYNC_ICC": "0"}
     client = subprocess.Popen(
         command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env
     )

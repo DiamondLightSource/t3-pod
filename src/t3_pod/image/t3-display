@@ -2,7 +2,8 @@
 # Start the pod's own X display, an Xpra server, if it is not running yet.
 # Programs in the pod draw on it. t3-pod display on the host shows their
 # windows through a forwarded loopback port. /etc/xpra/conf.d/99-t3-pod.conf
-# turns off everything but pixels, keyboard and mouse.
+# turns off everything but pixels, keyboard and mouse (the client still
+# sends some host details).
 # --password prints the password, which t3-pod display reads.
 set -eu
 display=:100

@@ -246,10 +246,17 @@ def test_client_is_ended_when_the_launcher_is_stopped(monkeypatch: pytest.Monkey
     assert procs[0].poll() is not None
 
 
-def test_client_does_not_learn_the_ssh_agent(
+def test_client_environment(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):
     monkeypatch.setenv("SSH_AUTH_SOCK", "/run/agent.sock")
-    script = "import os; print(os.environ.get('SSH_AUTH_SOCK'))"
+    monkeypatch.setenv("PYTHONOPTIMIZE", "1")
+    names = [
+        "SSH_AUTH_SOCK",
+        "PYTHONOPTIMIZE",
+        "XPRA_EXPORT_ICON_DATA",
+        "XPRA_SYNC_ICC",
+    ]
+    script = f"import os; print([os.environ.get(n) for n in {names}])"
     assert display.run_client([sys.executable, "-c", script]) == 0
-    assert capsys.readouterr().out == "None\n"
+    assert capsys.readouterr().out == "[None, None, '0', '0']\n"

@@ -251,7 +251,8 @@ X11 desktop a malicious workspace can hold that grab and receive typing
 meant for other windows, passwords included, so keep the display open only
 while you use it. The client also tells the server about the host: its name, machine ID, user
 name, X display name, screen and monitor layout, desktop and keyboard
-settings and the client's version, but not the host's X cookie. The
+settings and the client's version, but not the host's X cookie, X
+resources, icon theme or colour profile. The
 client's messages, which can include text the workspace chose, are shown
 with control characters replaced.
 
