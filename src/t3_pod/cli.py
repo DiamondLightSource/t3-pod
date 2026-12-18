@@ -438,12 +438,7 @@ def supervise(
         live: dict[str, list[str] | None] = {
             "allow": None if rules is None else sorted(rules),
             "allow_ip": list(tcp.grants),
-            # t3-pod display makes its own forward each time.
-            "forward": [
-                f"{pod}:{host}"
-                for pod, host in tcp.forwards.copy()
-                if pod != display.PORT
-            ],
+            "forward": [f"{pod}:{host}" for pod, host in tcp.forwards.copy()],
         }
         keep(workspace, p.options, live, p.context)
         return status

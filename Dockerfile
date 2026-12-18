@@ -23,7 +23,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # The Xpra server behind t3-display and t3-pod display, from xpra.org: Ubuntu's
 # own is far older. The repository goes again so that apt in the pod uses only
 # Ubuntu's archives. xpra.asc is xpra.org's signing key, fingerprint
-# B4993B57323148E37977E5D873254CAD17978FAF.
+# B4993B57323148E37977E5D873254CAD17978FAF. Its postinst makes a TLS key
+# that every pod would share; t3-display uses plain TCP on loopback, so it goes.
 COPY ${IMAGE_DIR}/xpra.asc /tmp/xpra.asc
 RUN printf '%s\n' 'Types: deb' 'URIs: https://xpra.org' 'Suites: resolute' \
     'Components: main' 'Signed-By: /tmp/xpra.asc' \
@@ -31,7 +32,8 @@ RUN printf '%s\n' 'Types: deb' 'URIs: https://xpra.org' 'Suites: resolute' \
     && apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y \
     --no-install-recommends xpra-common=6.5.6-r0-1 xpra-server=6.5.6-r0-1 \
     xpra-x11=6.5.6-r0-1 \
-    && rm -rf /var/lib/apt/lists/* /etc/apt/sources.list.d/xpra.sources /tmp/xpra.asc
+    && rm -rf /var/lib/apt/lists/* /etc/apt/sources.list.d/xpra.sources /tmp/xpra.asc \
+    /etc/xpra/cert.pem /etc/xpra/key.pem /etc/xpra/ssl-cert.pem
 COPY ${IMAGE_DIR}/xpra.conf /etc/xpra/conf.d/99-t3-pod.conf
 # t3-display's Xpra server. The host's view of it needs t3-pod display.
 ENV DISPLAY=:100

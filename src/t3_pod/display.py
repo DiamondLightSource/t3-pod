@@ -8,6 +8,7 @@ mouse cross. The pod never sees the host's X server.
 
 import contextlib
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -30,10 +31,12 @@ LOCKDOWN = (
     "--open-url=no",
     "--printing=no",
     "--notifications=no",
-    "--speaker=off",
-    "--microphone=off",
+    "--speaker=disabled",
+    "--microphone=disabled",
     "--webcam=no",
     "--remote-logging=no",
+    # No Kerberos or GSS: a pod-controlled server must not reach host tickets.
+    "--challenge-handlers=file",
 )
 
 
@@ -70,7 +73,13 @@ def password_file(password: bytes) -> Generator[Path]:
 def forwarded(folder: Path) -> Generator[int]:
     """Publish t3-display's port on a free host port while in use."""
     host = free_port()
-    relay.request(folder, f"forward {PORT}:{host}")
+    try:
+        relay.request(folder, f"forward {PORT}:{host}")
+    except BaseException:
+        # Ctrl-C can land after the relay has published the port.
+        with contextlib.suppress(OSError, ValueError):
+            relay.request(folder, f"unforward {PORT}:{host}")
+        raise
     try:
         yield host
     finally:
@@ -81,7 +90,10 @@ def start(cid: str) -> bytes:
     """Start the pod's display if needed, and return its password."""
     try:
         subprocess.run(
-            ["podman", "exec", cid, "t3-display"], stdout=subprocess.DEVNULL, check=True
+            ["podman", "exec", cid, "t3-display"],
+            stdout=subprocess.DEVNULL,
+            check=True,
+            timeout=60,
         )
     except subprocess.CalledProcessError as error:
         if error.returncode == 127:
@@ -90,11 +102,16 @@ def start(cid: str) -> bytes:
                 "start it again with this version of t3-pod."
             ) from None
         raise
-    return subprocess.run(
+    password = subprocess.run(
         ["podman", "exec", cid, "t3-display", "--password"],
         capture_output=True,
         check=True,
+        timeout=30,
     ).stdout
+    # The pod controls this output: accept only what t3-display writes.
+    if not re.fullmatch(rb"[0-9a-f]{64}", password):
+        raise ValueError("t3-display gave an unexpected password")
+    return password
 
 
 def show(workspace: Workspace) -> int:

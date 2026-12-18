@@ -8,6 +8,7 @@ import pytest
 from t3_pod import cli, display, runtime
 
 CID = "c" * 64
+PASSWORD = b"0f" * 32
 
 
 @pytest.fixture
@@ -33,7 +34,7 @@ def pod(monkeypatch: pytest.MonkeyPatch):
 
     def run(command: list[str], **_: object):
         calls.append(command)
-        return subprocess.CompletedProcess(command, 0, b"secret")
+        return subprocess.CompletedProcess(command, 0, PASSWORD)
 
     def request(folder: Path, command: str) -> str:
         assert folder.name == CID
@@ -57,8 +58,9 @@ def test_attach_command_locks_down_the_client():
         assert flag in command
     for flag in ("--open-url=no", "--printing=no", "--notifications=no"):
         assert flag in command
-    for flag in ("--speaker=off", "--microphone=off", "--webcam=no"):
+    for flag in ("--speaker=disabled", "--microphone=disabled", "--webcam=no"):
         assert flag in command
+    assert "--challenge-handlers=file" in command
 
 
 def test_show_attaches_then_withdraws_the_forward(
@@ -68,7 +70,7 @@ def test_show_attaches_then_withdraws_the_forward(
 
     def call(command: list[str]) -> int:
         path = Path(command[3].split("=", 1)[1])
-        assert path.read_bytes() == b"secret"
+        assert path.read_bytes() == PASSWORD
         assert stat.S_IMODE(path.stat().st_mode) == 0o600
         seen.append(path)
         pod.append(command[:3])
@@ -153,3 +155,31 @@ def test_cli_runs_display_for_the_selected_pod(
     assert shown == [tmp_path / "project"]
     with pytest.raises(SystemExit):
         cli.main(["--project", str(tmp_path / "project"), "--strict", "display"])
+
+
+def test_interrupt_while_forwarding_withdraws_it(
+    workspace: Any, pod: list[Any], monkeypatch: pytest.MonkeyPatch
+):
+    def request(_folder: Path, command: str) -> str:
+        pod.append(command)
+        if command.startswith("forward"):
+            raise KeyboardInterrupt
+        return "Forwards: ..."
+
+    monkeypatch.setattr(display.relay, "request", request)
+    with pytest.raises(KeyboardInterrupt):
+        display.show(workspace)
+    assert pod[-2:] == ["forward 14500:40000", "unforward 14500:40000"]
+
+
+def test_unexpected_password_is_refused(
+    workspace: Any, pod: list[Any], monkeypatch: pytest.MonkeyPatch
+):
+    def run(command: list[str], **_: object):
+        pod.append(command)
+        return subprocess.CompletedProcess(command, 0, b"x" * 10_000)
+
+    monkeypatch.setattr(display.subprocess, "run", run)
+    with pytest.raises(ValueError, match="unexpected password"):
+        display.show(workspace)
+    assert not any(isinstance(c, str) for c in pod)  # nothing forwarded

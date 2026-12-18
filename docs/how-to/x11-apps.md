@@ -35,7 +35,7 @@ the client, and `t3-pod display` shows them again. To start the display from
 the workspace without the host client, run `t3-display` there.
 
 `xeyes` is in the `x11-apps` package, which the default profile can install
-with `apt-get install x11-apps`.
+with `apt-get update && apt-get install x11-apps`.
 
 ## Limits
 
