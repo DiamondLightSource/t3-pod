@@ -72,7 +72,7 @@ diff review, or claude-sandbox if you need its VS Code workflow or device access
 <tr>
   <th scope="row">Use hardware</th>
   <td>Pass devices with <code>--device</code>. X11 and host networking for tools outside the jail. The <code>--gpu</code> option is documented as not yet working.</td>
-  <td>No device mounts, GPU, workspace X11 or UDP discovery. A TCP grant can reach a known device address and port.</td>
+  <td>No device mounts, GPU or UDP discovery. Workspace X11 programs show their windows through <code>t3-pod display</code> and a host xpra client, without access to the host's X server. A TCP grant can reach a known device address and port.</td>
 </tr>
 </tbody>
 </table>
