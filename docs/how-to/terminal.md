@@ -65,6 +65,7 @@ on the host. With `--config-profile`, the files come from that profile's
 folder. Agents can read and change the rest of the folder, including your
 history. See [](provider-profiles.md).
 
+(python-projects)=
 ## Python projects in the dedicated image
 
 The dedicated image has [uv](https://docs.astral.sh/uv/) and `uvx`, so a

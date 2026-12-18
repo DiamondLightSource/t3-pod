@@ -42,4 +42,4 @@ project gets its own.
   see it on the host.
 - Ask an agent to have another one review its work before you merge.
 
-More on the [Python tools](../how-to/terminal.md).
+More on the [Python tools](python-projects).

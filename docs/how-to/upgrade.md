@@ -48,6 +48,12 @@ the dedicated image does, unless you use `--isolated`:
 
 Also new:
 
+- The dedicated image has uv. `uv sync` keeps the container's environment in
+  `.venv-pod`, and tox its own in `.tox-pod`, so your host's `.venv` and `.tox`
+  are left alone. See [Python projects](python-projects).
+- `tp` is installed as a short name for `t3-pod`.
+- A missing Chrome or Chromium now points to
+  [how to install one](install-browser.md), including in your home folder.
 - The T3 window stays open when Podman is slow to answer. Before, it could
   close and end the session, stopping its agents.
 - TCP grants and port forwards are kept when Podman doesn't answer. Before, the
