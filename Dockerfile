@@ -27,7 +27,8 @@ RUN python3 /tmp/provider_auth.py && rm /tmp/provider_auth.py
 # Outside /usr/local/bin, which devcontainers put ahead of their own uv.
 COPY --from=ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f /uv /uvx /opt/uv/
 ENV PATH=/opt/t3:/opt/codex/bin:/opt/uv:/usr/local/bin:/usr/bin:/bin
-# Relative to the project root: the host's own .venv and .tox stay untouched.
+# uv resolves this against the project root, tox against the current folder.
+# Either way the host's own .venv and .tox stay untouched.
 ENV UV_PROJECT_ENVIRONMENT=.venv-pod TOX_WORK_DIR=.tox-pod
 RUN t3 --version && codex --version && claude --version && uv --version
 COPY --chmod=0755 ${IMAGE_DIR}/gh-auth /usr/local/bin/gh-auth
