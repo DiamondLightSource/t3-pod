@@ -1,0 +1,890 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Launch a project’s devcontainer &#8212; t3-pod 0.3.1 documentation</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="../_static/graphviz.css?v=4ae1632d" />
+    <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=6a604523" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="../_static/documentation_options.js?v=4621528c"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="../_static/copybutton.js?v=30646c52"></script>
+    <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../_static/design-tabs.js?v=fcb327ea"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'how-to/devcontainer';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://DiamondLightSource.github.io/t3-pod/switcher.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.3.1';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            false;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="icon" href="../_static/dls-logo.svg"/>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Build and install from source" href="installation.html" />
+    <link rel="prev" title="Reach devices over TCP" href="tcp-relay.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.3.1" />
+  
+    
+    <script src="../_static/searchtools.js"></script>
+    <script src="../_static/language_data.js"></script>
+    <script src="../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../index.html">
+  
+  
+  
+  
+  
+    
+    
+      
+    
+    
+    <img src="../_static/dls-logo.svg" class="logo__image only-light" alt=""/>
+    <img src="../_static/dls-logo.svg" class="logo__image only-dark pst-js-only" alt=""/>
+  
+  
+    <p class="title logo__title">t3-pod</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../tutorials.html">
+    Tutorials
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="../how-to.html">
+    How-to guides
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explanations.html">
+    Explanations
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../reference.html">
+    Reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/DiamondLightSource/t3-pod" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://pypi.org/project/t3-pod" title="PyPI" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fas fa-cube fa-lg" aria-hidden="true"></i><span class="visually-hidden">PyPI</span></a>
+        </li>
+</ul></div>
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../tutorials.html">
+    Tutorials
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="../how-to.html">
+    How-to guides
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../explanations.html">
+    Explanations
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../reference.html">
+    Reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/DiamondLightSource/t3-pod" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://pypi.org/project/t3-pod" title="PyPI" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fas fa-cube fa-lg" aria-hidden="true"></i><span class="visually-hidden">PyPI</span></a>
+        </li>
+</ul></div>
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><p aria-level="2" class="caption" role="heading"><span class="caption-text">Set up</span></p>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="use-at-dls.html">Use t3-pod at DLS</a></li>
+<li class="toctree-l1"><a class="reference internal" href="install-browser.html">Install Chrome or Chromium</a></li>
+<li class="toctree-l1"><a class="reference internal" href="upgrade.html">Upgrade t3-pod</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">Everyday use</span></p>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="terminal.html">Work from the terminal</a></li>
+<li class="toctree-l1"><a class="reference internal" href="remember-launch-options.html">Remember launch options</a></li>
+<li class="toctree-l1"><a class="reference internal" href="appearance.html">Share appearance and other T3 settings</a></li>
+<li class="toctree-l1"><a class="reference internal" href="preview-browser.html">Use the preview browser</a></li>
+<li class="toctree-l1"><a class="reference internal" href="verify-workspace.html">Verify a running workspace</a></li>
+<li class="toctree-l1"><a class="reference internal" href="troubleshooting.html">Troubleshooting</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">Give access</span></p>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="provider-profiles.html">Share provider profiles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="github-access.html">Give a workspace GitHub access</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gitlab-access.html">Give a workspace GitLab access</a></li>
+<li class="toctree-l1"><a class="reference internal" href="mount-extra-paths.html">Mount extra files and directories</a></li>
+<li class="toctree-l1"><a class="reference internal" href="https-policy.html">Control outbound HTTPS</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tcp-relay.html">Reach devices over TCP</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">Devcontainers</span></p>
+<ul class="current nav bd-sidenav">
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Launch a project’s devcontainer</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">Maintain and test</span></p>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="installation.html">Build and install from source</a></li>
+<li class="toctree-l1"><a class="reference internal" href="run-container.html">How the workspace image is published</a></li>
+<li class="toctree-l1"><a class="reference internal" href="run-tests.html">Run the test suites</a></li>
+<li class="toctree-l1"><a class="reference internal" href="acceptance.html">Release acceptance tests and results</a></li>
+<li class="toctree-l1"><a class="reference internal" href="deployment.html">Test a new site or host type</a></li>
+<li class="toctree-l1"><a class="reference internal" href="dls.html">Run the DLS site tests</a></li>
+<li class="toctree-l1"><a class="reference internal" href="migration.html">Check workspace migration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="contribute.html">Contribute to the project</a></li>
+<li class="toctree-l1"><a class="reference internal" href="pr-super-cycle.html">Take an issue through review in T3 Code</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="../how-to.html" class="nav-link">How-to guides</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Launch a project’s devcontainer</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="launch-a-project-s-devcontainer">
+<h1>Launch a project’s devcontainer<a class="headerlink" href="#launch-a-project-s-devcontainer" title="Link to this heading">#</a></h1>
+<p>t3-pod can run a project’s own devcontainer instead of the dedicated image, so
+agents get the same tools as you do in VS Code. The container has the same
+<a class="reference internal" href="../explanations/security-model.html"><span class="std std-doc">network limits and hardening</span></a> as the
+dedicated image.</p>
+<p>It supports devcontainers made from the
+<a class="reference external" href="https://github.com/DiamondLightSource/python-copier-template">python-copier-template</a>,
+with images based on <code class="docutils literal notranslate"><span class="pre">ghcr.io/diamondlightsource/ubuntu-devcontainer</span></code>, on
+x86-64. T3’s <a class="reference internal" href="preview-browser.html"><span class="std std-doc">preview browser</span></a> doesn’t work in them yet.</p>
+<section id="launch-it">
+<h2>Launch it<a class="headerlink" href="#launch-it" title="Link to this heading">#</a></h2>
+<p>In a project with <code class="docutils literal notranslate"><span class="pre">.devcontainer/devcontainer.json</span></code>, run <code class="docutils literal notranslate"><span class="pre">t3-pod</span></code> or
+<code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">shell</span></code>:</p>
+<ol class="arabic">
+<li><p>Press Enter at the first question, or type <code class="docutils literal notranslate"><span class="pre">n</span></code> for the dedicated image:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>t3-pod: Use this project's devcontainer instead of the dedicated image? [Y/n]
+</pre></div>
+</div>
+</li>
+<li><p>Review the commands and build files that run <strong>on the host with network
+access</strong>, as they do in VS Code. Type <code class="docutils literal notranslate"><span class="pre">y</span></code> only if you trust them:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Approve this devcontainer's host commands and build? [y/N]
+</pre></div>
+</div>
+</li>
+<li><p>Review the workspace’s mounts and network access, then type <code class="docutils literal notranslate"><span class="pre">y</span></code>.</p></li>
+</ol>
+<p>The first launch downloads the devcontainer CLI, builds the image and runs the
+project’s setup, so it takes longer. t3-pod remembers your choice. To switch,
+launch with <code class="docutils literal notranslate"><span class="pre">--dedicated</span></code> or <code class="docutils literal notranslate"><span class="pre">--devcontainer</span></code>.</p>
+<p>If the project mounts its parent folder, as ibek does, agents can read sibling
+projects but write only to this one. <code class="docutils literal notranslate"><span class="pre">--writable-parent</span></code> lets them write to
+them all, so t3-pod must not be installed or checked out there.</p>
+<p>If T3 doesn’t start, see its log in <code class="docutils literal notranslate"><span class="pre">~/.local/share/t3-pod/&lt;key&gt;/t3.log</span></code>.</p>
+</section>
+<section id="when-t3-pod-asks-for-approval-again">
+<h2>When t3-pod asks for approval again<a class="headerlink" href="#when-t3-pod-asks-for-approval-again" title="Link to this heading">#</a></h2>
+<p>Approval covers <code class="docutils literal notranslate"><span class="pre">initializeCommand</span></code>, <code class="docutils literal notranslate"><span class="pre">.devcontainer/</span></code>, the Dockerfile and
+everything in the build context, including ignored and untracked files. Any
+change there needs approval again, and the prompt doesn’t say which file
+changed.</p>
+<p>By default the build context is the Dockerfile’s folder. If that is the project
+root, even <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">add</span></code> can trigger it. Set <code class="docutils literal notranslate"><span class="pre">build.context</span></code> to a narrower folder
+to avoid this.</p>
+<p>t3-pod asks on <strong>every</strong> launch if the project has any of these:</p>
+<ul class="simple">
+<li><p>an <code class="docutils literal notranslate"><span class="pre">initializeCommand</span></code> other than <code class="docutils literal notranslate"><span class="pre">mkdir</span> <span class="pre">-p</span></code> with one absolute path</p></li>
+<li><p>extra build options</p></li>
+<li><p>build inputs outside the project, symlinks (such as those in a <code class="docutils literal notranslate"><span class="pre">.venv</span></code>) or
+special files</p></li>
+</ul>
+<p><code class="docutils literal notranslate"><span class="pre">--yes</span></code> never approves host code. It refuses to launch instead.</p>
+</section>
+<section id="profiles">
+<h2>Profiles<a class="headerlink" href="#profiles" title="Link to this heading">#</a></h2>
+<p>Both the dedicated image and devcontainers use one of two profiles.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p></p></th>
+<th class="head"><p>Default</p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">--strict</span></code></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>User</p></td>
+<td><p>root, which is your account</p></td>
+<td><p>uid 1000, mapped to your account</p></td>
+</tr>
+<tr class="row-odd"><td><p>Capabilities</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">CHOWN</span> <span class="pre">DAC_OVERRIDE</span> <span class="pre">FOWNER</span> <span class="pre">SETUID</span> <span class="pre">SETGID</span> <span class="pre">SETFCAP</span></code></p></td>
+<td><p>none</p></td>
+</tr>
+<tr class="row-even"><td><p>Root filesystem</p></td>
+<td><p>writable</p></td>
+<td><p>read-only</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">apt</span> <span class="pre">install</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>no</p></td>
+</tr>
+<tr class="row-even"><td><p>Container at exit</p></td>
+<td><p>stopped and kept</p></td>
+<td><p>removed</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>In the default profile, root in the container is your own account, as in VS
+Code.</p>
+<section id="the-kept-container">
+<h3>The kept container<a class="headerlink" href="#the-kept-container" title="Link to this heading">#</a></h3>
+<p>The next launch reuses the container, so installed packages and virtual
+environments are still there and only <code class="docutils literal notranslate"><span class="pre">postStartCommand</span></code> runs. t3-pod recreates
+it, and says why, when any of these change:</p>
+<ul class="simple">
+<li><p>the t3-pod version or workspace image</p></li>
+<li><p>files under <code class="docutils literal notranslate"><span class="pre">.devcontainer/</span></code> or the Dockerfile</p></li>
+<li><p>the profile, the choice of image or the mounts, including provider and
+environment file options</p></li>
+<li><p>your Git <code class="docutils literal notranslate"><span class="pre">user.name</span></code> or <code class="docutils literal notranslate"><span class="pre">user.email</span></code></p></li>
+</ul>
+<p>Changing a build context file outside <code class="docutils literal notranslate"><span class="pre">.devcontainer/</span></code> can ask for approval
+again without rebuilding the container. <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">reset</span></code> forces a rebuild. T3
+threads, cache volumes and provider profiles stay. Switching to <code class="docutils literal notranslate"><span class="pre">--strict</span></code> also
+removes the kept container.</p>
+<p>If a later launch fails, t3-pod still keeps the container, unless it fails the
+safety checks. If it keeps failing to start, run <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">reset</span></code>. A new container
+whose first launch fails is removed.</p>
+<p>After switching profiles, delete virtual environments such as <code class="docutils literal notranslate"><span class="pre">.tox</span></code> and let
+the tools rebuild them. They point at a Python in the other profile’s home.</p>
+</section>
+<section id="install-packages-with-apt">
+<h3>Install packages with apt<a class="headerlink" href="#install-packages-with-apt" title="Link to this heading">#</a></h3>
+<p>In the default profile, run this in a T3 terminal or <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">shell</span></code>:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>apt-get<span class="w"> </span>update
+apt-get<span class="w"> </span>install<span class="w"> </span>-y<span class="w"> </span>graphviz
+</pre></div>
+</div>
+<p>Packages stay until the container is recreated. t3-pod switches the Ubuntu and
+Launchpad PPA sources to HTTPS. Any other repository must already use
+<code class="docutils literal notranslate"><span class="pre">https://</span></code>, or it gets <code class="docutils literal notranslate"><span class="pre">403</span> <span class="pre">Forbidden</span></code>.</p>
+<p>If you launch with <code class="docutils literal notranslate"><span class="pre">--allow</span></code>, include <code class="docutils literal notranslate"><span class="pre">archive.ubuntu.com</span></code>,
+<code class="docutils literal notranslate"><span class="pre">security.ubuntu.com</span></code> and, for PPAs, <code class="docutils literal notranslate"><span class="pre">ppa.launchpadcontent.net</span></code>.</p>
+</section>
+</section>
+<section id="what-t3-pod-does-with-your-configuration">
+<h2>What t3-pod does with your configuration<a class="headerlink" href="#what-t3-pod-does-with-your-configuration" title="Link to this heading">#</a></h2>
+<section id="what-works-as-in-vs-code">
+<h3>What works as in VS Code<a class="headerlink" href="#what-works-as-in-vs-code" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">build</span></code>, <code class="docutils literal notranslate"><span class="pre">image</span></code> and features</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">initializeCommand</span></code> and every lifecycle hook except <code class="docutils literal notranslate"><span class="pre">postAttachCommand</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">containerEnv</span></code> and <code class="docutils literal notranslate"><span class="pre">remoteEnv</span></code></p></li>
+<li><p>bind and named volume <code class="docutils literal notranslate"><span class="pre">mounts</span></code>, <code class="docutils literal notranslate"><span class="pre">workspaceMount</span></code> and <code class="docutils literal notranslate"><span class="pre">workspaceFolder</span></code></p></li>
+</ul>
+</section>
+<section id="what-is-replaced">
+<h3>What is replaced<a class="headerlink" href="#what-is-replaced" title="Link to this heading">#</a></h3>
+<ul>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">runArgs</span></code></strong> are kept, dropped or refused by rule:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p><code class="docutils literal notranslate"><span class="pre">runArgs</span></code> entry</p></th>
+<th class="head"><p>Rule</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--security-opt=label=disable</span></code></p></td>
+<td><p>kept (t3-pod sets it too)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--security-opt=label=type:container_runtime_t</span></code></p></td>
+<td><p>kept, as <code class="docutils literal notranslate"><span class="pre">label=disable</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--net=host</span></code>, <code class="docutils literal notranslate"><span class="pre">--network=host</span></code></p></td>
+<td><p>dropped and listed in the summary: it would bypass the HTTPS broker</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--device=/dev/net/tun</span></code></p></td>
+<td><p>dropped quietly: a claude-sandbox leftover</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--security-opt=unmask=/proc/*</span></code></p></td>
+<td><p>dropped and listed: a claude-sandbox leftover</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">-e</span></code>/<code class="docutils literal notranslate"><span class="pre">--env</span> <span class="pre">NAME=value</span></code></p></td>
+<td><p>kept, like <code class="docutils literal notranslate"><span class="pre">containerEnv</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-v</span></code>/<code class="docutils literal notranslate"><span class="pre">--volume</span></code>, <code class="docutils literal notranslate"><span class="pre">--mount</span></code></p></td>
+<td><p>reviewed like <code class="docutils literal notranslate"><span class="pre">mounts</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>anything else</p></td>
+<td><p>refused, naming the option</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>HTTPS goes through the host’s proxy. X11 and EPICS UDP discovery are
+unavailable. For Channel Access, use <a class="reference internal" href="tcp-relay.html#epics-ca-tcp"><span class="std std-ref">TCP name servers</span></a>.</p>
+</li>
+<li><p><strong>User:</strong> always <code class="docutils literal notranslate"><span class="pre">root</span></code>, or <code class="docutils literal notranslate"><span class="pre">ubuntu</span></code> with <code class="docutils literal notranslate"><span class="pre">--strict</span></code>.</p></li>
+<li><p><strong>Terminal config:</strong> python-copier-template projects mount your whole
+<code class="docutils literal notranslate"><span class="pre">~/.config/terminal-config</span></code> at <code class="docutils literal notranslate"><span class="pre">/user-terminal-config</span></code>. t3-pod mounts your
+<a class="reference internal" href="provider-profiles.html"><span class="std std-doc">provider profile</span></a>’s folder there instead, as in the
+dedicated image. It is the same folder unless you use <code class="docutils literal notranslate"><span class="pre">--config-profile</span></code>.</p>
+<ul class="simple">
+<li><p>The folder is read/write, even if the project asks for read-only, and
+includes the shell history your VS Code devcontainers use. <strong>Agents can
+read and change everything in it</strong> except <code class="docutils literal notranslate"><span class="pre">bashrc</span></code>, <code class="docutils literal notranslate"><span class="pre">zshrc</span></code>, <code class="docutils literal notranslate"><span class="pre">inputrc</span></code> and
+<code class="docutils literal notranslate"><span class="pre">.env</span></code>, which are read-only if they exist at launch.</p></li>
+<li><p>As in VS Code, the image creates any missing shell file there when the
+first shell starts. The next launch makes it read-only and recreates the
+container.</p></li>
+<li><p>Starting bash inside another shell can cut the shared history to 2,000
+lines. This happens in VS Code too, but not in the dedicated image.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">--isolated</span></code> mounts none of this. History then stays in the container, or
+is lost at exit with <code class="docutils literal notranslate"><span class="pre">--strict</span></code>.</p></li>
+</ul>
+<p>Projects that don’t mount terminal-config get only the provider files and
+<code class="docutils literal notranslate"><span class="pre">.env</span></code>. No other writable mount may contain the terminal-config folder.</p>
+</li>
+<li><p><strong>Named volumes</strong> are renamed for each project, so an agent can’t tamper with
+caches that your VS Code containers use. The first launch downloads their
+contents again.</p></li>
+<li><p><strong>T3 threads</strong> are separate from the dedicated image’s threads.</p></li>
+<li><p><strong>Git identity:</strong> only your global <code class="docutils literal notranslate"><span class="pre">user.name</span></code> and <code class="docutils literal notranslate"><span class="pre">user.email</span></code> are passed in.</p></li>
+</ul>
+</section>
+<section id="devcontainer-refused">
+<span id="what-is-refused"></span><h3>What is refused<a class="headerlink" href="#devcontainer-refused" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p>Docker Compose devcontainers</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">privileged</span></code>, <code class="docutils literal notranslate"><span class="pre">capAdd</span></code> and <code class="docutils literal notranslate"><span class="pre">securityOpt</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">HOME</span></code>, <code class="docutils literal notranslate"><span class="pre">HTTPS_PROXY</span></code>, <code class="docutils literal notranslate"><span class="pre">https_proxy</span></code>, <code class="docutils literal notranslate"><span class="pre">IS_SANDBOX</span></code> or <code class="docutils literal notranslate"><span class="pre">T3_POD_*</span></code> in
+<code class="docutils literal notranslate"><span class="pre">containerEnv</span></code> or <code class="docutils literal notranslate"><span class="pre">runArgs</span></code>, because t3-pod sets them</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">DOCKER_HOST</span></code> or <code class="docutils literal notranslate"><span class="pre">CONTAINER_HOST</span></code></p></li>
+<li><p>mount types other than bind and named volume</p></li>
+<li><p>mounts, even read-only, of:</p>
+<ul>
+<li><p>a host Podman or Docker socket, or a folder containing one</p></li>
+<li><p>a folder that is or contains your home, the terminal-config folder, t3-pod’s
+state, <code class="docutils literal notranslate"><span class="pre">~/.config/t3-pod</span></code> or <code class="docutils literal notranslate"><span class="pre">$XDG_RUNTIME_DIR</span></code>, apart from the
+terminal-config mount that t3-pod replaces</p></li>
+<li><p>Podman’s storage or configuration</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">docker</span></code>, <code class="docutils literal notranslate"><span class="pre">gcr</span></code>, <code class="docutils literal notranslate"><span class="pre">gnupg</span></code>, <code class="docutils literal notranslate"><span class="pre">keyring</span></code>, <code class="docutils literal notranslate"><span class="pre">systemd</span></code> or <code class="docutils literal notranslate"><span class="pre">t3-pod</span></code> in
+<code class="docutils literal notranslate"><span class="pre">$XDG_RUNTIME_DIR</span></code>, whose sockets control your host session or other t3-pod
+sessions. Other folders there, such as a read-only <code class="docutils literal notranslate"><span class="pre">bindfs</span></code> view, are allowed</p></li>
+</ul>
+</li>
+<li><p>writable mounts that contain the t3-pod installation</p></li>
+</ul>
+<p>A project directly in your home that mounts its parent is therefore refused.
+Move it into a folder of its own. Bind mounts don’t include filesystems mounted
+below them.</p>
+</section>
+</section>
+<section id="what-the-project-image-needs">
+<h2>What the project image needs<a class="headerlink" href="#what-the-project-image-needs" title="Link to this heading">#</a></h2>
+<p>t3-pod’s own tools are mounted read-only at <code class="docutils literal notranslate"><span class="pre">/t3pod</span></code>. <code class="docutils literal notranslate"><span class="pre">gh</span></code>, <code class="docutils literal notranslate"><span class="pre">glab</span></code>, <code class="docutils literal notranslate"><span class="pre">gh-auth</span></code> and
+<code class="docutils literal notranslate"><span class="pre">verify-sandbox</span></code> need <code class="docutils literal notranslate"><span class="pre">/usr/bin/python3</span></code> in the project’s image, and
+<code class="docutils literal notranslate"><span class="pre">verify-sandbox</span></code> also needs <code class="docutils literal notranslate"><span class="pre">/usr/bin/curl</span></code>. For <a class="reference internal" href="tcp-relay.html"><span class="std std-doc">TCP grants</span></a>, use
+the image’s own <code class="docutils literal notranslate"><span class="pre">ssh</span></code> or <code class="docutils literal notranslate"><span class="pre">telnet</span></code>.</p>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="tcp-relay.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Reach devices over TCP</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="installation.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Build and install from source</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#launch-it">Launch it</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#when-t3-pod-asks-for-approval-again">When t3-pod asks for approval again</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#profiles">Profiles</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#the-kept-container">The kept container</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#install-packages-with-apt">Install packages with apt</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#what-t3-pod-does-with-your-configuration">What t3-pod does with your configuration</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#what-works-as-in-vs-code">What works as in VS Code</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#what-is-replaced">What is replaced</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#devcontainer-refused">What is refused</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#what-the-project-image-needs">What the project image needs</a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  
+  <div class="tocsection editthispage">
+    <a href="https://github.com/DiamondLightSource/t3-pod/edit/0.3.1/docs/how-to/devcontainer.md">
+      <i class="fa-solid fa-pencil"></i>
+      
+      
+        
+          Edit on GitHub
+        
+      
+    </a>
+  </div>
+</div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="../_sources/how-to/devcontainer.md.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>
