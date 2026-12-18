@@ -52,6 +52,18 @@ worktree shares its repository's `.git`.
 CI on `main` or a tag has no PR to watch. Use a background Bash loop that
 exits when the run completes, then `t3_background_wait` with its task id.
 
+## Python and uv
+
+The dedicated image's uv and `UV_PROJECT_ENVIRONMENT=.venv-pod` need
+nothing extra.
+
+In a devcontainer pod, the devcontainer's own uv and
+`UV_PROJECT_ENVIRONMENT` are meant for the project it was launched from.
+Use them as they are for that project. For another repository in the
+workspace, they may be too old or install into the launch project's
+environment, so use the pod's uv and a pod-only environment:
+`UV_PROJECT_ENVIRONMENT=.venv-pod /t3pod/opt/uv/uv run pytest`.
+
 ## Shell traps
 
 - Ubuntu 26.04's separate `test` program reports files on read-only mounts
