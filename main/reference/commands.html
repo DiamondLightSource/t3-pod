@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Command reference &#8212; t3-pod 0.2.2.dev46+g6cea5c27d documentation</title>
+    <title>Command reference &#8212; t3-pod 0.3.1.dev3+g3750d691e documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=5c2c9da5"></script>
+    <script src="../_static/documentation_options.js?v=4aa36d77"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -489,8 +489,9 @@
   <section id="command-reference">
 <h1>Command reference<a class="headerlink" href="#command-reference" title="Link to this heading">#</a></h1>
 <p>Run these in a <strong>host terminal</strong> in the project folder, or add
-<code class="docutils literal notranslate"><span class="pre">--project</span> <span class="pre">PATH</span></code>. For the access commands, <code class="docutils literal notranslate"><span class="pre">--project</span></code> goes after the command
-name. <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">--help</span></code> shows the launch options for your installed version. The
+<code class="docutils literal notranslate"><span class="pre">--project</span> <span class="pre">PATH</span></code>, or <code class="docutils literal notranslate"><span class="pre">--pod</span> <span class="pre">NAME</span></code> to choose a pod by the name that
+<code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">list</span></code> shows. For the access commands, <code class="docutils literal notranslate"><span class="pre">--project</span></code> and <code class="docutils literal notranslate"><span class="pre">--pod</span></code> go after
+the command name. <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">--help</span></code> shows the launch options for your installed version. The
 access commands have their own help, such as <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">https</span> <span class="pre">--help</span></code>.</p>
 <section id="start-or-join-a-session">
 <h2>Start or join a session<a class="headerlink" href="#start-or-join-a-session" title="Link to this heading">#</a></h2>
@@ -537,19 +538,22 @@ access commands have their own help, such as <code class="docutils literal notra
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">status</span></code></p></td>
 <td><p><a class="reference internal" href="../how-to/terminal.html#project-status"><span class="std std-ref">Show what the project can reach</span></a>: network, mounts and grants. Without a session, shows what the next launch would use</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">verify</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">list</span></code></p></td>
+<td><p><a class="reference internal" href="../how-to/terminal.html#pod-names"><span class="std std-ref">List every pod</span></a> by name: running or not, image, folders and GitHub grants</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">verify</span></code></p></td>
 <td><p><a class="reference internal" href="../how-to/verify-workspace.html"><span class="std std-doc">Check the isolation</span></a> of a running session</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">stop</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">stop</span></code></p></td>
 <td><p>End the session, even with terminals attached</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">reset</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">reset</span></code></p></td>
 <td><p>Remove the stopped container and saved launch options. Keeps files, T3 threads and logins in provider profiles</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">build</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">build</span></code></p></td>
 <td><p><a class="reference internal" href="../how-to/installation.html"><span class="std std-doc">Build the dedicated image</span></a> on this host</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">--version</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">--version</span></code></p></td>
 <td><p>Show the installed version</p></td>
 </tr>
 </tbody>
@@ -656,25 +660,28 @@ a session, and t3-pod
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--writable-parent</span></code></p></td>
 <td><p>Let agents write to the devcontainer’s parent workspace</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--strict</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--name</span> <span class="pre">NAME</span></code></p></td>
+<td><p><a class="reference internal" href="../how-to/terminal.html#pod-names"><span class="std std-ref">Name the pod</span></a> instead of after its folder. Lowercase letters, digits and hyphens; unique. Kept for later launches</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--strict</span></code></p></td>
 <td><p>Run as uid 1000 with a read-only system and no <code class="docutils literal notranslate"><span class="pre">apt</span></code>. Removes the container at exit</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--isolated</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--isolated</span></code></p></td>
 <td><p>Use <a class="reference internal" href="../how-to/provider-profiles.html#isolated-logins"><span class="std std-ref">separate agent logins and settings</span></a>, not your shared ones</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--config-profile</span> <span class="pre">NAME</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--config-profile</span> <span class="pre">NAME</span></code></p></td>
 <td><p>Use a separate, persistent <a class="reference internal" href="../how-to/provider-profiles.html"><span class="std std-doc">provider profile</span></a></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--env-file</span> <span class="pre">PATH</span></code>, <code class="docutils literal notranslate"><span class="pre">--no-env-file</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--env-file</span> <span class="pre">PATH</span></code>, <code class="docutils literal notranslate"><span class="pre">--no-env-file</span></code></p></td>
 <td><p>Choose another environment file, or none</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--no-gh-auth</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--no-gh-auth</span></code></p></td>
 <td><p>Skip all GitHub grants at startup</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--show-access</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--show-access</span></code></p></td>
 <td><p>Show the full access summary. Not remembered</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">-y</span></code>, <code class="docutils literal notranslate"><span class="pre">--yes</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">-y</span></code>, <code class="docutils literal notranslate"><span class="pre">--yes</span></code></p></td>
 <td><p>Approve prompts, except new or changed devcontainer host code. Not remembered</p></td>
 </tr>
 </tbody>

@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Work from the terminal &#8212; t3-pod 0.2.2.dev46+g6cea5c27d documentation</title>
+    <title>Work from the terminal &#8212; t3-pod 0.3.1.dev3+g3750d691e documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=5c2c9da5"></script>
+    <script src="../_static/documentation_options.js?v=4aa36d77"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -641,8 +641,9 @@ once. A closed owner terminal stops the session without asking.</p>
 <section id="project-status">
 <span id="see-what-a-project-can-reach"></span><h2>See what a project can reach<a class="headerlink" href="#project-status" title="Link to this heading">#</a></h2>
 <p>Run <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">status</span></code> on the host, in the project folder or with
-<code class="docutils literal notranslate"><span class="pre">--project</span> <span class="pre">PATH</span></code>:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Project       ~/code/demo
+<code class="docutils literal notranslate"><span class="pre">--project</span> <span class="pre">PATH</span></code> or <code class="docutils literal notranslate"><span class="pre">--pod</span> <span class="pre">NAME</span></code>:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Pod           demo (dedicated, launched from ~/code/demo)
+Project       ~/code/demo
 Session       Running. This is the access in force now.
 Image         Dedicated t3-pod image
 Profile       Default (root with six capabilities, writable system)
@@ -660,6 +661,32 @@ GitLab        none
 real mounts, so it includes grants changed since launch. Otherwise it shows
 what the next plain <code class="docutils literal notranslate"><span class="pre">t3-pod</span></code> would use, from saved options and host defaults,
 and marks what only a launch can settle. It starts and changes nothing.</p>
+</section>
+<section id="pod-names">
+<span id="tell-pods-apart"></span><h2>Tell pods apart<a class="headerlink" href="#pod-names" title="Link to this heading">#</a></h2>
+<p>Each pod has a name: its folder’s name, made safe for prompts and commands
+and given a <code class="docutils literal notranslate"><span class="pre">-2</span></code>, <code class="docutils literal notranslate"><span class="pre">-3</span></code> suffix if another pod already has it. Choose one at
+launch with <code class="docutils literal notranslate"><span class="pre">--name</span> <span class="pre">NAME</span></code>. A name never changes on its own, and it shows in
+<code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">status</span></code>, the access summary, the hints the in-pod <code class="docutils literal notranslate"><span class="pre">gh-auth</span></code> prints
+and the <code class="docutils literal notranslate"><span class="pre">[t3-pod</span> <span class="pre">NAME]</span></code> prompt tag of <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">shell</span></code>. T3’s own terminals show
+the tag too in the dedicated image, but not in a devcontainer, whose prompt
+comes from the project’s image. <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">list</span></code> shows them all:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>NAME          STATE    MODE          LAUNCH FOLDER        MOUNTED ROOT       GITHUB
+builder2ibek  running  devcontainer  ~/work/builder2ibek  ~/work (writable)  readonly, edit
+work          stopped  dedicated     ~/work               ~/work             -
+</pre></div>
+</div>
+<p>Every command that takes <code class="docutils literal notranslate"><span class="pre">--project</span> <span class="pre">PATH</span></code> also takes <code class="docutils literal notranslate"><span class="pre">--pod</span> <span class="pre">NAME</span></code>, as in
+<code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">gh-auth</span> <span class="pre">--pod</span> <span class="pre">builder2ibek</span> <span class="pre">--grant</span> <span class="pre">edit</span></code>. Without either, the current
+folder picks the pod. A devcontainer launched with <code class="docutils literal notranslate"><span class="pre">--writable-parent</span></code>, or one
+that mounts its parent read-only, also mounts the folders beside it, so two
+pods can share a folder. Then a command run there names the other running
+pod on stderr:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Applying to pod work (dedicated). Pod builder2ibek (devcontainer) also mounts this folder; use --pod builder2ibek for it.
+</pre></div>
+</div>
+<p>Pods launched before names existed get one the next time a command uses
+them, and show in <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">list</span></code> from then on.</p>
 </section>
 <section id="open-desktop-links">
 <h2>Open desktop links<a class="headerlink" href="#open-desktop-links" title="Link to this heading">#</a></h2>
@@ -727,6 +754,7 @@ If a link fails, copy its address or right-click a Linked Item and choose
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#python-projects">Python projects in the dedicated image</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#sessions">Sessions</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#project-status">See what a project can reach</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#pod-names">Tell pods apart</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#open-desktop-links">Open desktop links</a></li>
 </ul>
   </nav></div>

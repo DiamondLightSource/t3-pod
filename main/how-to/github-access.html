@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Give a workspace GitHub access &#8212; t3-pod 0.2.2.dev46+g6cea5c27d documentation</title>
+    <title>Give a workspace GitHub access &#8212; t3-pod 0.3.1.dev3+g3750d691e documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=5c2c9da5"></script>
+    <script src="../_static/documentation_options.js?v=4aa36d77"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -603,6 +603,13 @@ gh-auth<span class="w"> </span>edit<span class="w"> </span>gh<span class="w"> </
 <span class="w">  </span>-f<span class="w"> </span><span class="nv">head</span><span class="o">=</span>my-branch<span class="w"> </span>-f<span class="w"> </span><span class="nv">base</span><span class="o">=</span>main<span class="w"> </span>-f<span class="w"> </span><span class="nv">title</span><span class="o">=</span>Example
 </pre></div>
 </div>
+<p><code class="docutils literal notranslate"><span class="pre">gh-auth</span> <span class="pre">--list</span></code> prints only profile names on stdout. On stderr it names the
+pod and, when no profile but <code class="docutils literal notranslate"><span class="pre">readonly</span></code> is granted, the host command that
+grants one to this pod, such as
+<code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">gh-auth</span> <span class="pre">--pod</span> <span class="pre">builder2ibek</span> <span class="pre">--grant</span> <span class="pre">NAME</span></code>. A <code class="docutils literal notranslate"><span class="pre">gh-auth</span> <span class="pre">NAME</span> <span class="pre">git</span> <span class="pre">...</span></code>
+for a profile this pod lacks, or a refused <code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">api</span></code> call, prints the same
+hint. If several pods share a folder, run that command as printed: in the
+folder alone it might reach <a class="reference internal" href="terminal.html#pod-names"><span class="std std-ref">another pod</span></a>.</p>
 <p>T3’s <strong>Create PR</strong> button can’t use a broker grant. Ask the agent to create the
 pull request, or use the commands above.</p>
 <p>If a write fails, check GitHub before trying again, in case it went through.
