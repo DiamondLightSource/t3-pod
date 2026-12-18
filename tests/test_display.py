@@ -91,7 +91,8 @@ def test_attach_command_locks_down_the_client():
         assert flag in command
     for flag in ("--speaker=disabled", "--microphone=disabled", "--webcam=no"):
         assert flag in command
-    assert "--reconnect=no" in command
+    for flag in ("--reconnect=no", "--xsettings=no", "--system-tray=no", "--bell=no"):
+        assert flag in command
 
 
 def test_show_attaches_then_withdraws_the_forward(
@@ -224,3 +225,31 @@ def test_client_output_cannot_control_the_terminal(capsys: pytest.CaptureFixture
     script = "import sys; sys.stdout.write('\\x1b]52;c;aGk=\\x07bye\\n'); sys.exit(3)"
     assert display.run_client([sys.executable, "-c", script]) == 3
     assert capsys.readouterr().out == "?]52;c;aGk=?bye\n"
+
+
+def test_client_is_ended_when_the_launcher_is_stopped(monkeypatch: pytest.MonkeyPatch):
+    script = "import time; print('up', flush=True); time.sleep(60)"
+    procs: list[Any] = []
+    real = subprocess.Popen
+
+    def track(*args: Any, **kwargs: Any) -> Any:
+        procs.append(real(*args, **kwargs))
+        return procs[-1]
+
+    def stop(*_: object, **__: object) -> None:
+        raise SystemExit(143)  # what the launcher's SIGTERM handler raises
+
+    monkeypatch.setattr(display.subprocess, "Popen", track)
+    monkeypatch.setattr("builtins.print", stop)
+    with pytest.raises(SystemExit):
+        display.run_client([sys.executable, "-c", script])
+    assert procs[0].poll() is not None
+
+
+def test_client_does_not_learn_the_ssh_agent(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    monkeypatch.setenv("SSH_AUTH_SOCK", "/run/agent.sock")
+    script = "import os; print(os.environ.get('SSH_AUTH_SOCK'))"
+    assert display.run_client([sys.executable, "-c", script]) == 0
+    assert capsys.readouterr().out == "None\n"

@@ -49,6 +49,8 @@ with `apt-get update && apt-get install x11-apps`.
   forwarded loopback port. They also need the display's random password,
   which only you and the workspace can read.
 - The display stops with the session.
+- A window from the workspace can grab your keyboard, so keep the display
+  open only while you use it.
 
 See the [security model](workspace-display)
 for what this exposes.

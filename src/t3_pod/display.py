@@ -39,6 +39,10 @@ LOCKDOWN = (
     "--remote-logging=no",
     # A lost connection ends the client, so its port is not retried later.
     "--reconnect=no",
+    # Not the host's X resources, tray or bell.
+    "--xsettings=no",
+    "--system-tray=no",
+    "--bell=no",
 )
 
 
@@ -147,14 +151,27 @@ def read_password(cid: str, timeout: float = 30) -> bytes:
 def run_client(command: list[str]) -> int:
     """Run the xpra client, with control characters in its output replaced.
     It prints messages and names that the pod's server chooses."""
-    with subprocess.Popen(
-        command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT
-    ) as client:
-        assert client.stdout
+    # The client would tell the server where the host's SSH agent is.
+    env = {k: v for k, v in os.environ.items() if k != "SSH_AUTH_SOCK"}
+    client = subprocess.Popen(
+        command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env
+    )
+    assert client.stdout
+    try:
         for line in client.stdout:
             text = line.decode(errors="replace").rstrip("\n")
             print("".join(c if c.isprintable() else "?" for c in text), flush=True)
-    return client.returncode
+        return client.wait()
+    finally:
+        # On SIGTERM or Ctrl-C, end the client so the forward is withdrawn.
+        if client.poll() is None:
+            client.terminate()
+            try:
+                client.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                client.kill()
+                client.wait()
+        client.stdout.close()
 
 
 def show(workspace: Workspace) -> int:
