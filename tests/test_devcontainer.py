@@ -1064,12 +1064,12 @@ def test_container_lifecycle(project: Path, shared: bool):
     kill.assert_called_once()
     start = popen.call_args.args[0][-1]
     assert "export NODE_USE_ENV_PROXY=1; exec t3 " in start
-    assert "gh-auth" in start and "verify-sandbox" in start
+    assert all(f"skills/{name}" in start for name in devcontainer.SKILL_NAMES)
     assert "~/.agents/skills" in start
     assert ("~/.claude/skills" in start) != shared
     if profile:
         assert not (profile / ".claude/skills").exists()
-        for name in ("gh-auth", "verify-sandbox"):
+        for name in devcontainer.SKILL_NAMES:
             assert (bridge / name / "SKILL.md").readlink() == Path(
                 f"/t3pod/etc/codex/skills/{name}/SKILL.md"
             )
@@ -1088,7 +1088,7 @@ def test_container_lifecycle(project: Path, shared: bool):
     assert reuse.call_args.args[0]["pod name"] == "ibek-pod"
     expected = json.loads((plan.folder / "expected.json").read_text())
     assert ["/t3pod", "image", "imageid", False] in expected["mounts"]
-    for name in ("gh-auth", "verify-sandbox"):
+    for name in devcontainer.SKILL_NAMES:
         target = f"/etc/claude-code/.claude/skills/{name}"
         mount = [target, "bind", str(bridge / name), False]
         assert (mount in expected["mounts"]) == shared

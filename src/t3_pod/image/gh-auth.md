@@ -17,7 +17,8 @@ even if T3's instructions prefer them: `pull_request_create`,
 signed T3 in to GitHub with write access. T3's read, link and watch tools
 are fine.
 
-The bundled gh lacks `gh pr`, including `gh pr merge`. After any write
+The bundled gh lacks `gh pr`, including `gh pr merge`, and `--jq`, so pipe
+JSON to `python3 -c`. After any write
 attempt, check GitHub before retrying. Retry only if the action is still
 needed. Report uncertain outcomes and stop.
 
@@ -39,9 +40,15 @@ readonly access. Report the resulting link without narrating routine
 permission failures.
 
 Use `gh api repos/OWNER/REPO/issues` for the automatic readonly profile.
-Use `gh-auth NAME git fetch origin`, `gh-auth NAME git push origin HEAD`
+Use `gh-auth NAME git fetch origin`,
+`gh-auth NAME git push origin HEAD:refs/heads/BRANCH`
 or `gh-auth NAME gh api repos/OWNER/REPO/pulls` with a named profile.
-To create a PR:
+gh-auth routes SSH and HTTPS GitHub URLs to the broker, so an SSH `origin`
+works. Plain `git` to an SSH `origin` fails. Branches T3 creates track
+`main`, so a bare `git push` can target `main`: always push with an explicit
+refspec, here and in any push command you give the user for the host. A push that changes
+`.github/workflows` needs the token's Workflows permission, so check with
+the user before unattended work that depends on one. To create a PR:
 
 ```bash
 sha=$(git rev-parse HEAD)
@@ -53,7 +60,11 @@ Check that `head.sha` in the reply equals `$sha`, then link the PR with
 `link_pull_request` if that tool is available.
 
 The broker supports gh api with GET, POST, PATCH, merge-only PUT
-and `-f` string fields. These examples create and close an issue.
+and `-f` string fields. It allows a fixed list of calls. Known refusals:
+`issues/comments/ID` (read `issues/NUMBER/comments`), editing a release
+(give the user the text to paste) and repositories whose name starts with
+a dot, such as `.claude` (the user pushes and pulls on the host).
+These examples create and close an issue.
 
 ```bash
 gh-auth NAME gh api repos/OWNER/REPO/issues -X POST -f title=TITLE -f body=BODY

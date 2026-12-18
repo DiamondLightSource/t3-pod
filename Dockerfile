@@ -39,6 +39,7 @@ COPY --chmod=0755 ${IMAGE_DIR}/verify-sandbox ${IMAGE_DIR}/start ${IMAGE_DIR}/t3
 RUN t3-browser --version
 COPY ${IMAGE_DIR}/SKILL.md /etc/codex/skills/verify-sandbox/SKILL.md
 COPY ${IMAGE_DIR}/gh-auth.md /etc/codex/skills/gh-auth/SKILL.md
+COPY ${IMAGE_DIR}/t3-pod.md /etc/codex/skills/t3-pod/SKILL.md
 RUN mkdir -p /root/.user-terminal-config /etc/claude-code/.claude && ln -s /etc/codex/skills /etc/claude-code/.claude/skills && ln -s /root/.claude /root/.codex /root/.claude.json /root/.user-terminal-config/
 # Mounted inside /root, which the preview browser's uid 1000 cannot enter.
 RUN ln -s /root/.user-terminal-config /user-terminal-config

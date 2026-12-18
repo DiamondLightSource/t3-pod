@@ -301,6 +301,7 @@ def test_installed_image():
         "provider_auth.py",
         "gh-auth",
         "gh-auth.md",
+        "t3-pod.md",
         "verify-sandbox",
         "start",
         "t3-browser",
