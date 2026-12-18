@@ -23,9 +23,9 @@ if [[ ${T3_POD_SHARED:-0} == 1 || ${T3_POD_ENV:-0} == 1 ]]; then
 fi
 if [[ ${T3_POD_SHARED:-0} != 1 ]]; then
     mkdir -p /root/.claude/skills
-    ln -sfn /etc/codex/skills/{verify-sandbox,gh-auth} /root/.claude/skills/
+    ln -sfn /etc/codex/skills/{verify-sandbox,gh-auth,t3-pod} /root/.claude/skills/
 fi
-ln -sfn /etc/codex/skills/{verify-sandbox,gh-auth} /root/.agents/skills/
+ln -sfn /etc/codex/skills/{verify-sandbox,gh-auth,t3-pod} /root/.agents/skills/
 # T3 finds its preview browser here, so it does not download another.
 mkdir -p /root/.t3/tools
 rm -rf /root/.t3/tools/chrome-headless-shell

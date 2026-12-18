@@ -63,6 +63,7 @@ HOOKS = (
     "postStartCommand",
 )
 SKILLS = "/t3pod/etc/codex/skills"
+SKILL_NAMES = ("gh-auth", "verify-sandbox", "t3-pod")
 
 
 def config_file(project: Path) -> Path | None:
@@ -601,7 +602,7 @@ class Plan:
             binds += provider_mounts(profile, self.workspace[0], env_file, self.home)
         if profile:
             # Claude's managed skills, without writing to the shared ~/.claude.
-            for name in ("gh-auth", "verify-sandbox"):
+            for name in SKILL_NAMES:
                 skill = bridge / name
                 skill.mkdir()
                 (skill / "SKILL.md").symlink_to(f"{SKILLS}/{name}/SKILL.md")
@@ -669,7 +670,7 @@ class Plan:
             cid = self.up()
             workspace.record.write_text(cid)
             # The dedicated image's start script, for this user's home.
-            sources = f"{SKILLS}/gh-auth {SKILLS}/verify-sandbox"
+            sources = " ".join(f"{SKILLS}/{name}" for name in SKILL_NAMES)
             start = f"mkdir -p ~/.agents/skills; ln -sfn {sources} ~/.agents/skills/; "
             if not profile:
                 start += (
