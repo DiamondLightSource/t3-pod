@@ -38,8 +38,8 @@ project gets its own.
 
 - One thread per task. Start a new one rather than changing topic.
 - For parallel work in one repository, start threads in a new worktree, so
-  their changes don't collide. Worktrees live in the container: push a branch to
-  see it on the host.
+  their changes don't collide. Worktree files live in the container, but their
+  branches and commits are in the host repository.
 - Ask an agent to have another one review its work before you merge.
 
 More on the [Python tools](python-projects).

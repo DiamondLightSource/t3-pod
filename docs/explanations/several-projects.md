@@ -7,6 +7,7 @@ for each.
 
 - Agents can change everything in the folder, so keep only trusted projects
   there.
-- Worktrees stay in the volume: push a branch to see it on the host.
+- Worktree files stay in the volume. Their branches and commits are in the
+  host repository.
 - Walkthrough: [](../tutorials/many-projects.md); Python tools:
   [](../how-to/terminal.md).

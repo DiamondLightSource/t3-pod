@@ -35,7 +35,7 @@
       "strokeWidth": 2,
       "text": "Outside",
       "textAlign": "left",
-      "updated": 1797583055983,
+      "updated": 1797583513854,
       "version": 1,
       "versionNonce": 1375673628,
       "verticalAlign": "top"
@@ -72,7 +72,7 @@
       "strokeColor": "#495057",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583055983,
+      "updated": 1797583513854,
       "version": 1,
       "versionNonce": 802311027
     },
@@ -108,7 +108,7 @@
       "strokeColor": "#495057",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 1189383786
     },
@@ -144,7 +144,7 @@
       "strokeColor": "#495057",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 450026859
     },
@@ -174,7 +174,7 @@
       "strokeColor": "#1971c2",
       "strokeStyle": "dashed",
       "strokeWidth": 2,
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 623582380
     },
@@ -210,7 +210,7 @@
       "strokeWidth": 2,
       "text": "Host: your account, rootless Podman",
       "textAlign": "left",
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 2049859223,
       "verticalAlign": "top"
@@ -241,7 +241,7 @@
       "strokeColor": "#e8590c",
       "strokeStyle": "dashed",
       "strokeWidth": 2,
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 402672052
     },
@@ -277,7 +277,7 @@
       "strokeWidth": 2,
       "text": "Host brokers",
       "textAlign": "left",
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 305381695,
       "verticalAlign": "top"
@@ -314,7 +314,7 @@
       "strokeColor": "#e8590c",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 1367758312
     },
@@ -350,7 +350,7 @@
       "strokeColor": "#e8590c",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 599145944
     },
@@ -386,7 +386,7 @@
       "strokeColor": "#e8590c",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 72003807
     },
@@ -422,7 +422,7 @@
       "strokeColor": "#e8590c",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 781494768
     },
@@ -458,7 +458,7 @@
       "strokeColor": "#1971c2",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 2017051419
     },
@@ -500,7 +500,7 @@
       "strokeColor": "#1971c2",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 1296998727
     },
@@ -552,7 +552,7 @@
       "strokeColor": "#1971c2",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 909358620
     },
@@ -579,16 +579,16 @@
       "link": null,
       "locked": false,
       "opacity": 100,
-      "originalText": "tokens stay\non the host",
+      "originalText": "brokers add\nthe tokens",
       "roughness": 1,
       "roundness": null,
       "seed": 1063955946,
       "strokeColor": "#1971c2",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "text": "tokens stay\non the host",
+      "text": "brokers add\nthe tokens",
       "textAlign": "left",
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 1870923394,
       "verticalAlign": "top"
@@ -625,7 +625,7 @@
       "strokeColor": "#1971c2",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 1542427821
     },
@@ -661,7 +661,7 @@
       "strokeColor": "#1971c2",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 352873568
     },
@@ -703,7 +703,7 @@
       "strokeColor": "#e8590c",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 735170434
     },
@@ -745,7 +745,7 @@
       "strokeColor": "#e8590c",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 644446374
     },
@@ -787,7 +787,7 @@
       "strokeColor": "#e8590c",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 2028218669
     },
@@ -829,7 +829,7 @@
       "strokeColor": "#e8590c",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 1847276444
     },
@@ -859,7 +859,7 @@
       "strokeColor": "#2f9e44",
       "strokeStyle": "dashed",
       "strokeWidth": 2,
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 1342273952
     },
@@ -895,7 +895,7 @@
       "strokeWidth": 2,
       "text": "Container\nloopback only",
       "textAlign": "left",
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 1717910609,
       "verticalAlign": "top"
@@ -932,7 +932,7 @@
       "strokeColor": "#2f9e44",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 1734903332
     },
@@ -968,7 +968,7 @@
       "strokeColor": "#2f9e44",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 1602893877
     },
@@ -1010,7 +1010,7 @@
       "strokeColor": "#2f9e44",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 557794655
     },
@@ -1052,7 +1052,7 @@
       "strokeColor": "#2f9e44",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 906776334
     },
@@ -1094,7 +1094,7 @@
       "strokeColor": "#2f9e44",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 1097614069
     },
@@ -1136,7 +1136,7 @@
       "strokeColor": "#2f9e44",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 1279603855
     },
@@ -1172,7 +1172,7 @@
       "strokeColor": "#2f9e44",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 120829061
     },
@@ -1208,7 +1208,7 @@
       "strokeColor": "#2f9e44",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 123267506
     },
@@ -1244,7 +1244,7 @@
       "strokeColor": "#2f9e44",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 1996815211
     },
@@ -1286,7 +1286,7 @@
       "strokeColor": "#2f9e44",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 1027707459
     },
@@ -1328,7 +1328,7 @@
       "strokeColor": "#2f9e44",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 1489730506
     },
@@ -1370,7 +1370,7 @@
       "strokeColor": "#1971c2",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 1439806045
     },
@@ -1406,7 +1406,7 @@
       "strokeWidth": 2,
       "text": "relay via\npodman exec",
       "textAlign": "left",
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 2067684705,
       "verticalAlign": "top"
@@ -1453,7 +1453,7 @@
       "strokeColor": "#1971c2",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 1461257399
     },
@@ -1489,7 +1489,7 @@
       "strokeColor": "#2f9e44",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 302503805
     },
@@ -1525,7 +1525,7 @@
       "strokeColor": "#2f9e44",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 585561383
     },
@@ -1561,7 +1561,7 @@
       "strokeColor": "#2f9e44",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 540775804
     },
@@ -1597,7 +1597,7 @@
       "strokeWidth": 1,
       "text": "Public HTTPS hosts",
       "textAlign": "center",
-      "updated": 1797583055983,
+      "updated": 1797583513854,
       "version": 1,
       "versionNonce": 1304728444,
       "verticalAlign": "middle"
@@ -1634,7 +1634,7 @@
       "strokeWidth": 1,
       "text": "github.com, GitLab servers",
       "textAlign": "center",
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 1277014403,
       "verticalAlign": "middle"
@@ -1671,7 +1671,7 @@
       "strokeWidth": 1,
       "text": "Private devices",
       "textAlign": "center",
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 688713042,
       "verticalAlign": "middle"
@@ -1708,7 +1708,7 @@
       "strokeWidth": 1,
       "text": "TCP relay\ngrants and forwards",
       "textAlign": "center",
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 1357350779,
       "verticalAlign": "middle"
@@ -1745,7 +1745,7 @@
       "strokeWidth": 1,
       "text": "HTTPS proxy\nlive policy",
       "textAlign": "center",
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 1429806061,
       "verticalAlign": "middle"
@@ -1782,7 +1782,7 @@
       "strokeWidth": 1,
       "text": "GitHub broker\nadds token",
       "textAlign": "center",
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 510997174,
       "verticalAlign": "middle"
@@ -1819,7 +1819,7 @@
       "strokeWidth": 1,
       "text": "GitLab broker\nadds token",
       "textAlign": "center",
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 1613019803,
       "verticalAlign": "middle"
@@ -1856,7 +1856,7 @@
       "strokeWidth": 1,
       "text": "Desktop keyring\nGitHub, GitLab tokens",
       "textAlign": "center",
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 1217164406,
       "verticalAlign": "middle"
@@ -1893,7 +1893,7 @@
       "strokeWidth": 1,
       "text": "t3-pod launcher\ncreates, checks,\nstarts brokers",
       "textAlign": "center",
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 796561816,
       "verticalAlign": "middle"
@@ -1930,7 +1930,7 @@
       "strokeWidth": 1,
       "text": "Confined Chromium\nwindow\n(own netns)",
       "textAlign": "center",
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 1935967621,
       "verticalAlign": "middle"
@@ -1967,7 +1967,7 @@
       "strokeWidth": 1,
       "text": "127.0.0.1:8181 / 8182 / 8183  to  /egress sockets",
       "textAlign": "center",
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 1148182007,
       "verticalAlign": "middle"
@@ -2004,7 +2004,7 @@
       "strokeWidth": 1,
       "text": "granted IPs on lo,\nredirected to host",
       "textAlign": "center",
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 553265328,
       "verticalAlign": "middle"
@@ -2041,7 +2041,7 @@
       "strokeWidth": 1,
       "text": "Claude Code",
       "textAlign": "center",
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 2134061056,
       "verticalAlign": "middle"
@@ -2078,7 +2078,7 @@
       "strokeWidth": 1,
       "text": "Codex",
       "textAlign": "center",
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 1756451463,
       "verticalAlign": "middle"
@@ -2115,7 +2115,7 @@
       "strokeWidth": 1,
       "text": "T3 server  127.0.0.1:3773",
       "textAlign": "center",
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 649993042,
       "verticalAlign": "middle"
@@ -2152,7 +2152,7 @@
       "strokeWidth": 1,
       "text": "/workspaces/<name>\nproject folder (rw)",
       "textAlign": "center",
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 1894104042,
       "verticalAlign": "middle"
@@ -2189,7 +2189,7 @@
       "strokeWidth": 1,
       "text": "/user-terminal-config\nprovider profile",
       "textAlign": "center",
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 1331381792,
       "verticalAlign": "middle"
@@ -2226,7 +2226,7 @@
       "strokeWidth": 1,
       "text": "/root/.t3\nT3 state volume",
       "textAlign": "center",
-      "updated": 1797583055983,
+      "updated": 1797583513855,
       "version": 1,
       "versionNonce": 269780903,
       "verticalAlign": "middle"

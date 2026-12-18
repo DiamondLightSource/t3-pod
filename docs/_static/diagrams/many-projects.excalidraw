@@ -29,7 +29,7 @@
       "strokeColor": "#1971c2",
       "strokeStyle": "dashed",
       "strokeWidth": 2,
-      "updated": 1797583132427,
+      "updated": 1797583519832,
       "version": 1,
       "versionNonce": 2018912678
     },
@@ -65,7 +65,7 @@
       "strokeWidth": 2,
       "text": "Host",
       "textAlign": "left",
-      "updated": 1797583132427,
+      "updated": 1797583519832,
       "version": 1,
       "versionNonce": 1575235629,
       "verticalAlign": "top"
@@ -96,7 +96,7 @@
       "strokeColor": "#1971c2",
       "strokeStyle": "dashed",
       "strokeWidth": 2,
-      "updated": 1797583132427,
+      "updated": 1797583519832,
       "version": 1,
       "versionNonce": 1469761666
     },
@@ -132,7 +132,7 @@
       "strokeWidth": 2,
       "text": "/scratch/$USER/code",
       "textAlign": "left",
-      "updated": 1797583132427,
+      "updated": 1797583519832,
       "version": 1,
       "versionNonce": 480524081,
       "verticalAlign": "top"
@@ -169,7 +169,7 @@
       "strokeColor": "#1971c2",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583132427,
+      "updated": 1797583519832,
       "version": 1,
       "versionNonce": 723962804
     },
@@ -205,7 +205,7 @@
       "strokeColor": "#1971c2",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583132427,
+      "updated": 1797583519832,
       "version": 1,
       "versionNonce": 721524359
     },
@@ -241,7 +241,7 @@
       "strokeWidth": 2,
       "text": "...",
       "textAlign": "left",
-      "updated": 1797583132427,
+      "updated": 1797583519832,
       "version": 1,
       "versionNonce": 1850583088,
       "verticalAlign": "top"
@@ -278,7 +278,7 @@
       "strokeColor": "#1971c2",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583132427,
+      "updated": 1797583519832,
       "version": 1,
       "versionNonce": 1703289135
     },
@@ -308,7 +308,7 @@
       "strokeColor": "#2f9e44",
       "strokeStyle": "dashed",
       "strokeWidth": 2,
-      "updated": 1797583132427,
+      "updated": 1797583519832,
       "version": 1,
       "versionNonce": 2118859312
     },
@@ -344,7 +344,7 @@
       "strokeWidth": 2,
       "text": "One container",
       "textAlign": "left",
-      "updated": 1797583132427,
+      "updated": 1797583519832,
       "version": 1,
       "versionNonce": 711398648,
       "verticalAlign": "top"
@@ -375,7 +375,7 @@
       "strokeColor": "#2f9e44",
       "strokeStyle": "dashed",
       "strokeWidth": 2,
-      "updated": 1797583132427,
+      "updated": 1797583519832,
       "version": 1,
       "versionNonce": 1262502887
     },
@@ -411,7 +411,7 @@
       "strokeWidth": 2,
       "text": "/workspaces/code",
       "textAlign": "left",
-      "updated": 1797583132427,
+      "updated": 1797583519832,
       "version": 1,
       "versionNonce": 1821105536,
       "verticalAlign": "top"
@@ -448,7 +448,7 @@
       "strokeColor": "#2f9e44",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583132427,
+      "updated": 1797583519832,
       "version": 1,
       "versionNonce": 2017051419
     },
@@ -484,7 +484,7 @@
       "strokeColor": "#2f9e44",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583132427,
+      "updated": 1797583519832,
       "version": 1,
       "versionNonce": 1361485596
     },
@@ -520,7 +520,7 @@
       "strokeWidth": 2,
       "text": "...",
       "textAlign": "left",
-      "updated": 1797583132427,
+      "updated": 1797583519832,
       "version": 1,
       "versionNonce": 971601943,
       "verticalAlign": "top"
@@ -563,7 +563,7 @@
       "strokeColor": "#1971c2",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583132427,
+      "updated": 1797583519832,
       "version": 1,
       "versionNonce": 1108920621
     },
@@ -599,7 +599,7 @@
       "strokeWidth": 2,
       "text": "same\nfiles",
       "textAlign": "left",
-      "updated": 1797583132427,
+      "updated": 1797583519832,
       "version": 1,
       "versionNonce": 838789949,
       "verticalAlign": "top"
@@ -630,7 +630,7 @@
       "strokeColor": "#2f9e44",
       "strokeStyle": "dashed",
       "strokeWidth": 2,
-      "updated": 1797583132427,
+      "updated": 1797583519832,
       "version": 1,
       "versionNonce": 1018823736
     },
@@ -666,7 +666,7 @@
       "strokeWidth": 2,
       "text": "T3",
       "textAlign": "left",
-      "updated": 1797583132427,
+      "updated": 1797583519832,
       "version": 1,
       "versionNonce": 1996917307,
       "verticalAlign": "top"
@@ -703,7 +703,7 @@
       "strokeColor": "#2f9e44",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583132427,
+      "updated": 1797583519832,
       "version": 1,
       "versionNonce": 1066480583
     },
@@ -739,7 +739,7 @@
       "strokeColor": "#2f9e44",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583132427,
+      "updated": 1797583519832,
       "version": 1,
       "versionNonce": 279829280
     },
@@ -781,7 +781,7 @@
       "strokeColor": "#2f9e44",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583132427,
+      "updated": 1797583519832,
       "version": 1,
       "versionNonce": 1847276444
     },
@@ -823,7 +823,7 @@
       "strokeColor": "#2f9e44",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583132427,
+      "updated": 1797583519833,
       "version": 1,
       "versionNonce": 1387927315
     },
@@ -865,7 +865,7 @@
       "strokeColor": "#2f9e44",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583132427,
+      "updated": 1797583519833,
       "version": 1,
       "versionNonce": 1267285616
     },
@@ -901,7 +901,7 @@
       "strokeWidth": 2,
       "text": "threads message\neach other",
       "textAlign": "left",
-      "updated": 1797583132427,
+      "updated": 1797583519833,
       "version": 1,
       "versionNonce": 662061642,
       "verticalAlign": "top"
@@ -938,7 +938,7 @@
       "strokeColor": "#2f9e44",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583132427,
+      "updated": 1797583519833,
       "version": 1,
       "versionNonce": 1602893877
     },
@@ -980,7 +980,7 @@
       "strokeColor": "#2f9e44",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583132427,
+      "updated": 1797583519833,
       "version": 1,
       "versionNonce": 557794655
     },
@@ -1022,7 +1022,7 @@
       "strokeColor": "#1971c2",
       "strokeStyle": "solid",
       "strokeWidth": 2,
-      "updated": 1797583132427,
+      "updated": 1797583519833,
       "version": 1,
       "versionNonce": 906776334
     },
@@ -1058,7 +1058,7 @@
       "strokeWidth": 1,
       "text": "dodal/\n.venv",
       "textAlign": "center",
-      "updated": 1797583132427,
+      "updated": 1797583519832,
       "version": 1,
       "versionNonce": 1795171463,
       "verticalAlign": "middle"
@@ -1095,7 +1095,7 @@
       "strokeWidth": 1,
       "text": "blueapi/\n.venv",
       "textAlign": "center",
-      "updated": 1797583132427,
+      "updated": 1797583519832,
       "version": 1,
       "versionNonce": 25297410,
       "verticalAlign": "middle"
@@ -1132,7 +1132,7 @@
       "strokeWidth": 1,
       "text": "cd /scratch/$USER/code\nt3-pod",
       "textAlign": "center",
-      "updated": 1797583132427,
+      "updated": 1797583519832,
       "version": 1,
       "versionNonce": 1490994886,
       "verticalAlign": "middle"
@@ -1169,7 +1169,7 @@
       "strokeWidth": 1,
       "text": "dodal/\n.venv-pod",
       "textAlign": "center",
-      "updated": 1797583132427,
+      "updated": 1797583519832,
       "version": 1,
       "versionNonce": 1217164406,
       "verticalAlign": "middle"
@@ -1206,7 +1206,7 @@
       "strokeWidth": 1,
       "text": "blueapi/\n.venv-pod",
       "textAlign": "center",
-      "updated": 1797583132427,
+      "updated": 1797583519832,
       "version": 1,
       "versionNonce": 1784267359,
       "verticalAlign": "middle"
@@ -1243,7 +1243,7 @@
       "strokeWidth": 1,
       "text": "dodal project\nthreads",
       "textAlign": "center",
-      "updated": 1797583132427,
+      "updated": 1797583519832,
       "version": 1,
       "versionNonce": 1249993104,
       "verticalAlign": "middle"
@@ -1280,7 +1280,7 @@
       "strokeWidth": 1,
       "text": "blueapi project\nthreads",
       "textAlign": "center",
-      "updated": 1797583132427,
+      "updated": 1797583519832,
       "version": 1,
       "versionNonce": 1814963909,
       "verticalAlign": "middle"
@@ -1308,16 +1308,16 @@
       "link": null,
       "locked": false,
       "opacity": 100,
-      "originalText": "/root/.t3 volume: T3 state and worktrees\npush a branch to see a worktree on the host",
+      "originalText": "/root/.t3 volume: T3 state and worktrees\ntheir branches show in the host repository",
       "roughness": 1,
       "roundness": null,
       "seed": 462432294,
       "strokeColor": "#2f9e44",
       "strokeStyle": "solid",
       "strokeWidth": 1,
-      "text": "/root/.t3 volume: T3 state and worktrees\npush a branch to see a worktree on the host",
+      "text": "/root/.t3 volume: T3 state and worktrees\ntheir branches show in the host repository",
       "textAlign": "center",
-      "updated": 1797583132427,
+      "updated": 1797583519833,
       "version": 1,
       "versionNonce": 553265328,
       "verticalAlign": "middle"
