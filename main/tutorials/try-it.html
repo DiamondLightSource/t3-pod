@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Start your first Claude session &#8212; t3-pod 0.2.2.dev21+gcdbeda078 documentation</title>
+    <title>Start your first Claude session &#8212; t3-pod 0.2.2.dev46+g6cea5c27d documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=dc5d2aba"></script>
+    <script src="../_static/documentation_options.js?v=5c2c9da5"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,8 +58,8 @@
     <link rel="icon" href="../_static/dls-logo.svg"/>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="How-to Guides" href="../how-to.html" />
-    <link rel="prev" title="t3-pod" href="../index.html" />
+    <link rel="next" title="Give agents GitHub and GitLab access" href="access-github.html" />
+    <link rel="prev" title="Install t3-pod" href="install.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
@@ -154,15 +154,15 @@
   <ul class="bd-navbar-elements navbar-nav">
     
 <li class="nav-item current active">
-  <a class="nav-link nav-internal" href="#" aria-current="page">
-    Tutorial
+  <a class="nav-link nav-internal" href="../tutorials.html">
+    Tutorials
   </a>
 </li>
 
 
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="../how-to.html">
-    How-to Guides
+    How-to guides
   </a>
 </li>
 
@@ -307,15 +307,15 @@
   <ul class="bd-navbar-elements navbar-nav">
     
 <li class="nav-item current active">
-  <a class="nav-link nav-internal" href="#" aria-current="page">
-    Tutorial
+  <a class="nav-link nav-internal" href="../tutorials.html">
+    Tutorials
   </a>
 </li>
 
 
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="../how-to.html">
-    How-to Guides
+    How-to guides
   </a>
 </li>
 
@@ -421,7 +421,25 @@
 <nav class="bd-docs-nav bd-links"
      aria-label="Section Navigation">
   <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
-  <div class="bd-toc-item navbar-nav"></div>
+  <div class="bd-toc-item navbar-nav"><p aria-level="2" class="caption" role="heading"><span class="caption-text">Get started</span></p>
+<ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="install.html">Install t3-pod</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Start your first Claude session</a></li>
+<li class="toctree-l1"><a class="reference internal" href="access-github.html">Give agents GitHub and GitLab access</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">Ways of working</span></p>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="devcontainer.html">Use a project’s devcontainer</a></li>
+<li class="toctree-l1"><a class="reference internal" href="many-projects.html">Work on several projects at once</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">Change what agents can reach</span></p>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="access-https.html">Limit HTTPS</a></li>
+<li class="toctree-l1"><a class="reference internal" href="access-tcp.html">Reach a device or internal host</a></li>
+<li class="toctree-l1"><a class="reference internal" href="access-forward.html">Open a container’s server on the host</a></li>
+<li class="toctree-l1"><a class="reference internal" href="access-mounts.html">Share another host folder</a></li>
+</ul>
+</div>
 </nav></div>
     </div>
   
@@ -460,6 +478,9 @@
         <i class="fa-solid fa-house"></i>
       </a>
     </li>
+    
+    <li class="breadcrumb-item"><a href="../tutorials.html" class="nav-link">Tutorials</a></li>
+    
     <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Start your first Claude session</span></li>
   </ul>
 </nav>
@@ -479,90 +500,100 @@
                   
   <section id="start-your-first-claude-session">
 <h1>Start your first Claude session<a class="headerlink" href="#start-your-first-claude-session" title="Link to this heading">#</a></h1>
-<p>Open a <strong>host terminal</strong> in a trusted project folder, never your home
-directory. You’ll need a Claude licence, x86-64 or experimental ARM64
-Linux, rootless Podman, iproute2 and <a class="reference external" href="https://docs.astral.sh/uv/">uv</a>.</p>
-<section id="install-on-the-host">
-<h2>Install on the host<a class="headerlink" href="#install-on-the-host" title="Link to this heading">#</a></h2>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>tool<span class="w"> </span>install<span class="w"> </span>t3-pod
-t3-pod<span class="w"> </span>--version
+<p>You need:</p>
+<ul class="simple">
+<li><p>t3-pod <a class="reference internal" href="install.html"><span class="std std-doc">installed</span></a></p></li>
+<li><p>a Claude account</p></li>
+<li><p>a project folder you trust, not your home directory</p></li>
+</ul>
+<p>Run every command below in a <strong>host terminal</strong>.</p>
+<section id="first-launch">
+<span id="open-t3-code"></span><h2>Open T3 Code<a class="headerlink" href="#first-launch" title="Link to this heading">#</a></h2>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>your_project_folder
+t3-pod
 </pre></div>
 </div>
-<p>Check that the printed version matches the one uv installed.
-If the command isn’t found, run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">tool</span> <span class="pre">update-shell</span></code>
-and reopen your terminal in the same folder.</p>
-</section>
-<section id="choose-how-to-work">
-<h2>Choose how to work<a class="headerlink" href="#choose-how-to-work" title="Link to this heading">#</a></h2>
-<p>Run <strong>one</strong> command on the host. The first launch downloads the matching
-image. If offered a devcontainer, answer <code class="docutils literal notranslate"><span class="pre">n</span></code> to use the standard image.</p>
-<div class="pst-scrollable-table-container"><table class="table">
-<thead>
-<tr class="row-odd"><th class="head"><p>Interface</p></th>
-<th class="head"><p>Host command</p></th>
-<th class="head"><p>What opens</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p>Claude Code directly</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">claude</span></code></p></td>
-<td><p>Claude in this terminal</p></td>
-</tr>
-<tr class="row-odd"><td><p>T3 Code with Claude</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">t3-pod</span></code></p></td>
-<td><p>A Chrome or Chromium window that pairs automatically</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>Review access before answering <code class="docutils literal notranslate"><span class="pre">y</span></code>. Claude can edit this folder and Git
-metadata, use public HTTPS and access shared logins, settings, history
-and everything else in <code class="docutils literal notranslate"><span class="pre">~/.config/terminal-config</span></code>. A saved GitHub <code class="docutils literal notranslate"><span class="pre">readonly</span></code>
-profile is granted automatically when allowed. If you opted into raw
-token sharing, any workspace process can copy it. Decline extra grants.</p>
-<p>To skip these integrations, cancel and put <code class="docutils literal notranslate"><span class="pre">--isolated</span> <span class="pre">--no-gh-auth</span></code> immediately
-after <code class="docutils literal notranslate"><span class="pre">t3-pod</span></code> in your command. This uses temporary provider homes and
-skips startup GitHub grants. Project files and T3 state still persist.</p>
-<p>The launcher <a class="reference internal" href="../how-to/remember-launch-options.html"><span class="std std-doc">remembers these choices per folder</span></a>.
-You can <a class="reference internal" href="../how-to/devcontainer.html"><span class="std std-doc">switch to the project’s devcontainer</span></a> later.</p>
-</section>
-<section id="sign-in-and-check">
-<h2>Sign in and check<a class="headerlink" href="#sign-in-and-check" title="Link to this heading">#</a></h2>
+<p>The first launch downloads the workspace image. Then answer the questions:</p>
+<ol class="arabic simple">
+<li><p>If asked about a devcontainer, type <code class="docutils literal notranslate"><span class="pre">n</span></code> to use the dedicated image. You can
+<a class="reference internal" href="../how-to/devcontainer.html"><span class="std std-doc">switch to the devcontainer</span></a> later.</p></li>
+<li><p>Read the access summary, then type <code class="docutils literal notranslate"><span class="pre">y</span></code> to start. Pressing Enter cancels.</p></li>
+<li><p>If t3-pod offers extra GitHub profiles, type <code class="docutils literal notranslate"><span class="pre">n</span></code> for now, because pressing
+Enter grants them. It uses a saved <code class="docutils literal notranslate"><span class="pre">readonly</span></code> profile without asking.</p></li>
+</ol>
+<p>Saying yes lets agents:</p>
 <ul class="simple">
-<li><p><strong>Terminal</strong> — Follow Claude’s login prompt. Open the link in your
-usual browser and return the code to Claude if asked.</p></li>
-<li><p><strong>T3 window</strong> — In <strong>Settings → Providers</strong>, sign in to Claude Code.
-Use <strong>Copy sign-in link</strong> if the browser doesn’t open. Paste the code
-back into T3. Start a new thread with Claude selected. New threads
-default to Auto and can run commands without asking.</p></li>
+<li><p>change this folder, including its Git metadata</p></li>
+<li><p>reach public websites over HTTPS</p></li>
+<li><p>read and change almost everything in <code class="docutils literal notranslate"><span class="pre">~/.config/terminal-config</span></code>, including
+agent logins and shell history. An existing <code class="docutils literal notranslate"><span class="pre">.env</span></code> at the top of that folder
+is <a class="reference internal" href="../how-to/provider-profiles.html"><span class="std std-doc">read-only</span></a></p></li>
 </ul>
-<p>Check you’re using your DLS account. Keep pairing links and login codes
-private. Try this in <strong>Claude’s prompt or the T3 thread</strong>.</p>
+<p>To keep that folder out, cancel and run
+<code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">--isolated</span> <span class="pre">--no-gh-auth</span></code> instead.</p>
+<p>A T3 Code window opens and pairs with the container by itself. If it doesn’t
+open, the error is in the terminal.</p>
+</section>
+<section id="sign-in-to-claude">
+<h2>Sign in to Claude<a class="headerlink" href="#sign-in-to-claude" title="Link to this heading">#</a></h2>
+<ol class="arabic simple">
+<li><p>In the window, go to <strong>Settings → Providers</strong> and sign in to Claude Code.
+Skip this if it already shows your account.</p></li>
+<li><p>In your usual browser, check you’re using the right account, then approve
+the sign-in. If the browser doesn’t open, choose <strong>Copy sign-in link</strong> and
+open the link yourself.</p></li>
+<li><p>Paste the code back into T3.</p></li>
+</ol>
+<p>Keep sign-in links and codes private.</p>
+<p>Don’t log in to any site in T3’s <a class="reference internal" href="../how-to/preview-browser.html"><span class="std std-doc">preview panel</span></a>,
+because agents can read its cookies.</p>
+</section>
+<section id="run-a-prompt">
+<h2>Run a prompt<a class="headerlink" href="#run-a-prompt" title="Link to this heading">#</a></h2>
+<p>Start a new thread, select Claude and send:</p>
 <blockquote>
 <div><p>Run <code class="docutils literal notranslate"><span class="pre">pwd</span></code> and list the top-level files. Don’t change anything.</p>
 </div></blockquote>
-<p>Expect <code class="docutils literal notranslate"><span class="pre">/workspaces/&lt;folder</span> <span class="pre">name&gt;</span></code> and your files. Leave the session open.
-Run this in <strong>another host terminal</strong> in the same folder.</p>
+<p>The reply should show <code class="docutils literal notranslate"><span class="pre">/workspaces/&lt;folder</span> <span class="pre">name&gt;</span></code> and your files. New threads
+use Auto mode, so agents can run commands without asking you.</p>
+</section>
+<section id="check-the-isolation">
+<h2>Check the isolation<a class="headerlink" href="#check-the-isolation" title="Link to this heading">#</a></h2>
+<p>Leave the window open. In the host terminal, run:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>verify
 </pre></div>
 </div>
-<p>Look for all checks passing. If any fail, stop before continuing and
-<a class="reference internal" href="../how-to/verify-workspace.html"><span class="std std-doc">check the workspace</span></a>.</p>
+<p>Every check should pass. If one fails, stop the session with <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">stop</span></code>
+and see <a class="reference internal" href="../how-to/verify-workspace.html"><span class="std std-doc">Verify a running workspace</span></a>.</p>
+<p>To see everything the workspace can reach, such as websites, devices, mounts
+and GitHub grants:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod<span class="w"> </span>status
+</pre></div>
+</div>
 </section>
 <section id="finish-and-reopen">
 <h2>Finish and reopen<a class="headerlink" href="#finish-and-reopen" title="Link to this heading">#</a></h2>
-<p>Save your work. Type <code class="docutils literal notranslate"><span class="pre">/exit</span></code> in Claude or close the T3 window. With no
-other commands attached, the session stops. Run the same host command
-in the same folder to reopen. Files persist. Running processes stop.</p>
+<p><strong>Closing the T3 window ends the session</strong>, along with anything still running
+in it. Wait for agents to finish first.</p>
+<p>To reopen, run the same command in the same folder:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>t3-pod
+</pre></div>
+</div>
+<p>Your files and threads are still there. t3-pod remembers your answers. It asks
+again only if the access has changed or there are extra GitHub profiles to grant.</p>
+<p>To close the window without ending the session, first run <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">shell</span></code> in a
+host terminal and leave it open. Then <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">window</span></code> brings the window back.</p>
 </section>
-<section id="need-more-access">
-<h2>Need more access?<a class="headerlink" href="#need-more-access" title="Link to this heading">#</a></h2>
+<section id="next-steps">
+<h2>Next steps<a class="headerlink" href="#next-steps" title="Link to this heading">#</a></h2>
 <ul class="simple">
-<li><p><a class="reference internal" href="../how-to/https-policy.html"><span class="std std-doc">Change or reset HTTPS access</span></a></p></li>
-<li><p><a class="reference internal" href="../how-to/tcp-relay.html"><span class="std std-doc">Grant or revoke TCP access and forward ports</span></a></p></li>
-<li><p><a class="reference internal" href="../how-to/mount-extra-paths.html"><span class="std std-doc">Mount extra files or directories</span></a></p></li>
-<li><p><a class="reference internal" href="../how-to/provider-profiles.html"><span class="std std-doc">Manage provider files</span></a> or
-<a class="reference internal" href="../how-to/github-access.html"><span class="std std-doc">withdraw GitHub access</span></a></p></li>
+<li><p><a class="reference internal" href="../how-to/terminal.html"><span class="std std-doc">Use Claude or Codex in a terminal</span></a> instead of T3,
+with <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">claude</span></code> or <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">codex</span></code></p></li>
+<li><p><a class="reference internal" href="../how-to/github-access.html"><span class="std std-doc">Give a workspace GitHub access</span></a></p></li>
+<li><p><a class="reference internal" href="../how-to/tcp-relay.html"><span class="std std-doc">Reach devices and internal hosts</span></a> or
+<a class="reference internal" href="../how-to/https-policy.html"><span class="std std-doc">limit HTTPS</span></a></p></li>
+<li><p><a class="reference internal" href="../how-to/troubleshooting.html"><span class="std std-doc">Fix a problem</span></a> or
+<a class="reference internal" href="../reference/commands.html"><span class="std std-doc">look up a command</span></a></p></li>
 </ul>
 </section>
 </section>
@@ -578,20 +609,20 @@ in the same folder to reopen. Files persist. Running processes stop.</p>
                   
 <div class="prev-next-area">
     <a class="left-prev"
-       href="../index.html"
+       href="install.html"
        title="previous page">
       <i class="fa-solid fa-angle-left"></i>
       <div class="prev-next-info">
         <p class="prev-next-subtitle">previous</p>
-        <p class="prev-next-title">t3-pod</p>
+        <p class="prev-next-title">Install t3-pod</p>
       </div>
     </a>
     <a class="right-next"
-       href="../how-to.html"
+       href="access-github.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">How-to Guides</p>
+        <p class="prev-next-title">Give agents GitHub and GitLab access</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>
@@ -614,11 +645,12 @@ in the same folder to reopen. Files persist. Running processes stop.</p>
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#install-on-the-host">Install on the host</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#choose-how-to-work">Choose how to work</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#sign-in-and-check">Sign in and check</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#first-launch">Open T3 Code</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#sign-in-to-claude">Sign in to Claude</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#run-a-prompt">Run a prompt</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#check-the-isolation">Check the isolation</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#finish-and-reopen">Finish and reopen</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#need-more-access">Need more access?</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#next-steps">Next steps</a></li>
 </ul>
   </nav></div>
 

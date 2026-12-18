@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Check a DLS test workstation &#8212; t3-pod 0.2.2.dev21+gcdbeda078 documentation</title>
+    <title>Run the DLS site tests &#8212; t3-pod 0.2.2.dev46+g6cea5c27d documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=dc5d2aba"></script>
+    <script src="../_static/documentation_options.js?v=5c2c9da5"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,8 +58,8 @@
     <link rel="icon" href="../_static/dls-logo.svg"/>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="Give a workspace GitHub access" href="github-access.html" />
-    <link rel="prev" title="Launch a project’s devcontainer" href="devcontainer.html" />
+    <link rel="next" title="Check workspace migration" href="migration.html" />
+    <link rel="prev" title="Test a new site or host type" href="deployment.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
@@ -154,15 +154,15 @@
   <ul class="bd-navbar-elements navbar-nav">
     
 <li class="nav-item ">
-  <a class="nav-link nav-internal" href="../tutorials/try-it.html">
-    Tutorial
+  <a class="nav-link nav-internal" href="../tutorials.html">
+    Tutorials
   </a>
 </li>
 
 
 <li class="nav-item current active">
   <a class="nav-link nav-internal" href="../how-to.html">
-    How-to Guides
+    How-to guides
   </a>
 </li>
 
@@ -307,15 +307,15 @@
   <ul class="bd-navbar-elements navbar-nav">
     
 <li class="nav-item ">
-  <a class="nav-link nav-internal" href="../tutorials/try-it.html">
-    Tutorial
+  <a class="nav-link nav-internal" href="../tutorials.html">
+    Tutorials
   </a>
 </li>
 
 
 <li class="nav-item current active">
   <a class="nav-link nav-internal" href="../how-to.html">
-    How-to Guides
+    How-to guides
   </a>
 </li>
 
@@ -421,27 +421,45 @@
 <nav class="bd-docs-nav bd-links"
      aria-label="Section Navigation">
   <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
-  <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
-<li class="toctree-l1"><a class="reference internal" href="acceptance.html">Compare release acceptance results</a></li>
+  <div class="bd-toc-item navbar-nav"><p aria-level="2" class="caption" role="heading"><span class="caption-text">Set up</span></p>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="use-at-dls.html">Use t3-pod at DLS</a></li>
+<li class="toctree-l1"><a class="reference internal" href="install-browser.html">Install Chrome or Chromium</a></li>
+<li class="toctree-l1"><a class="reference internal" href="upgrade.html">Upgrade t3-pod</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">Everyday use</span></p>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="terminal.html">Work from the terminal</a></li>
+<li class="toctree-l1"><a class="reference internal" href="remember-launch-options.html">Remember launch options</a></li>
 <li class="toctree-l1"><a class="reference internal" href="appearance.html">Share appearance and other T3 settings</a></li>
-<li class="toctree-l1"><a class="reference internal" href="contribute.html">Contribute to the project</a></li>
-<li class="toctree-l1"><a class="reference internal" href="deployment.html">Check a prospective deployment</a></li>
-<li class="toctree-l1"><a class="reference internal" href="devcontainer.html">Launch a project’s devcontainer</a></li>
-<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Check a DLS test workstation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="preview-browser.html">Use the preview browser</a></li>
+<li class="toctree-l1"><a class="reference internal" href="verify-workspace.html">Verify a running workspace</a></li>
+<li class="toctree-l1"><a class="reference internal" href="troubleshooting.html">Troubleshooting</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">Give access</span></p>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="provider-profiles.html">Share provider profiles</a></li>
 <li class="toctree-l1"><a class="reference internal" href="github-access.html">Give a workspace GitHub access</a></li>
 <li class="toctree-l1"><a class="reference internal" href="gitlab-access.html">Give a workspace GitLab access</a></li>
-<li class="toctree-l1"><a class="reference internal" href="https-policy.html">Control outbound HTTPS</a></li>
-<li class="toctree-l1"><a class="reference internal" href="installation.html">Build or upgrade the workspace image</a></li>
-<li class="toctree-l1"><a class="reference internal" href="migration.html">Check workspace migration</a></li>
 <li class="toctree-l1"><a class="reference internal" href="mount-extra-paths.html">Mount extra files and directories</a></li>
-<li class="toctree-l1"><a class="reference internal" href="pr-super-cycle.html">Take an issue through review in T3 Code</a></li>
-<li class="toctree-l1"><a class="reference internal" href="provider-profiles.html">Share provider profiles</a></li>
-<li class="toctree-l1"><a class="reference internal" href="remember-launch-options.html">Remember launch options</a></li>
-<li class="toctree-l1"><a class="reference internal" href="run-container.html">Use the published workspace image</a></li>
-<li class="toctree-l1"><a class="reference internal" href="run-tests.html">Run the test suites</a></li>
+<li class="toctree-l1"><a class="reference internal" href="https-policy.html">Control outbound HTTPS</a></li>
 <li class="toctree-l1"><a class="reference internal" href="tcp-relay.html">Reach devices over TCP</a></li>
-<li class="toctree-l1"><a class="reference internal" href="terminal.html">Work from the terminal</a></li>
-<li class="toctree-l1"><a class="reference internal" href="verify-workspace.html">Verify a running workspace</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">Devcontainers</span></p>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="devcontainer.html">Launch a project’s devcontainer</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">Maintain and test</span></p>
+<ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="installation.html">Build and install from source</a></li>
+<li class="toctree-l1"><a class="reference internal" href="run-container.html">How the workspace image is published</a></li>
+<li class="toctree-l1"><a class="reference internal" href="run-tests.html">Run the test suites</a></li>
+<li class="toctree-l1"><a class="reference internal" href="acceptance.html">Release acceptance tests and results</a></li>
+<li class="toctree-l1"><a class="reference internal" href="deployment.html">Test a new site or host type</a></li>
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Run the DLS site tests</a></li>
+<li class="toctree-l1"><a class="reference internal" href="migration.html">Check workspace migration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="contribute.html">Contribute to the project</a></li>
+<li class="toctree-l1"><a class="reference internal" href="pr-super-cycle.html">Take an issue through review in T3 Code</a></li>
 </ul>
 </div>
 </nav></div>
@@ -483,9 +501,9 @@
       </a>
     </li>
     
-    <li class="breadcrumb-item"><a href="../how-to.html" class="nav-link">How-to Guides</a></li>
+    <li class="breadcrumb-item"><a href="../how-to.html" class="nav-link">How-to guides</a></li>
     
-    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Check a DLS test workstation</span></li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Run the DLS site tests</span></li>
   </ul>
 </nav>
 </div>
@@ -502,8 +520,10 @@
 <div id="searchbox"></div>
                 <article class="bd-article">
                   
-  <section id="check-a-dls-test-workstation">
-<h1>Check a DLS test workstation<a class="headerlink" href="#check-a-dls-test-workstation" title="Link to this heading">#</a></h1>
+  <section id="run-the-dls-site-tests">
+<h1>Run the DLS site tests<a class="headerlink" href="#run-the-dls-site-tests" title="Link to this heading">#</a></h1>
+<p>For maintainers checking t3-pod on a DLS test workstation. To use t3-pod at
+DLS, see <a class="reference internal" href="use-at-dls.html"><span class="std std-doc">Use t3-pod at DLS</span></a>.</p>
 <p>Run only with site approval on an isolated test network without equipment.
 Keep a private <a class="reference internal" href="deployment.html"><span class="std std-doc">deployment record</span></a> per run.
 Mark each stage <strong>PASS</strong> for all expected results, <strong>SKIP</strong> with the
@@ -583,20 +603,20 @@ reports.</p>
                   
 <div class="prev-next-area">
     <a class="left-prev"
-       href="devcontainer.html"
+       href="deployment.html"
        title="previous page">
       <i class="fa-solid fa-angle-left"></i>
       <div class="prev-next-info">
         <p class="prev-next-subtitle">previous</p>
-        <p class="prev-next-title">Launch a project’s devcontainer</p>
+        <p class="prev-next-title">Test a new site or host type</p>
       </div>
     </a>
     <a class="right-next"
-       href="github-access.html"
+       href="migration.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">Give a workspace GitHub access</p>
+        <p class="prev-next-title">Check workspace migration</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>

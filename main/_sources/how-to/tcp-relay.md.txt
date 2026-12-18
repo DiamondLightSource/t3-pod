@@ -66,6 +66,7 @@ grants even if a name resolves to a different allowed address.
 Live changes last for the desktop session. Foreground
 launches can [save changes at exit](remember-launch-options.md).
 
+(tcp-live-grants)=
 ## Grant and revoke during a session
 
 From a **host** terminal, list, add or withdraw grants for the running
@@ -80,6 +81,11 @@ t3-pod tcp --project "$project" --revoke 172.23.10.0/24:22,23
 Revoke a grant exactly as it is listed (ports in any order). Revoking closes
 the grant's open connections at once, unless another grant still covers
 them.
+
+If you see `Podman did not answer. Try again`, existing grants and forwards are
+kept. You can't list or add any until Podman answers, but `--revoke` still
+works. If Podman says the container has stopped or restarted, t3-pod clears
+them all.
 
 ## In the workspace
 
@@ -165,16 +171,7 @@ to that endpoint. The relay does not rewrite search replies.
   TCP port **and** each distinct returned IOC address and TCP port with
   `t3-pod tcp --grant`. A name server alone grants no additional access.
 
-To repeat the local check from the source tree:
-
-```bash
-T3_TEST_EPICS=1 uv run --locked --with aioca python -m pytest tests/test_epics.py
-```
-
-This reads a synthetic PV through both relay directions using an EPICS
-Base soft IOC and aioca (libca). Two loopback addresses stand in for
-Podman namespaces. It does not test `caget`, the launcher CLI, a gateway, private
-networks or Phoebus. PV Access and X11 remain outside this example
+PV Access and X11 are not covered
 ([t3-pod#33](https://github.com/DiamondLightSource/t3-pod/issues/33)).
 
 ## How it works

@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Security model and limits &#8212; t3-pod 0.2.2.dev21+gcdbeda078 documentation</title>
+    <title>Security model and limits &#8212; t3-pod 0.2.2.dev46+g6cea5c27d documentation</title>
   
   
   
@@ -40,7 +40,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=dc5d2aba"></script>
+    <script src="../_static/documentation_options.js?v=5c2c9da5"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,8 +58,8 @@
     <link rel="icon" href="../_static/dls-logo.svg"/>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="Reference" href="../reference.html" />
-    <link rel="prev" title="2. Adopt python-copier-template for project structure" href="decisions/0002-switched-to-python-copier-template.html" />
+    <link rel="next" title="Choosing between claude-sandbox and t3-pod" href="comparison.html" />
+    <link rel="prev" title="Several projects in one pod" href="several-projects.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
@@ -154,15 +154,15 @@
   <ul class="bd-navbar-elements navbar-nav">
     
 <li class="nav-item ">
-  <a class="nav-link nav-internal" href="../tutorials/try-it.html">
-    Tutorial
+  <a class="nav-link nav-internal" href="../tutorials.html">
+    Tutorials
   </a>
 </li>
 
 
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="../how-to.html">
-    How-to Guides
+    How-to guides
   </a>
 </li>
 
@@ -307,15 +307,15 @@
   <ul class="bd-navbar-elements navbar-nav">
     
 <li class="nav-item ">
-  <a class="nav-link nav-internal" href="../tutorials/try-it.html">
-    Tutorial
+  <a class="nav-link nav-internal" href="../tutorials.html">
+    Tutorials
   </a>
 </li>
 
 
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="../how-to.html">
-    How-to Guides
+    How-to guides
   </a>
 </li>
 
@@ -421,14 +421,38 @@
 <nav class="bd-docs-nav bd-links"
      aria-label="Section Navigation">
   <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
-  <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+  <div class="bd-toc-item navbar-nav"><p aria-level="2" class="caption" role="heading"><span class="caption-text">How it works</span></p>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="architecture.html">How it hangs together</a></li>
+<li class="toctree-l1"><a class="reference internal" href="network-paths.html">What can go where</a></li>
+<li class="toctree-l1"><a class="reference internal" href="image-or-devcontainer.html">Dedicated image or devcontainer</a></li>
+<li class="toctree-l1"><a class="reference internal" href="several-projects.html">Several projects in one pod</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">Why it works this way</span></p>
+<ul class="current nav bd-sidenav">
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Security model and limits</a></li>
 <li class="toctree-l1"><a class="reference internal" href="comparison.html">Choosing between claude-sandbox and t3-pod</a></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="decisions.html">Architectural Decision Records</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
 <li class="toctree-l2"><a class="reference internal" href="decisions/0001-record-architecture-decisions.html">1. Record architecture decisions</a></li>
 <li class="toctree-l2"><a class="reference internal" href="decisions/0002-switched-to-python-copier-template.html">2. Adopt python-copier-template for project structure</a></li>
+<li class="toctree-l2"><a class="reference internal" href="decisions/0003-t3-code-front-end-for-several-agents.html">3. Use T3 Code as the front end for Claude Code and Codex</a></li>
+<li class="toctree-l2"><a class="reference internal" href="decisions/0004-rootless-podman-container-per-project.html">4. One rootless Podman container per project folder</a></li>
+<li class="toctree-l2"><a class="reference internal" href="decisions/0005-loopback-only-network-with-host-brokers.html">5. Loopback-only network, with host brokers as the only way out</a></li>
+<li class="toctree-l2"><a class="reference internal" href="decisions/0006-confined-chromium-window.html">6. Show T3 in a confined Chromium window, not the user’s browser</a></li>
+<li class="toctree-l2"><a class="reference internal" href="decisions/0007-hardened-ephemeral-container.html">7. A non-root, read-only container removed at exit</a></li>
+<li class="toctree-l2"><a class="reference internal" href="decisions/0008-forge-brokers-with-host-keyring.html">8. Broker GitHub and GitLab with tokens kept in the host keyring</a></li>
+<li class="toctree-l2"><a class="reference internal" href="decisions/0009-https-proxy-with-live-policy.html">9. A host HTTPS proxy: public hosts by default, private never, policy live</a></li>
+<li class="toctree-l2"><a class="reference internal" href="decisions/0010-shared-provider-profiles.html">10. Share provider logins through a profile, with no per-agent isolation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="decisions/0011-shipped-skills-in-the-image.html">11. Ship agent skills in the image</a></li>
+<li class="toctree-l2"><a class="reference internal" href="decisions/0012-pypi-wheel-and-ghcr-image.html">12. Distribute a Python launcher on PyPI and a version-matched image on GHCR</a></li>
+<li class="toctree-l2"><a class="reference internal" href="decisions/0013-disable-selinux-labelling.html">13. Disable SELinux labelling so pods can reach the broker sockets</a></li>
+<li class="toctree-l2"><a class="reference internal" href="decisions/0014-launch-project-devcontainers.html">14. Launch a project’s own devcontainer, with t3-pod’s tools mounted at /t3pod</a></li>
+<li class="toctree-l2"><a class="reference internal" href="decisions/0015-two-runtime-profiles-and-kept-container.html">15. Two runtime profiles: a kept root container by default, –strict on request</a></li>
+<li class="toctree-l2"><a class="reference internal" href="decisions/0016-tcp-relay-with-explicit-grants.html">16. A host TCP relay for explicitly granted private addresses</a></li>
+<li class="toctree-l2"><a class="reference internal" href="decisions/0017-remember-launch-options.html">17. Remember launch options on the host and ask when access changes</a></li>
+<li class="toctree-l2"><a class="reference internal" href="decisions/0018-uv-in-the-dedicated-image.html">18. Put uv in the dedicated image, with pod-only environments</a></li>
 </ul>
 </details></li>
-<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">Security model and limits</a></li>
 </ul>
 </div>
 </nav></div>
@@ -591,9 +615,18 @@ loopback ports. These include T3’s server, which gives its version details
 without a login, any server you run there and host services opened to the
 pod with <code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">tcp</span> <span class="pre">--grant</span></code>. The GitHub and GitLab brokers refuse requests
 that come from a browser.</p>
+<p><strong>Don’t log in to anything in the preview browser.</strong> Agents can read its
+cookies in both profiles, although T3’s browser-control tools for agents are
+locked off.
+Where its data, including any logins, is kept depends on the profile:</p>
+<ul class="simple">
+<li><p><strong>Default:</strong> in the container, under <code class="docutils literal notranslate"><span class="pre">/var/lib/t3-browser</span></code>. It survives
+stopping and starting, and is lost when the container is recreated or reset.</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">--strict</span></code>:</strong> in T3’s own data volume. It survives recreation and
+<code class="docutils literal notranslate"><span class="pre">t3-pod</span> <span class="pre">reset</span></code>.</p></li>
+</ul>
 <p>In the default profile T3 cannot force-stop a Chrome that hangs. Restart the
-session instead. Browser data, including logins, is kept in the container
-and lost when it is recreated.</p>
+session instead.</p>
 <p><code class="docutils literal notranslate"><span class="pre">SETFCAP</span></code> lets root write file capabilities. With <code class="docutils literal notranslate"><span class="pre">no-new-privileges</span></code> they
 cannot raise privileges in the pod, and the host ignores them. Another of
 your rootless containers that mounts the same folder without
@@ -716,8 +749,9 @@ network confinement does not protect a desktop against another process
 running as the same user. SELinux does not confine the containers:
 labelling is disabled so they can reach the host broker sockets. The
 host acceptance suite and deployment probe passed on a DLS RHEL 8
-workstation with enforcing SELinux, but the SELinux denial review and
-validation on production networks are still outstanding. See <a class="reference internal" href="../how-to/deployment.html"><span class="std std-doc">Check a prospective deployment</span></a>.</p>
+workstation with enforcing SELinux, and none of that day’s SELinux denials
+came from t3-pod, Podman or the browser. Validation on production networks
+is still outstanding. See <a class="reference internal" href="../how-to/deployment.html"><span class="std std-doc">Test a new site or host type</span></a>.</p>
 <p>A separate GitLab broker accepts a session grant for one DNS name and
 profile. A private IPv4 pin, given by the user or looked up on the host when
 granting, allows only GitLab routes on port 443 at that address, subject to
@@ -746,7 +780,11 @@ connection’s original destination, checks it against the current grants and
 connects from its own network identity. The container gets no route, no
 capability, no device and no socket that could add a grant, and its
 validation is unchanged. Revoking a grant removes its addresses and rules
-and closes its open connections.</p>
+and closes its open connections. If Podman doesn’t answer, nothing can be
+added. A revoke still takes effect on the host, which refuses the address, but
+the container’s rules and <code class="docutils literal notranslate"><span class="pre">/etc/hosts</span></code> can stay out of date until the next
+change to a private address. If Podman says the container has stopped or
+restarted, all grants and forwards are cleared.</p>
 <p>What a grant opens: any process in the workspace can send arbitrary TCP
 traffic to every granted address and port, as the host. Granting a range
 grants every address in it. Granting a forwarding service gives the
@@ -840,20 +878,20 @@ without limit during a session.</p></li>
                   
 <div class="prev-next-area">
     <a class="left-prev"
-       href="decisions/0002-switched-to-python-copier-template.html"
+       href="several-projects.html"
        title="previous page">
       <i class="fa-solid fa-angle-left"></i>
       <div class="prev-next-info">
         <p class="prev-next-subtitle">previous</p>
-        <p class="prev-next-title">2. Adopt python-copier-template for project structure</p>
+        <p class="prev-next-title">Several projects in one pod</p>
       </div>
     </a>
     <a class="right-next"
-       href="../reference.html"
+       href="comparison.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">Reference</p>
+        <p class="prev-next-title">Choosing between claude-sandbox and t3-pod</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>

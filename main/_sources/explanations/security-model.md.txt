@@ -68,9 +68,18 @@ without a login, any server you run there and host services opened to the
 pod with `t3-pod tcp --grant`. The GitHub and GitLab brokers refuse requests
 that come from a browser.
 
+**Don't log in to anything in the preview browser.** Agents can read its
+cookies in both profiles, although T3's browser-control tools for agents are
+locked off.
+Where its data, including any logins, is kept depends on the profile:
+
+- **Default:** in the container, under `/var/lib/t3-browser`. It survives
+  stopping and starting, and is lost when the container is recreated or reset.
+- **`--strict`:** in T3's own data volume. It survives recreation and
+  `t3-pod reset`.
+
 In the default profile T3 cannot force-stop a Chrome that hangs. Restart the
-session instead. Browser data, including logins, is kept in the container
-and lost when it is recreated.
+session instead.
 
 `SETFCAP` lets root write file capabilities. With `no-new-privileges` they
 cannot raise privileges in the pod, and the host ignores them. Another of
@@ -199,8 +208,9 @@ network confinement does not protect a desktop against another process
 running as the same user. SELinux does not confine the containers:
 labelling is disabled so they can reach the host broker sockets. The
 host acceptance suite and deployment probe passed on a DLS RHEL 8
-workstation with enforcing SELinux, but the SELinux denial review and
-validation on production networks are still outstanding. See [](../how-to/deployment.md).
+workstation with enforcing SELinux, and none of that day's SELinux denials
+came from t3-pod, Podman or the browser. Validation on production networks
+is still outstanding. See [](../how-to/deployment.md).
 
 A separate GitLab broker accepts a session grant for one DNS name and
 profile. A private IPv4 pin, given by the user or looked up on the host when
@@ -232,7 +242,11 @@ connection's original destination, checks it against the current grants and
 connects from its own network identity. The container gets no route, no
 capability, no device and no socket that could add a grant, and its
 validation is unchanged. Revoking a grant removes its addresses and rules
-and closes its open connections.
+and closes its open connections. If Podman doesn't answer, nothing can be
+added. A revoke still takes effect on the host, which refuses the address, but
+the container's rules and `/etc/hosts` can stay out of date until the next
+change to a private address. If Podman says the container has stopped or
+restarted, all grants and forwards are cleared.
 
 What a grant opens: any process in the workspace can send arbitrary TCP
 traffic to every granted address and port, as the host. Granting a range

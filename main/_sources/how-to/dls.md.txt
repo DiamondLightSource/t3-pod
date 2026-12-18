@@ -1,4 +1,7 @@
-# Check a DLS test workstation
+# Run the DLS site tests
+
+For maintainers checking t3-pod on a DLS test workstation. To use t3-pod at
+DLS, see [](use-at-dls.md).
 
 Run only with site approval on an isolated test network without equipment.
 Keep a private [deployment record](deployment.md) per run.

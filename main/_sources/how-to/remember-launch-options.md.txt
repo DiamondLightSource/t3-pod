@@ -26,6 +26,7 @@ t3-pod --strict   # only --strict now: no mount, and no HTTPS host list
                   # (public hosts, or only those in config.toml)
 ```
 
+(host-wide-defaults)=
 ## Host-wide defaults
 
 `~/.config/t3-pod/config.toml` adds options to every launch of every
@@ -45,7 +46,7 @@ restricts projects that otherwise allow all public hosts. Use absolute or
 
 ## Confirmation
 
-The first prompt shows the workspace, shared or temporary agent settings,
+The first prompt shows the workspace, shared or separate agent settings,
 any environment file, extra mounts and network rules. Later prompts flag
 changes. Approval saves these settings for future launches. Declining stops
 the launch. `--yes` accepts the settings without asking. Devcontainer host
