@@ -1,3 +1,4 @@
+import io
 import stat
 import subprocess
 from pathlib import Path
@@ -42,8 +43,27 @@ def pod(monkeypatch: pytest.MonkeyPatch):
         return "Forwards: ..."
 
     monkeypatch.setattr(display.subprocess, "run", run)
+    monkeypatch.setattr(display.subprocess, "Popen", popen(calls, PASSWORD))
     monkeypatch.setattr(display.relay, "request", request)
     return calls
+
+
+def popen(calls: list[Any], output: bytes):
+    class Popen:
+        def __init__(self, command: list[str], **_: object):
+            calls.append(command)
+            self.stdout = io.BytesIO(output)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_: object):
+            pass
+
+        def kill(self):
+            pass
+
+    return Popen
 
 
 def test_attach_command_locks_down_the_client():
@@ -52,7 +72,7 @@ def test_attach_command_locks_down_the_client():
         "xpra",
         "attach",
         "tcp://127.0.0.1:40000",
-        "--password-file=/tmp/pw",
+        "--challenge-handlers=file:filename=/tmp/pw",
     ]
     for flag in ("--mmap=no", "--clipboard=no", "--file-transfer=no"):
         assert flag in command
@@ -60,7 +80,7 @@ def test_attach_command_locks_down_the_client():
         assert flag in command
     for flag in ("--speaker=disabled", "--microphone=disabled", "--webcam=no"):
         assert flag in command
-    assert "--challenge-handlers=file" in command
+    assert "--reconnect=no" in command
 
 
 def test_show_attaches_then_withdraws_the_forward(
@@ -69,7 +89,7 @@ def test_show_attaches_then_withdraws_the_forward(
     seen: list[Path] = []
 
     def call(command: list[str]) -> int:
-        path = Path(command[3].split("=", 1)[1])
+        path = Path(command[3].split("filename=", 1)[1])
         assert path.read_bytes() == PASSWORD
         assert stat.S_IMODE(path.stat().st_mode) == 0o600
         seen.append(path)
@@ -94,7 +114,7 @@ def test_interrupted_client_still_cleans_up(
     seen: list[Path] = []
 
     def call(command: list[str]) -> int:
-        seen.append(Path(command[3].split("=", 1)[1]))
+        seen.append(Path(command[3].split("filename=", 1)[1]))
         raise KeyboardInterrupt
 
     monkeypatch.setattr(display.subprocess, "call", call)
@@ -175,11 +195,7 @@ def test_interrupt_while_forwarding_withdraws_it(
 def test_unexpected_password_is_refused(
     workspace: Any, pod: list[Any], monkeypatch: pytest.MonkeyPatch
 ):
-    def run(command: list[str], **_: object):
-        pod.append(command)
-        return subprocess.CompletedProcess(command, 0, b"x" * 10_000)
-
-    monkeypatch.setattr(display.subprocess, "run", run)
+    monkeypatch.setattr(display.subprocess, "Popen", popen(pod, b"x" * 10_000))
     with pytest.raises(ValueError, match="unexpected password"):
         display.show(workspace)
     assert not any(isinstance(c, str) for c in pod)  # nothing forwarded

@@ -35,8 +35,8 @@ LOCKDOWN = (
     "--microphone=disabled",
     "--webcam=no",
     "--remote-logging=no",
-    # No Kerberos or GSS: a pod-controlled server must not reach host tickets.
-    "--challenge-handlers=file",
+    # A lost connection ends the client, so its port is not retried later.
+    "--reconnect=no",
 )
 
 
@@ -45,7 +45,9 @@ def attach_command(xpra: str, port: int, password: Path) -> list[str]:
         xpra,
         "attach",
         f"tcp://127.0.0.1:{port}",
-        f"--password-file={password}",
+        # Only this file: no Kerberos or GSS, and no password-file from the
+        # host's own xpra configuration, which the client would try first.
+        f"--challenge-handlers=file:filename={password}",
         *LOCKDOWN,
     ]
 
@@ -102,13 +104,15 @@ def start(cid: str) -> bytes:
                 "start it again with this version of t3-pod."
             ) from None
         raise
-    password = subprocess.run(
+    # The pod controls this output: read no more than t3-display writes.
+    with subprocess.Popen(
         ["podman", "exec", cid, "t3-display", "--password"],
-        capture_output=True,
-        check=True,
-        timeout=30,
-    ).stdout
-    # The pod controls this output: accept only what t3-display writes.
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+    ) as reader:
+        assert reader.stdout
+        password = reader.stdout.read(65)
+        reader.kill()
     if not re.fullmatch(rb"[0-9a-f]{64}", password):
         raise ValueError("t3-display gave an unexpected password")
     return password
