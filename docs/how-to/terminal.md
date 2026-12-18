@@ -64,6 +64,42 @@ on the host. With `--config-profile`, the files come from that profile's
 folder. Agents can read and change the rest of the folder, including your
 history. See [](provider-profiles.md).
 
+## Python projects in the dedicated image
+
+The dedicated image has [uv](https://docs.astral.sh/uv/) and `uvx`, so a
+Python project works without a devcontainer. From the project root of one
+that provides tox and a `docs-autobuild` environment, as
+python-copier-template projects do:
+
+```bash
+uv sync
+uv run tox -e docs-autobuild
+```
+
+The project folder is shared with the host, so the pod keeps its own
+environments beside the host's: uv uses `.venv-pod` at the project root and
+tox uses `.tox-pod` in the folder it runs from. Your host `.venv` and `.tox`
+are left alone. Both tools put a `.gitignore` in these folders, so Git skips
+them. Host editors can see `.venv-pod` too: keep the host interpreter selected
+there.
+
+Run tox through `uv run`. python-copier-template projects use tox-uv-bare,
+which runs commands from the active environment, so plain `tox -e docs`
+cannot find `sphinx-build`.
+
+Downloads need HTTPS access, which `--agents-only` blocks. A restricted
+policy needs `pypi.org` and `files.pythonhosted.org`, plus `github.com` and
+`release-assets.githubusercontent.com` if uv downloads a Python (see
+[](https-policy.md)). uv keeps its cache and any Python it downloads in
+`/root`. With `--strict` that is a temporary folder, so they are lost at exit
+and the next `uv sync` downloads them again.
+
+sphinx-autobuild serves on the pod's `127.0.0.1:8000`. Run
+`t3-pod forward 8000:18000` on the host and open `http://127.0.0.1:18000`
+(see [](tcp-relay.md)).
+
+Devcontainers keep their own uv and settings; this section doesn't apply.
+
 ## Sessions
 
 Plain `t3-pod` starts a desktop session and returns your host prompt once
