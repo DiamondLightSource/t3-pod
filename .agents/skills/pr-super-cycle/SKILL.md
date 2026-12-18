@@ -1,6 +1,6 @@
 ---
 name: pr-super-cycle
-description: Use when asked to implement an issue or prepare a PR in T3 Code with an Astra writer and independent Opus reviews. Skip discussion and read-only questions.
+description: Use when asked to implement an issue or prepare a PR in T3 Code with an Opus writer and independent Codex reviews. Skip discussion and read-only questions.
 ---
 
 # Take an issue through review in T3 Code
@@ -13,12 +13,13 @@ comments and pushes. **Merge requires separate, explicit owner approval.**
 
 - Copy the whole `.agents/skills/pr-super-cycle/` directory to the same
   location in the target Git repository and commit it before delegating.
-  Open a fresh Codex thread at the trusted project root. Check that
-  `pr-super-cycle` appears in the available skills with a path in this
-  checkout. Invoke it with `$pr-super-cycle`. Give every child its role,
+  Open a fresh Claude or Codex thread at the trusted project root as the
+  lead. Codex lists `pr-super-cycle` among its skills (invoke it with
+  `$pr-super-cycle`); Claude Code does not load `.agents/skills`, so a
+  Claude lead reads this file directly. Give every child its role,
   the skill path relative to the checkout and a self-contained brief.
 - The owner configures Codex (Astra) and Claude (Opus) in T3 and signs in
-  through the providers. The Astra lead calls `orchestrator_capabilities`
+  through the providers. The lead calls `orchestrator_capabilities`
   once before the first `delegate_task`. Select the advertised provider
   and model IDs. If a role is unavailable, report it and stop. Follow each
   delegation's `next` instruction. Children never delegate.
@@ -66,7 +67,7 @@ base branch and test suite. The letters below stand for full commit SHAs.
    checkout (`git status --porcelain` is empty). Resolve any mismatch
    before delegating. T3 worktrees start at the parent commit and omit
    uncommitted edits.
-2. Delegate one Astra writer with `role: implementation` and
+2. Delegate one Opus writer with `role: implementation` and
    `isolation: worktree` on a new branch such as `docs/42-offline`.
    Include B, the owner's scope and the writer instructions below.
    Use separate worktrees for agreed independent PRs. Worktrees isolate
@@ -74,13 +75,13 @@ base branch and test suite. The letters below stand for full commit SHAs.
 3. After the writer returns commit A, run `git status --porcelain`,
    `git branch --show-current` and `git rev-parse HEAD` in its checkout
    before and after each review. Require a clean tree, correct branch and
-   unchanged SHA. Pause edits during review. Delegate a fresh Opus child
+   unchanged SHA. Pause edits during review. Delegate a fresh Codex child
    with `role: review` and `isolation: shared`. Supply the absolute writer
    path returned by T3, branch, B, A, scope, exclusions and reviewer
    instructions. Omit rationale, opinions and previous findings.
 4. Suppose review one finds a command needs network access. Have the
    original writer fix and retest it, producing C. Handle small fixes
-   directly when required by T3. Start a second fresh Opus review of the
+   directly when required by T3. Start a second fresh Codex review of the
    whole B-to-C change. Even if A passed, run two independent reviews
    before the first push. Review every later change again, including
    rebases and CI fixes. Stop after four rounds if unresolved. Escalate
