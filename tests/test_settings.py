@@ -26,6 +26,7 @@ def flags(**values: object) -> argparse.Namespace:
 
 def workspace(tmp_path: Path) -> Workspace:
     space = Workspace.__new__(Workspace)
+    space.name = "t3-pod-test"
     space.state = tmp_path / "state"
     space.state.mkdir(exist_ok=True)
     return space
@@ -275,11 +276,20 @@ def test_switching_to_devcontainer_asks(
         patch.object(cli.devcontainer, "plan", return_value=plan),
     ):
         args = ["shell", "--project", "repo", "--isolated", "--no-gh-auth"]
-        assert cli.main([*args, "--dedicated"]) == 0
+        assert cli.main([*args, "--dedicated", "--name", "tool"]) == 0
+        assert (Workspace(Path("repo")).pod() or {})["mode"] == "dedicated"
         assert cli.main([*args, "--dedicated"]) == 0
         assert ask.call_count == 1
         assert cli.main([*args, "--devcontainer"]) == 0
         assert ask.call_count == 2
+    # The name stays. The record follows the launch.
+    assert Workspace(Path("repo")).pod() == {
+        "name": "tool",
+        "project": str(tmp_path / "repo"),
+        "mode": "devcontainer",
+        "root": str(tmp_path),
+        "writable_parent": False,
+    }
     approved = (settings.load(Workspace(Path("repo"))) or {})["approved"]
     assert f"Devcontainer {plan.file}: workspace {tmp_path} read-only" in approved
 
@@ -341,7 +351,7 @@ def test_first_launch_summary(
         assert cli.prepare(space, flags(no_gh_auth=True), False)
         assert capsys.readouterr().out == (
             "\n\nt3-pod: Start workspace\n\n"
-            "  Dedicated container in ~/code\n"
+            "  Dedicated container in ~/code (pod code)\n"
             "  HTTPS destinations: Fully open: any public host on port 443\n"
             "  Agent settings: Shared with host (~/.config/terminal-config)\n"
             "  Agents can read and change files in that terminal-config folder.\n\n"

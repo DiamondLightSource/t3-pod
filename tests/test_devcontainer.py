@@ -1038,6 +1038,7 @@ def test_failed_launch_keeps_only_a_safe_reused_container(
 @pytest.mark.parametrize("shared", [False, True])
 def test_container_lifecycle(project: Path, shared: bool):
     workspace, plan = make_plan(project, strict=True)
+    workspace.named("ibek-pod")
     bridge = project.parent / "bridge"
     bridge.mkdir()
     cid = "c" * 64
@@ -1045,7 +1046,7 @@ def test_container_lifecycle(project: Path, shared: bool):
     t3 = MagicMock(pid=12345)
     with (
         patch.object(devcontainer, "workspace_image", return_value="imageid"),
-        patch.object(workspace, "reuse", side_effect=note(events)),
+        patch.object(workspace, "reuse", side_effect=note(events)) as reuse,
         patch.object(workspace, "finish", side_effect=note(events)),
         patch.object(plan, "up", side_effect=lambda: events.append("up") or cid),
         patch.object(subprocess, "Popen", return_value=t3) as popen,
@@ -1078,7 +1079,13 @@ def test_container_lifecycle(project: Path, shared: bool):
     assert "--userns=keep-id:uid=1000,gid=1000" in run and "--user=1000:1000" in run
     assert f"--tmpfs={HOME}:rw,mode=700,U" in run and "IS_SANDBOX=1" not in run
     assert override["remoteUser"] == "ubuntu"
-    assert override["containerEnv"] == {"GIT_AUTHOR_NAME": "Ada"}
+    # Agents learn which pod they are in. A renamed pod is recreated.
+    assert override["containerEnv"] == {
+        "GIT_AUTHOR_NAME": "Ada",
+        "T3_POD_NAME": "ibek-pod",
+        "T3_POD_PROJECT": str(workspace.project),
+    }
+    assert reuse.call_args.args[0]["pod name"] == "ibek-pod"
     expected = json.loads((plan.folder / "expected.json").read_text())
     assert ["/t3pod", "image", "imageid", False] in expected["mounts"]
     for name in ("gh-auth", "verify-sandbox"):
