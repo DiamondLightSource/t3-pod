@@ -19,6 +19,7 @@ how-to/terminal
 how-to/remember-launch-options
 how-to/appearance
 how-to/preview-browser
+how-to/x11-apps
 how-to/verify-workspace
 how-to/troubleshooting
 ```

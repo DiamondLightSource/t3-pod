@@ -171,8 +171,9 @@ to that endpoint. The relay does not rewrite search replies.
   TCP port **and** each distinct returned IOC address and TCP port with
   `t3-pod tcp --grant`. A name server alone grants no additional access.
 
-PV Access and X11 are not covered
-([t3-pod#33](https://github.com/DiamondLightSource/t3-pod/issues/33)).
+PV Access is not covered
+([t3-pod#33](https://github.com/DiamondLightSource/t3-pod/issues/33)). For X11
+programs, see [Run X11 applications](x11-apps.md).
 
 ## How it works
 

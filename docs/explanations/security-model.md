@@ -227,6 +227,25 @@ same port on host `127.0.0.1`. Neither direction authenticates the service
 or its clients. Revocation closes the listener and active connections.
 Both directions share the private TCP relay's 64-connection limit.
 
+(workspace-display)=
+### Workspace display
+
+[`t3-pod display`](../how-to/x11-apps.md) never gives the workspace the
+host's X server, `DISPLAY` or Xauthority, and adds no network access. The
+workspace runs its own Xpra server on a virtual display. The host's own xpra
+client connects to it through a loopback forward made for that run, with a
+random password from the server. The forward is withdrawn and the host's copy
+of the password deleted when the client exits.
+
+Clipboard, file transfer, opening URLs and files, printing, notifications,
+audio, webcam, shared memory and the client's log are turned off by the
+image's Xpra configuration and again by the client's options. The workspace
+controls the server, so these settings protect against mistakes, not against
+a malicious workspace. The host client still decodes pictures, window
+titles, icons and cursors that the workspace chooses, so a bug in the xpra
+client is a residual risk. Keep it up to date. Windows can imitate other
+host windows, and keyboard input sent to them reaches the workspace.
+
 ### TCP grants to private addresses
 
 [TCP grants](../how-to/tcp-relay.md) (`--allow-ip`, `t3-pod tcp`) are a

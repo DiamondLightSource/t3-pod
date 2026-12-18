@@ -24,6 +24,7 @@ The last four join the running session, or start one if there is none. See
 | Command | What it does |
 | --- | --- |
 | `t3-pod window` | Reopen the T3 window of a running session |
+| `t3-pod display` | [Show the workspace's X11 windows](../how-to/x11-apps.md) on this desktop. Needs xpra on the host |
 | `t3-pod status` | [Show what the project can reach](project-status): network, mounts and grants. Without a session, shows what the next launch would use |
 | `t3-pod list` | [List every pod](pod-names) by name: running or not, image, folders and GitHub grants |
 | `t3-pod verify` | [Check the isolation](../how-to/verify-workspace.md) of a running session |
