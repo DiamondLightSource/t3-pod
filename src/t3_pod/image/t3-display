@@ -1,0 +1,38 @@
+#!/bin/sh
+# Start the pod's own X display, an Xpra server, if it is not running yet.
+# Programs in the pod draw on it. t3-pod display on the host shows their
+# windows through a forwarded loopback port. /etc/xpra/conf.d/99-t3-pod.conf
+# turns off everything but pixels, keyboard and mouse.
+# --password prints the password, which t3-pod display reads.
+set -eu
+display=:100
+port=14500
+password=$HOME/.xpra/t3-display.password
+if [ "${1-}" = --password ]; then
+    exec cat "$password"
+fi
+listening() {
+    python3 -c 'import socket, sys; socket.create_connection(("127.0.0.1", int(sys.argv[1])), 1)' \
+        "$port" 2>/dev/null
+}
+if ! listening; then
+    umask 077
+    mkdir -p "$HOME/.xpra"
+    # A new password for each server.
+    head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' >"$password"
+    # xpra itself returns before the server is ready, or has failed.
+    xpra start "$display" --daemon=yes \
+        "--bind-tcp=127.0.0.1:$port,auth=file,filename=$password" \
+        >/dev/null 2>&1 || true
+    tries=0
+    until listening; do
+        tries=$((tries + 1))
+        if [ "$tries" -gt 30 ]; then
+            echo "Xpra did not start. See its log under /run/xpra or ~/.xpra" >&2
+            exit 1
+        fi
+        sleep 0.5
+    done
+fi
+echo "Display $display is running. Programs in this pod use it by default."
+echo "To see their windows, run on the host: t3-pod display"

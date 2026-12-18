@@ -23,3 +23,8 @@ docker exec -i "$cid" python3 - < "$(dirname "$0")/claude_turn.py"
 # Chrome refuses to start if it has no sandbox.
 docker exec "$cid" timeout 60 t3-browser --user-data-dir=/tmp/browser-check \
     --dump-dom 'data:text/html,<script>document.write(6*7)</script>' | grep -w 42
+
+# t3-display starts one Xpra server with a private password, and reuses it.
+docker exec "$cid" sh -ec 'test "$DISPLAY" = :100; t3-display
+    p=$(t3-display --password); t3-display; test "$(t3-display --password)" = "$p"
+    test "$(stat -c %a ~/.xpra/t3-display.password)" = 600; test -S /tmp/.X11-unix/X100'
