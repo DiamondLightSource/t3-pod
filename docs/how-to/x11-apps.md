@@ -4,7 +4,8 @@ Programs in the workspace, such as Phoebus, EDM or a Qt or Tk tool, can show
 their windows on your desktop. The workspace never gets your desktop's X
 server. It has its own virtual display, run by an
 [Xpra](https://xpra.org) server, and the xpra client on your host shows each
-of its windows as an ordinary window. Only pixels, keyboard and mouse cross.
+of its windows as an ordinary window. Pixels, keyboard and mouse cross, and
+the client tells the server about your screens and desktop settings.
 
 This needs the dedicated image. Devcontainers are not supported.
 
@@ -46,7 +47,7 @@ with `apt-get update && apt-get install x11-apps`.
   the workspace and your desktop.
 - While the client runs, other local users on the host can reach its
   forwarded loopback port. They also need the display's random password,
-  which only you can read.
+  which only you and the workspace can read.
 - The display stops with the session.
 
 See the [security model](workspace-display)

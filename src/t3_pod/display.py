@@ -9,10 +9,12 @@ mouse cross. The pod never sees the host's X server.
 import contextlib
 import os
 import re
+import select
 import shutil
 import socket
 import subprocess
 import tempfile
+import time
 from collections.abc import Generator
 from pathlib import Path
 
@@ -93,7 +95,9 @@ def start(cid: str) -> bytes:
     try:
         subprocess.run(
             ["podman", "exec", cid, "t3-display"],
+            # The pod controls this output: keep it off the host terminal.
             stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
             check=True,
             timeout=60,
         )
@@ -103,19 +107,41 @@ def start(cid: str) -> bytes:
                 "This pod's image has no t3-display. Stop the session and "
                 "start it again with this version of t3-pod."
             ) from None
-        raise
-    # The pod controls this output: read no more than t3-display writes.
-    with subprocess.Popen(
-        ["podman", "exec", cid, "t3-display", "--password"],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-    ) as reader:
-        assert reader.stdout
-        password = reader.stdout.read(65)
-        reader.kill()
+        raise ValueError(
+            "The pod's display did not start. Run t3-display in the pod to see why."
+        ) from None
+    password = read_password(cid)
     if not re.fullmatch(rb"[0-9a-f]{64}", password):
         raise ValueError("t3-display gave an unexpected password")
     return password
+
+
+def read_password(cid: str, timeout: float = 30) -> bytes:
+    """t3-display --password's output: at most 65 bytes, within the timeout.
+    The pod controls it."""
+    reader = subprocess.Popen(
+        ["podman", "exec", cid, "t3-display", "--password"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+    )
+    assert reader.stdout
+    fd = reader.stdout.fileno()
+    deadline = time.monotonic() + timeout
+    data = b""
+    try:
+        while len(data) <= 64:
+            left = deadline - time.monotonic()
+            if left <= 0 or not select.select([fd], [], [], left)[0]:
+                break
+            chunk = os.read(fd, 65 - len(data))
+            if not chunk:
+                break
+            data += chunk
+    finally:
+        reader.kill()
+        reader.stdout.close()
+        reader.wait()
+    return data
 
 
 def show(workspace: Workspace) -> int:

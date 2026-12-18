@@ -1,4 +1,5 @@
-import io
+import contextlib
+import os
 import stat
 import subprocess
 from pathlib import Path
@@ -48,20 +49,29 @@ def pod(monkeypatch: pytest.MonkeyPatch):
     return calls
 
 
-def popen(calls: list[Any], output: bytes):
+def popen(calls: list[Any], output: bytes, close: bool = True):
+    """A t3-display --password that writes output, then maybe closes."""
+
     class Popen:
         def __init__(self, command: list[str], **_: object):
             calls.append(command)
-            self.stdout = io.BytesIO(output)
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *_: object):
-            pass
+            read, write = os.pipe()
+            os.set_blocking(write, False)
+            with contextlib.suppress(BlockingIOError):
+                os.write(write, output)
+            self.write = write
+            if close:
+                os.close(write)
+            self.stdout = os.fdopen(read, "rb")
+            self.killed = False
 
         def kill(self):
-            pass
+            self.killed = True
+            with contextlib.suppress(OSError):
+                os.close(self.write)
+
+        def wait(self):
+            assert self.killed
 
     return Popen
 
@@ -199,3 +209,10 @@ def test_unexpected_password_is_refused(
     with pytest.raises(ValueError, match="unexpected password"):
         display.show(workspace)
     assert not any(isinstance(c, str) for c in pod)  # nothing forwarded
+
+
+def test_password_read_gives_up_on_a_stalled_pod(
+    pod: list[Any], monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(display.subprocess, "Popen", popen(pod, PASSWORD, False))
+    assert display.read_password(CID, timeout=0.2) == PASSWORD
