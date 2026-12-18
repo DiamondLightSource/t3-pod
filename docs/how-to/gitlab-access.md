@@ -35,6 +35,7 @@ response. Lists return the first page. Git requests must fit within 32 MiB.
 The host adds credentials after checking the destination and follows no
 redirects. Native T3 integrations use their own authentication.
 
+(self-managed-gitlab)=
 ## Self-managed GitLab
 
 Specify the exact DNS name on each host command and use `--hostname` in

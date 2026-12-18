@@ -91,12 +91,14 @@ base branch and test suite. The letters below stand for full commit SHAs.
    writer a narrow instruction via `t3_thread_send`. Include the exact
    branch, C, base `main`, title and body covering purpose, “Closes #42”,
    checks, review fixes, gaps and limits. Require the writer to repeat
-   step 3’s checkout checks and stop on any mismatch. In that writer
-   thread, call `pull_request_create` with title, body and base. It pushes
-   the calling thread’s branch and opens or returns its PR. It accepts no
-   head argument. Do not invoke it from the lead’s base checkout.
-   Have the writer return the PR URL without watching. If native access
-   fails, report the failure. For a separately authorized branch-only
+   step 3’s checkout checks and stop on any mismatch. If T3 itself has
+   GitHub write access, call `pull_request_create` in that writer thread
+   with title, body and base. It pushes the calling thread’s branch and
+   opens or returns its PR. It accepts no head argument. Do not invoke it
+   from the lead’s base checkout. Otherwise, as usual in a t3-pod, follow
+   the PR creation steps in the bundled `gh-auth` skill with a write grant.
+   Have the writer return the PR URL without watching. If neither route
+   has write access, report it. For a separately authorized branch-only
    push, set `C` to the reviewed SHA and use
    `git push origin "${C}:refs/heads/docs/42-offline"` with the broker
    prefix in the pod. Verify the remote SHA and report any missing PR.
@@ -115,9 +117,9 @@ base branch and test suite. The letters below stand for full commit SHAs.
    owner. Green CI alone never authorizes merge.
 7. Only after the owner explicitly approves merging, verify current green
    checks and reviewed head C. If changed, repeat review and seek approval
-   for the new head. Otherwise use `pull_request_merge` with the PR’s
-   `repository` and `number`, setting `expectedHeadSha` to C. For an explicitly
-   authorized broker merge with an active write grant, use
+   for the new head. If T3 itself has GitHub write access, use
+   `pull_request_merge` with the PR’s `repository` and `number`, setting
+   `expectedHeadSha` to C. Otherwise, with an active write grant, use
    `gh-auth edit gh api repos/OWNER/REPO/pulls/NUMBER/merge -X PUT -f sha=C`
    with the actual profile and full reviewed SHA. On HTTP 409 stop for
    fresh review and approval. Verify the PR is merged. After merge

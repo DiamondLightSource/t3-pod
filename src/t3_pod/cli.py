@@ -51,7 +51,10 @@ def open_window(workspace: Workspace, ready: Callable[[], None] | None = None) -
         raise ValueError("Window already open")
     browser = window.find_browser(os.environ)
     if not browser:
-        raise ValueError("Install Chrome or Chromium, or use t3-pod shell")
+        raise ValueError(
+            "Install Chrome or Chromium, or use t3-pod shell. See "
+            "https://diamondlightsource.github.io/t3-pod/main/how-to/install-browser.html"
+        )
     appearance = appearance_script(workspace.project)
     window.check()
     window.restrict(profile)
@@ -280,7 +283,9 @@ def prepare(workspace: Workspace, opts: object, yes: bool) -> Prepared | None:
             if full:
                 detail("Agents can read and change shared credentials and history.")
         else:
-            detail("Agent settings: Temporary. Project files and T3 history persist.")
+            end = "at exit" if options.strict else "when the container is recreated"
+            detail(f"Agent settings: Not shared with host. Logins are lost {end}.")
+            detail("Project files and T3 history persist.")
         for source, target, rw in binds:
             mode = "read/write" if rw else "read-only"
             detail(f"Mount {str(source)!r} -> {target!r} ({mode})")
@@ -679,7 +684,7 @@ def main(args: Sequence[str] | None = None) -> int:
         profiles.add_argument(
             "--isolated",
             action="store_true",
-            help="use temporary provider homes without terminal-config or its .env",
+            help="use separate provider homes without terminal-config or its .env",
         )
         profiles.add_argument(
             "--config-profile",

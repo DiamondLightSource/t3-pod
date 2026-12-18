@@ -601,12 +601,11 @@ class Plan:
             binds += provider_mounts(profile, self.workspace[0], env_file, self.home)
         if profile:
             # Claude's managed skills, without writing to the shared ~/.claude.
-            skill = bridge / "verify-sandbox"
-            skill.mkdir()
-            (skill / "SKILL.md").symlink_to(f"{SKILLS}/verify-sandbox/SKILL.md")
-            binds.append(
-                (skill, "/etc/claude-code/.claude/skills/verify-sandbox", False)
-            )
+            for name in ("gh-auth", "verify-sandbox"):
+                skill = bridge / name
+                skill.mkdir()
+                (skill / "SKILL.md").symlink_to(f"{SKILLS}/{name}/SKILL.md")
+                binds.append((skill, f"/etc/claude-code/.claude/skills/{name}", False))
         policy = bridge / "policy.json"
         settings = json.loads((Path(__file__).parent / "image/policy.json").read_text())
         instances = settings["limits"]["providers"]["instances"]

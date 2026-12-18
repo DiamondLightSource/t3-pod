@@ -1,77 +1,107 @@
 # Start your first Claude session
 
-Open a **host terminal** in a trusted project folder, never your home
-directory. You'll need a Claude licence, x86-64 or experimental ARM64
-Linux, rootless Podman, iproute2 and [uv](https://docs.astral.sh/uv/).
+You need:
 
-## Install on the host
+- t3-pod [installed](install.md)
+- a Claude account
+- a project folder you trust, not your home directory
+
+Run every command below in a **host terminal**.
+
+(first-launch)=
+## Open T3 Code
 
 ```bash
-uv tool install t3-pod
-t3-pod --version
+cd your_project_folder
+t3-pod
 ```
 
-Check that the printed version matches the one uv installed.
-If the command isn't found, run `uv tool update-shell`
-and reopen your terminal in the same folder.
+The first launch downloads the workspace image. Then answer the questions:
 
-## Choose how to work
+1. If asked about a devcontainer, type `n` to use the dedicated image. You can
+   [switch to the devcontainer](../how-to/devcontainer.md) later.
+2. Read the access summary, then type `y` to start. Pressing Enter cancels.
+3. If t3-pod offers extra GitHub profiles, type `n` for now, because pressing
+   Enter grants them. It uses a saved `readonly` profile without asking.
 
-Run **one** command on the host. The first launch downloads the matching
-image. If offered a devcontainer, answer `n` to use the standard image.
+Saying yes lets agents:
 
-| Interface | Host command | What opens |
-| --- | --- | --- |
-| Claude Code directly | `t3-pod claude` | Claude in this terminal |
-| T3 Code with Claude | `t3-pod` | A Chrome or Chromium window that pairs automatically |
+- change this folder, including its Git metadata
+- reach public websites over HTTPS
+- read and change almost everything in `~/.config/terminal-config`, including
+  agent logins and shell history. An existing `.env` at the top of that folder
+  is [read-only](../how-to/provider-profiles.md)
 
-Review access before answering `y`. Claude can edit this folder and Git
-metadata, use public HTTPS and access shared logins, settings, history
-and everything else in `~/.config/terminal-config`. A saved GitHub `readonly`
-profile is granted automatically when allowed. If you opted into raw
-token sharing, any workspace process can copy it. Decline extra grants.
+To keep that folder out, cancel and run
+`t3-pod --isolated --no-gh-auth` instead.
 
-To skip these integrations, cancel and put `--isolated --no-gh-auth` immediately
-after `t3-pod` in your command. This uses temporary provider homes and
-skips startup GitHub grants. Project files and T3 state still persist.
+A T3 Code window opens and pairs with the container by itself. If it doesn't
+open, the error is in the terminal.
 
-The launcher [remembers these choices per folder](../how-to/remember-launch-options.md).
-You can [switch to the project’s devcontainer](../how-to/devcontainer.md) later.
+## Sign in to Claude
 
-## Sign in and check
+1. In the window, go to **Settings → Providers** and sign in to Claude Code.
+   Skip this if it already shows your account.
+2. In your usual browser, check you're using the right account, then approve
+   the sign-in. If the browser doesn't open, choose **Copy sign-in link** and
+   open the link yourself.
+3. Paste the code back into T3.
 
-- **Terminal** — Follow Claude's login prompt. Open the link in your
-  usual browser and return the code to Claude if asked.
-- **T3 window** — In **Settings → Providers**, sign in to Claude Code.
-  Use **Copy sign-in link** if the browser doesn't open. Paste the code
-  back into T3. Start a new thread with Claude selected. New threads
-  default to Auto and can run commands without asking.
+Keep sign-in links and codes private.
 
-Check you’re using your DLS account. Keep pairing links and login codes
-private. Try this in **Claude’s prompt or the T3 thread**.
+Don't log in to any site in T3's [preview panel](../how-to/preview-browser.md),
+because agents can read its cookies.
+
+## Run a prompt
+
+Start a new thread, select Claude and send:
 
 > Run `pwd` and list the top-level files. Don't change anything.
 
-Expect `/workspaces/<folder name>` and your files. Leave the session open.
-Run this in **another host terminal** in the same folder.
+The reply should show `/workspaces/<folder name>` and your files. New threads
+use Auto mode, so agents can run commands without asking you.
+
+## Check the isolation
+
+Leave the window open. In the host terminal, run:
 
 ```bash
 t3-pod verify
 ```
 
-Look for all checks passing. If any fail, stop before continuing and
-[check the workspace](../how-to/verify-workspace.md).
+Every check should pass. If one fails, stop the session with `t3-pod stop`
+and see [Verify a running workspace](../how-to/verify-workspace.md).
+
+To see everything the workspace can reach, such as websites, devices, mounts
+and GitHub grants:
+
+```bash
+t3-pod status
+```
 
 ## Finish and reopen
 
-Save your work. Type `/exit` in Claude or close the T3 window. With no
-other commands attached, the session stops. Run the same host command
-in the same folder to reopen. Files persist. Running processes stop.
+**Closing the T3 window ends the session**, along with anything still running
+in it. Wait for agents to finish first.
 
-## Need more access?
+To reopen, run the same command in the same folder:
 
-- [Change or reset HTTPS access](../how-to/https-policy.md)
-- [Grant or revoke TCP access and forward ports](../how-to/tcp-relay.md)
-- [Mount extra files or directories](../how-to/mount-extra-paths.md)
-- [Manage provider files](../how-to/provider-profiles.md) or
-  [withdraw GitHub access](../how-to/github-access.md)
+```bash
+t3-pod
+```
+
+Your files and threads are still there. t3-pod remembers your answers. It asks
+again only if the access has changed or there are extra GitHub profiles to grant.
+
+To close the window without ending the session, first run `t3-pod shell` in a
+host terminal and leave it open. Then `t3-pod window` brings the window back.
+
+## Next steps
+
+- [Use Claude or Codex in a terminal](../how-to/terminal.md) instead of T3,
+  with `t3-pod claude` or `t3-pod codex`
+- [Give a workspace GitHub access](../how-to/github-access.md)
+- [Reach devices and internal hosts](../how-to/tcp-relay.md) or
+  [limit HTTPS](../how-to/https-policy.md)
+- [Fix a problem](../how-to/troubleshooting.md) or
+  [look up a command](../reference/commands.md)

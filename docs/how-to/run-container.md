@@ -1,4 +1,4 @@
-# Use the published workspace image
+# How the workspace image is published
 
 For each release tag, CI publishes the t3-pod workspace image to
 [GitHub Container Registry](https://ghcr.io/diamondlightsource/t3-pod)
@@ -28,7 +28,24 @@ contain it as a regular file. `t3-pod build` builds its `runtime` stage
 with the installed folder as the context.
 
 The container CI job builds the `runtime` stage natively for x86-64 and
-ARM64 on every push and pull request, and runs `tests/image.sh` on each.
+ARM64 on pull requests, merge groups, pushes to main and release tags, and
+runs `tests/image.sh` on each.
 Only tag pushes publish. The tags are created after the unit tests and
 both image builds pass. The registry image takes its OCI labels, including
 the version and source, from the tag and repository.
+
+## Reproduce the wheel
+
+Use a clean checkout with full Git history and tags, the same Python and
+uv versions, and the build constraints in `pyproject.toml`.
+
+```bash
+export SOURCE_DATE_EPOCH=$(git log -1 --pretty=%ct)
+uv build
+uv build --out-dir "$(pwd)/build/repeat"
+cmp dist/*.whl build/repeat/*.whl
+```
+
+CI compares the wheels, checks the installed commands and image files and
+builds the workspace from the installation. The image is versioned, but its
+Ubuntu base and apt packages can change between builds.

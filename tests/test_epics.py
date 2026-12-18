@@ -1,4 +1,4 @@
-"""Opt-in EPICS Base soft IOC and libca test. See docs/how-to/tcp-relay.md."""
+"""Opt-in EPICS Base soft IOC and libca test. See docs/how-to/run-tests.md."""
 
 import os
 import socket

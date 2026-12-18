@@ -250,6 +250,8 @@ def test_terminal_config(project: Project, strict: bool):
             done
             grep -qx FIXTURE=visible ~/.env
             test ~/.config/terminal-config/bashrc -ef bashrc
+            cat /etc/claude-code/.claude/skills/gh-auth/SKILL.md > /dev/null
+            cat /etc/claude-code/.claude/skills/verify-sandbox/SKILL.md > /dev/null
             bash -ic 'history -s echo bash-fixture; history -a'
             zsh -ic 'print -s echo zsh-fixture; fc -W'
         """)
@@ -445,6 +447,54 @@ with socket.create_server(('127.0.0.1', 0)) as server:
             f"import socket; s=socket.create_connection(('127.0.0.1',{port}),5); "
             "assert s.makefile('rb').read(3)==b'pod'",
         )
+
+
+@pytest.fixture
+def flaky(project: Project) -> Path:
+    """A folder whose podman fails the calls that its flag files name. Only
+    commands with this folder first on PATH see it."""
+    folder = project.root / "flaky"
+    folder.mkdir()
+    script = folder / "podman"
+    script.write_text(
+        "#!/bin/sh\n"
+        f'[ -e {folder}/no-start ] && [ "$1" = start ] && exit 125\n'
+        f'[ -e {folder}/no-answer ] && [ "$1 $2" = "container inspect" ] '
+        "&& exit 125\n"
+        f'exec {shutil.which("podman")} "$@"\n'
+    )
+    script.chmod(0o755)
+    return folder
+
+
+def test_failed_start(project: Project, flaky: Path):
+    project.execute("touch /opt/kept", *FLAGS, "--dedicated", answers="y\n")
+    (flaky / "no-start").touch()
+    with patch.dict(os.environ, PATH=f"{flaky}:{os.environ['PATH']}"):
+        project.execute("true", "--yes", refused="t3-pod reset")
+    project.execute("test -f /opt/kept", "--yes")
+
+
+def test_no_answer(project: Project, flaky: Path):
+    ports: list[int] = []
+    for _ in range(3):
+        with socket.create_server((LOCAL, 0)) as listener:
+            ports.append(listener.getsockname()[1])
+    first, second, third = (f"{port}:{port}" for port in ports)
+    fake = patch.dict(os.environ, PATH=f"{flaky}:{os.environ['PATH']}")
+    with contextlib.ExitStack() as stack:
+        with fake:
+            stack.enter_context(project.session("--dedicated"))
+        project.run("forward", first)
+        assert project.run("forward", second) == f"Forwards: {first}; {second}"
+        (flaky / "no-answer").touch()
+        # This command gets an answer, so it is the session that refuses.
+        project.run("forward", third, refused="Podman did not answer")
+        with fake:
+            output = project.run("forward", "--revoke", first)
+        assert output == f"Forwards: {second}"
+        (flaky / "no-answer").unlink()
+        assert project.run("forward") == f"Forwards: {second}"
 
 
 def test_reverse(project: Project):

@@ -48,14 +48,15 @@ t3-pod                         # shared provider profile
 t3-pod --no-env-file           # share providers without the profile .env
 t3-pod --env-file ~/.env       # explicitly select another read-only file
 t3-pod --config-profile work   # ~/.config/t3-pod/profiles/work
-t3-pod --isolated --no-gh-auth # temporary provider homes, no startup GitHub grants
+t3-pod --isolated --no-gh-auth # separate logins, no startup GitHub grants
 ```
 
 **Trust every project that uses the same profile.** Agents can read
 and copy all mounted secrets, including read-only files. They can edit
 shared settings, hooks, scripts, skills and Git metadata that can run
 code on the host or in another project. Use separate profiles for
-unrelated projects. Profile paths and mounted entries must not be symlinks.
+unrelated projects. The profile folder can be a symlink, but the files and
+folders mounted from it can't.
 
 The shared `.claude.json` includes login and MCP settings. Linux prevents
 atomic replacement of an individually mounted file. The bundled Claude
@@ -63,10 +64,14 @@ version falls back to writing in place. Concurrent saves can lose updates
 or corrupt the file. Avoid simultaneous settings changes and restart all
 sharing sessions after a host-side file replacement.
 
+(isolated-logins)=
+Logins you make with `--isolated` stay in the container until it is recreated
+or reset. Add `--strict` for a temporary home that is removed at exit.
+
 `--isolated` leaves out the shared provider files, the profile `.env`, your
-shell settings and shared history. It does not erase the project, T3 volume or browser profile. Data
-already copied into those locations may still be visible. Use a fresh project
-path for a clean test.
+shell settings and shared history. It does not erase the project, T3 volume or
+browser profile. Data already copied into those locations may still be visible.
+Use a fresh project path for a clean test.
 
 ## Sign in from the confined window
 
@@ -88,10 +93,3 @@ Treat links, codes and redirects as secrets. Keep them out of chat,
 terminal commands, screenshots and logs. Use separate browser profiles for
 different accounts. Cancel in T3 to abandon an attempt. After cancellation, expiry
 or failure, start again with the new link and code.
-
-To check concurrent sign-ins, use two fresh project directories with
-different `--config-profile` names. Start both before finishing either.
-Cancel one and check the other can finish. Let a retry expire, then start
-again. Verify the expected account in each window, start a provider
-thread in each and check both after reopening. Projects sharing a provider
-profile still share CLI logins.

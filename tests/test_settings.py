@@ -195,7 +195,7 @@ def test_plain_launch_reuses_saved_options(
         assert ask.call_count == 1
         assert mounts() == ((tmp_path / "data", False),)
         out = capsys.readouterr().out
-        assert "Agent settings: Temporary" in out
+        assert "Logins are lost when the container is recreated." in out
         assert out.startswith("\n\nt3-pod: Start workspace\n\n")
         assert "\n\nStart and remember these settings?" in out
         space = Workspace(Path("repo"))

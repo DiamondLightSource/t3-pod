@@ -20,7 +20,8 @@ sandboxed mode. The default profile sets `IS_SANDBOX=1`, so
 settings depend on the mode:
 
 - **Devcontainer:** bash, with your `bashrc` and shared history if the project
-  mounts terminal-config, as in VS Code (see [](devcontainer.md)).
+  mounts terminal-config, as in VS Code, unless you use `--isolated` (see
+  [](devcontainer.md)).
 - **Dedicated image:** zsh if your terminal-config folder has a `zshrc`,
   otherwise bash, with your settings and shared history (see
   [below](shell-settings)).
@@ -64,6 +65,7 @@ on the host. With `--config-profile`, the files come from that profile's
 folder. Agents can read and change the rest of the folder, including your
 history. See [](provider-profiles.md).
 
+(python-projects)=
 ## Python projects in the dedicated image
 
 The dedicated image has [uv](https://docs.astral.sh/uv/) and `uvx`, so a
@@ -174,5 +176,4 @@ If a link fails, copy its address or right-click a Linked Item and choose
 **Open in desktop browser**. To open a workspace server on the host,
 [forward its port](tcp-relay.md).
 
-T3's own preview browser works in the prebuilt image. Public pages must use
-HTTPS. T3's separate HTML render check may not load scripts from public sites.
+T3 also has its own [preview browser](preview-browser.md).
